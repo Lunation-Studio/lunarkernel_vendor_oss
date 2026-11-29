@@ -1,0 +1,11 @@
+[enable]
+symbol = "LUNAR_XIAOMI_BINDER_PRIO"
+type = "tristate"
+title = "Xiaomi Binder priority policy"
+description = "Apply the Xiaomi stock Binder transaction tags and priority adjustments."
+depends = {
+  all = [
+    "ANDROID_VENDOR_HOOKS",
+    "ANDROID_BINDER_IPC",
+  ],
+}

@@ -1,0 +1,33 @@
+name = "NT synchronization driver"
+authors = ["LunarKernel Developers"]
+description = """
+Builds the upstream ntsync driver (drivers/misc/ntsync.c) into the
+kernel. It registers the misc device ntsync (/dev/ntsync), which Wine
+and Proton use to emulate Windows NT semaphores, mutexes and events. ACK android17-6.18 carries
+the same driver as mainline v6.18 but gki_defconfig leaves it off. No
+code of our own; off unless a profile selects it.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[support]
+branches = ["android17-6.18"]
+modes = ["builtin"]
+
+[relations]
+# Some Xiaomi firmware ships an out-of-tree build of the upstream driver
+# with the same device name and ioctl numbers. Its misc_register("ntsync")
+# would fail against the built-in device.
+replaces_modules = ["mi_ntsync"]
+
+[preset]
+enable = true
+
+[abi]
+# Upstream interface, include/uapi/linux/ntsync.h of the kernel tree.
+dev = ["/dev/ntsync (misc device, dynamic minor, driver mode 0666)"]

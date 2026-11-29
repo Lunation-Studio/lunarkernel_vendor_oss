@@ -1,0 +1,32 @@
+name = "Block sysfs limits lock"
+authors = ["LunarKernel Developers"]
+description = """
+Mainline 6e51a1279cd6: block queue sysfs reads take q->limits_lock.
+Split out of block/backport/block_fixes on android16-6.12 because the
+Xiaomi oems/xiaomi/block/sfi_tag_limit patch edits the same attribute table, so
+the two cannot be applied together. android17-6.18 already has it.
+Off by default.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = ["Mainline v6.18 6e51a1279cd6 block: acquire q->limits_lock while reading sysfs attributes"]
+vendor = "mainline"
+
+[support]
+branches = ["android16-6.12"]
+modes = ["builtin"]
+
+[integrate]
+patches = {
+  "android16-6.12" = [
+    "patches/android16-6.12/0001-block-acquire-q-limits_lock-while-reading-sysfs-attr.patch",
+  ],
+}
+
+[preset]
+enable = false

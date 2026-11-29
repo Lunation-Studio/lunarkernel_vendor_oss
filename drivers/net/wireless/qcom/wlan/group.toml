@@ -1,0 +1,269 @@
+branches = ["android14-6.1"]
+description = "Qualcomm WLAN host driver (qcacld-3.0 kiwi-v2) and the WLAN platform modules, built from the Lunation-Studio forks"
+# Every external input; each id must be locked in lunar.lock of the build repository.
+externals = [
+  "qcom-msm-6.1",
+  "qcom-dataipa",
+  "qcom-datarmnet-ext",
+  "wlan-qcacld-3.0",
+  "wlan-qca-wifi-host-cmn",
+  "wlan-fw-api",
+  "wlan-platform",
+]
+# Vendor module group (not a feature): the Qualcomm WLAN modules of Xiaomi
+# pineapple boards (kiwi-v2), built from source against the msm-6.1 tree
+# and swapped for the stock images by core/module_swap. Format: README.md
+# next to this file.
+id = "wlan"
+# The stock modules this group replaces; must equal the member names.
+replaces = [
+  "cnss_utils",
+  "wlan_firmware_service",
+  "cnss_plat_ipc_qmi_svc",
+  "cnss_prealloc",
+  "cnss_nl",
+  "cnss2",
+  "icnss2",
+  "qca_cld3_kiwi_v2",
+]
+# Stock modules outside the group whose exports the members use and whose
+# CRCs are copied from the module set into KBUILD_EXTRA_SYMBOLS.
+stock_providers = [
+  "ipam",
+  "hwid",
+]
+
+member = [
+  # Members, in build order. Platform members are transcribed from
+  # platform/wlan_platform_modules.bzl (pineapple: cnss2 and icnss2 enabled).
+  {
+    name = "cnss_utils",
+    kdir = "cnss_utils",
+    sources = [
+      "cnss_utils/cnss_utils.c",
+    ],
+    tree = "platform",
+  },
+
+  {
+    name = "wlan_firmware_service",
+    kdir = "cnss_utils",
+    sources = [
+      "cnss_utils/wlan_firmware_service_v01.c",
+      "cnss_utils/device_management_service_v01.c",
+      "cnss_utils/ip_multimedia_subsystem_private_service_v01.c",
+    ],
+    tree = "platform",
+  },
+
+  {
+    name = "cnss_plat_ipc_qmi_svc",
+    kdir = "cnss_utils",
+    sources = [
+      "cnss_utils/cnss_plat_ipc_qmi.c",
+      "cnss_utils/cnss_plat_ipc_service_v01.c",
+    ],
+    tree = "platform",
+  },
+
+  {
+    name = "cnss_prealloc",
+    include_dirs = [
+      "cnss_utils",
+    ],
+    kdir = "cnss_prealloc",
+    sources = [
+      "cnss_prealloc/cnss_prealloc.c",
+    ],
+    tree = "platform",
+  },
+
+  {
+    name = "cnss_nl",
+    kdir = "cnss_genl",
+    sources = [
+      "cnss_genl/cnss_nl.c",
+    ],
+    tree = "platform",
+  },
+
+  {
+    name = "cnss2",
+    cond = [
+      {
+        config = "CONFIG_CNSS2_QMI",
+        on = [
+          "cnss2/qmi.c",
+          "cnss2/coexistence_service_v01.c",
+        ],
+      },
+      {
+        config = "CONFIG_PCI_MSM",
+        on = [
+          "cnss2/pci_qcom.c",
+        ],
+      },
+      {
+        config = "CONFIG_PCIE_QCOM_ECAM",
+        on = [
+          "cnss2/pci_qcom_ecam.c",
+        ],
+      },
+    ],
+    deps = [
+      "cnss_utils",
+      "cnss_prealloc",
+      "wlan_firmware_service",
+      "cnss_plat_ipc_qmi_svc",
+    ],
+    include_dirs = [
+      "cnss",
+      "cnss_utils",
+    ],
+    kdir = "cnss2",
+    sources = [
+      "cnss2/main.c",
+      "cnss2/bus.c",
+      "cnss2/debug.c",
+      "cnss2/pci.c",
+      "cnss2/power.c",
+      "cnss2/genl.c",
+    ],
+    tree = "platform",
+  },
+
+  {
+    name = "icnss2",
+    cond = [
+      {
+        config = "CONFIG_ICNSS2_QMI",
+        on = [
+          "icnss2/qmi.c",
+        ],
+      },
+    ],
+    deps = [
+      "cnss_utils",
+      "cnss_prealloc",
+      "wlan_firmware_service",
+    ],
+    include_dirs = [
+      "icnss2",
+      "cnss_utils",
+    ],
+    kdir = "icnss2",
+    sources = [
+      "icnss2/main.c",
+      "icnss2/debug.c",
+      "icnss2/power.c",
+      "icnss2/genl.c",
+    ],
+    tree = "platform",
+  },
+
+  # Sources, conditional sources, include directories and copts come from the literal
+  # assignments of the bzl file (lunar reads only literals).
+  {
+    name = "qca_cld3_kiwi_v2",
+    bzl = "wlan_qcacld3_modules.bzl",
+    chipset = "kiwi-v2",
+    deps = [
+      "cnss2",
+      "cnss_prealloc",
+      "cnss_utils",
+      "cnss_nl",
+    ],
+    extra_includes = [
+      {
+        path = "cnss_utils",
+        tree = "platform",
+      },
+      {
+        external = "qcom-dataipa",
+        path = "drivers/platform/msm/include",
+      },
+      {
+        external = "qcom-dataipa",
+        path = "drivers/platform/msm/include/linux",
+      },
+      {
+        external = "qcom-dataipa",
+        path = "drivers/platform/msm/include/uapi",
+      },
+    ],
+    # feature_grep_map of the bzl, grepped in the msm tree; each hit becomes
+    # "#define <flag> (1)" in .ddk/grep_defines.h.
+    greps = [
+      {
+        pattern = "nl80211_validate_key_link_id",
+        file = "net/wireless/nl80211.c",
+        flag = "CFG80211_MLO_KEY_OPERATION_SUPPORT",
+      },
+      {
+        pattern = "struct link_station_parameters",
+        file = "include/net/cfg80211.h",
+        flag = "CFG80211_LINK_STA_PARAMS_PRESENT",
+      },
+      {
+        pattern = "NL80211_EXT_FEATURE_PUNCT",
+        file = "include/uapi/linux/nl80211.h",
+        flag = "NL80211_EXT_FEATURE_PUNCT_SUPPORT",
+      },
+      {
+        pattern = "unsigned int link_id, u16 punct_bitmap",
+        file = "include/net/cfg80211.h",
+        flag = "CFG80211_RU_PUNCT_NOTIFY",
+      },
+      {
+        pattern = "NL80211_EXT_FEATURE_AUTH_AND_DEAUTH_RANDOM_TA",
+        file = "include/uapi/linux/nl80211.h",
+        flag = "CFG80211_EXT_FEATURE_AUTH_AND_DEAUTH_RANDOM_TA",
+      },
+      {
+        pattern = "NL80211_CMD_SET_TID_TO_LINK_MAPPING",
+        file = "include/uapi/linux/nl80211.h",
+        flag = "WLAN_FEATURE_11BE_MLO_TTLM",
+      },
+      {
+        pattern = "IEEE80211_CHANCTX_CHANGE_PUNCTURING",
+        file = "include/net/mac80211.h",
+        flag = "CFG80211_RU_PUNC_CHANDEF",
+      },
+    ],
+    tree = "qcacld-3.0",
+  },
+]
+
+# Source trees of the members: directory name in the build directory = external id.
+[sources]
+"fw-api" = "wlan-fw-api"
+"platform" = "wlan-platform"
+"qca-wifi-host-cmn" = "wlan-qca-wifi-host-cmn"
+"qcacld-3.0" = "wlan-qcacld-3.0"
+
+# The kernel tree the members are built against (built once and cached).
+[msm]
+defconfig = "gki_defconfig"
+external = "qcom-msm-6.1"
+fragments = ["arch/arm64/configs/vendor/pineapple_GKI.config"]
+kcflags = "-D__ANDROID_COMMON_KERNEL__"
+target = "pineapple"
+
+# Inputs of the CRC checks of the stock providers.
+[crc]
+dataipa = "qcom-dataipa"
+dataipa_defconfig = "config/dataipa_GKI.conf"
+dataipa_kconfig = "config/Kconfig"
+hwid_stub = "crc/hwid_stub.c"
+ipam_objects = [
+  "drivers/platform/msm/ipa/ipa_v3/ipa_dp.o",
+  "drivers/platform/msm/ipa/ipa_clients/ipa_wdi3.o",
+  "drivers/platform/msm/ipa/ipa_v3/ipa_utils.o",
+  "drivers/platform/msm/ipa/ipa_v3/ipa_intf.o",
+  # ipa_get_smmu_params, ipa_get_lan_rx_napi, ipa_register_ipa_ready_cb
+  "drivers/platform/msm/ipa/ipa_v3/ipa.o",
+  # ipa_get_wdi_stats
+  "drivers/platform/msm/ipa/ipa_v3/ipa_uc_wdi.o",
+]
+rmnet = "qcom-datarmnet-ext"
+rmnet_header = "mem/rmnet_mem.h"

@@ -1,0 +1,9 @@
+object = [
+  {
+    name = "lunar_test_walt_start",
+    sources = [
+      "walt_start.c",
+    ],
+    when = "enable",
+  },
+]

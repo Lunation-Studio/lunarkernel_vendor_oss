@@ -1,0 +1,12 @@
+object = [
+  {
+    name = "lunar_api_builtin",
+    sources = [
+      "lunar_api_builtin.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]

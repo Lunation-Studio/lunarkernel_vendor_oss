@@ -1,0 +1,143 @@
+name = "Block layer fixes"
+authors = ["LunarKernel Developers"]
+description = """
+Mainline block layer fixes that ACK does not carry yet: blk-mq,
+blk-throttle, blk-cgroup, BFQ, WBT, iolatency, iocost, flush,
+GPT partition parsing and the block device read path. Off by default;
+turn it on in a profile.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = [
+  "Mainline v6.13 919b5139bd1d block: flush all throttled bios when deleting the cgroup",
+  "Mainline v6.13 6eb09685885a block: Handle bio_split() errors in bio_submit_split()",
+  "Mainline v6.13 dcbb598e689e block: blk-mq: fix uninit-value in blk_rq_prep_clone and refactor",
+  "Mainline v6.18 29cb95593430 blk-throttle: fix lower bps rate by throtl_trim_slice()",
+  "Mainline v6.18 bd9fd5be6bc0 blk-throttle: fix access race during throttle policy activation",
+  "Mainline v6.18 336aec7b06be blk-throttle: fix throtl_data leak during disk release",
+  "Mainline v7.0 3c17a346ffc6 blk-rq-qos: fix possible debugfs_mutex deadlock",
+  "Mainline v7.0 41afaeeda509 blk-wbt: fix possible deadlock to nest pcpu_alloc_mutex under q_usage_",
+  "Mainline v7.0 dfe48ea17973 blk-mq: use NOIO context to prevent deadlock during debugfs creation",
+  "Mainline v7.1 dc278e9bf2b9 blk-mq: pop cached request if it is usable",
+  "Mainline v7.1 b051bb6bf0a2 blk-mq: reinsert cached request to the list",
+  "Mainline v7.2 6235ea3f8b8f blk-throttle: schedule parent dispatch in tg_flush_bios()",
+  "Mainline v7.2 6636e16e60e9 block, bfq: release cgroup stats with bfq_group",
+  "Mainline v7.2 17b2d950a3c0 block, bfq: protect async queue reset with blkcg locks",
+  "Mainline v7.2 3ed9b4779a4a blk-cgroup: defer blkcg css_put until blkg is unlinked from queue",
+  "Mainline v7.2 25656304dabd blk-cgroup: protect iterating blkgs with blkcg->lock in blkcg_print_st",
+  "Mainline v7.2 1e56f30a73f3 block: Make WBT latency writes honor enable state",
+  "Mainline v7.2 dbbca2076438 blk-cgroup: fix leaks and online flag on radix_tree_insert failure",
+  "Mainline v7.3 9d617828cfc4 block/blk-stat: drain per-cpu callback stats over possible CPUs",
+  "Mainline v7.3 e0698304bd4a block/blk-iolatency: account per-cpu latency stats over possible CPUs",
+  "Mainline v7.3 8935bf22c0a0 blk-iolatency: clear delay state when freeing policy data",
+  "Mainline v7.3 97cb95d21488 blk-iocost: clear delay state when freeing policy data",
+  "Mainline v7.3 1207dbb91c11 blk-mq: add missing call to srcu_barrier() in blk_mq_free_tag_set()",
+  "Mainline v7.4-rc d16519a561f4 block: honor IOCB_NOWAIT in the block device buffered read path",
+  "Mainline v7.4-rc 020f61242d6e blk-iolatency: flush enable_work after going offline",
+  "Mainline v7.4-rc 045cbfc369f5 block: don't enter reclaim under rq_qos_mutex",
+  "Mainline v7.4-rc 587edb931fdd blk-throttle: pass the I/O counts of a dead group on",
+  "Mainline v7.4-rc 7d96874ba80b blk-throttle: don't truncate the cgroup v1 iops limits",
+  "Mainline v7.4-rc 67c43ceaa29e block: don't lose the status of a failed flush request",
+  "Mainline v7.4-rc cebb1c2331c2 block: fix use-after-free of the disk in sync_bdevs()",
+  "Mainline v7.4-rc 0db9f8968a89 blk-mq: don't forget a timer the driver has restarted",
+  "Mainline v7.4-rc 24974185999f blk-mq: don't trust the cookie in blk_mq_poll()",
+  "Mainline v7.4-rc 89a2381482d8 blk-mq: exit the hctxs of a queue under tag_list_lock",
+  "Mainline v7.4-rc 9531230ee1fc blk-mq: don't bring back flags of a completed request",
+  "Mainline v7.4-rc 0150554a3f38 blk-iocost: publish hweights as one atomic value",
+  "Mainline v7.4-rc 3a9892bca4dd blk-mq: reset queue state on scheduler teardown",
+  "Mainline v7.4-rc 7e3801d12eba block: partitions: reject GPT entries with starting_lba > ending_lba",
+  "Mainline v7.1 e9b004ff8306 blk-wbt: remove WARN_ON_ONCE from wbt_init_enable_default()",
+]
+vendor = "mainline"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[integrate]
+patches = {
+  "android16-6.12" = [
+    "patches/android16-6.12/0001-block-flush-all-throttled-bios-when-deleting-the-cgr.patch",
+    "patches/android16-6.12/0002-block-Handle-bio_split-errors-in-bio_submit_split.patch",
+    "patches/android16-6.12/0003-block-blk-mq-fix-uninit-value-in-blk_rq_prep_clone-a.patch",
+    "patches/android16-6.12/0004-blk-throttle-fix-lower-bps-rate-by-throtl_trim_slice.patch",
+    "patches/android16-6.12/0005-blk-throttle-fix-access-race-during-throttle-policy-.patch",
+    "patches/android16-6.12/0006-blk-throttle-fix-throtl_data-leak-during-disk-releas.patch",
+    "patches/android16-6.12/0007-blk-rq-qos-fix-possible-debugfs_mutex-deadlock.patch",
+    "patches/android16-6.12/0008-blk-wbt-fix-possible-deadlock-to-nest-pcpu_alloc_mut.patch",
+    "patches/android16-6.12/0009-blk-mq-use-NOIO-context-to-prevent-deadlock-during-d.patch",
+    "patches/android16-6.12/0010-blk-mq-pop-cached-request-if-it-is-usable.patch",
+    "patches/android16-6.12/0011-blk-mq-reinsert-cached-request-to-the-list.patch",
+    "patches/android16-6.12/0012-blk-throttle-schedule-parent-dispatch-in-tg_flush_bi.patch",
+    "patches/android16-6.12/0013-block-bfq-release-cgroup-stats-with-bfq_group.patch",
+    "patches/android16-6.12/0014-block-bfq-protect-async-queue-reset-with-blkcg-locks.patch",
+    "patches/android16-6.12/0015-blk-cgroup-defer-blkcg-css_put-until-blkg-is-unlinke.patch",
+    "patches/android16-6.12/0016-blk-cgroup-protect-iterating-blkgs-with-blkcg-lock-i.patch",
+    "patches/android16-6.12/0017-block-Make-WBT-latency-writes-honor-enable-state.patch",
+    "patches/android16-6.12/0018-blk-cgroup-fix-leaks-and-online-flag-on-radix_tree_i.patch",
+    "patches/android16-6.12/0019-block-blk-stat-drain-per-cpu-callback-stats-over-pos.patch",
+    "patches/android16-6.12/0020-block-blk-iolatency-account-per-cpu-latency-stats-ov.patch",
+    "patches/android16-6.12/0021-blk-iolatency-clear-delay-state-when-freeing-policy-.patch",
+    "patches/android16-6.12/0022-blk-iocost-clear-delay-state-when-freeing-policy-dat.patch",
+    "patches/android16-6.12/0023-blk-mq-add-missing-call-to-srcu_barrier-in-blk_mq_fr.patch",
+    "patches/android16-6.12/0024-block-honor-IOCB_NOWAIT-in-the-block-device-buffered.patch",
+    "patches/android16-6.12/0025-blk-iolatency-flush-enable_work-after-going-offline.patch",
+    "patches/android16-6.12/0026-block-don-t-enter-reclaim-under-rq_qos_mutex.patch",
+    "patches/android16-6.12/0027-blk-throttle-pass-the-I-O-counts-of-a-dead-group-on.patch",
+    "patches/android16-6.12/0028-blk-throttle-don-t-truncate-the-cgroup-v1-iops-limit.patch",
+    "patches/android16-6.12/0029-block-don-t-lose-the-status-of-a-failed-flush-reques.patch",
+    "patches/android16-6.12/0030-block-fix-use-after-free-of-the-disk-in-sync_bdevs.patch",
+    "patches/android16-6.12/0031-blk-mq-don-t-forget-a-timer-the-driver-has-restarted.patch",
+    "patches/android16-6.12/0032-blk-mq-don-t-trust-the-cookie-in-blk_mq_poll.patch",
+    "patches/android16-6.12/0033-blk-mq-exit-the-hctxs-of-a-queue-under-tag_list_lock.patch",
+    "patches/android16-6.12/0034-blk-mq-don-t-bring-back-flags-of-a-completed-request.patch",
+    "patches/android16-6.12/0035-blk-iocost-publish-hweights-as-one-atomic-value.patch",
+    "patches/android16-6.12/0036-blk-mq-reset-queue-state-on-scheduler-teardown.patch",
+    "patches/android16-6.12/0037-block-partitions-reject-GPT-entries-with-starting_lb.patch",
+  ],
+  "android17-6.18" = [
+    "patches/android17-6.18/0001-blk-rq-qos-fix-possible-debugfs_mutex-deadlock.patch",
+    "patches/android17-6.18/0002-blk-wbt-fix-possible-deadlock-to-nest-pcpu_alloc_mut.patch",
+    "patches/android17-6.18/0003-blk-wbt-remove-WARN_ON_ONCE-from-wbt_init_enable_def.patch",
+    "patches/android17-6.18/0004-blk-mq-use-NOIO-context-to-prevent-deadlock-during-d.patch",
+    "patches/android17-6.18/0005-blk-mq-pop-cached-request-if-it-is-usable.patch",
+    "patches/android17-6.18/0006-blk-mq-reinsert-cached-request-to-the-list.patch",
+    "patches/android17-6.18/0007-blk-throttle-schedule-parent-dispatch-in-tg_flush_bi.patch",
+    "patches/android17-6.18/0008-block-bfq-release-cgroup-stats-with-bfq_group.patch",
+    "patches/android17-6.18/0009-block-bfq-protect-async-queue-reset-with-blkcg-locks.patch",
+    "patches/android17-6.18/0010-blk-cgroup-defer-blkcg-css_put-until-blkg-is-unlinke.patch",
+    "patches/android17-6.18/0011-blk-cgroup-protect-iterating-blkgs-with-blkcg-lock-i.patch",
+    "patches/android17-6.18/0012-block-Make-WBT-latency-writes-honor-enable-state.patch",
+    "patches/android17-6.18/0013-blk-cgroup-fix-leaks-and-online-flag-on-radix_tree_i.patch",
+    "patches/android17-6.18/0014-block-blk-stat-drain-per-cpu-callback-stats-over-pos.patch",
+    "patches/android17-6.18/0015-block-blk-iolatency-account-per-cpu-latency-stats-ov.patch",
+    "patches/android17-6.18/0016-blk-iolatency-clear-delay-state-when-freeing-policy-.patch",
+    "patches/android17-6.18/0017-blk-iocost-clear-delay-state-when-freeing-policy-dat.patch",
+    "patches/android17-6.18/0018-blk-mq-add-missing-call-to-srcu_barrier-in-blk_mq_fr.patch",
+    "patches/android17-6.18/0019-block-honor-IOCB_NOWAIT-in-the-block-device-buffered.patch",
+    "patches/android17-6.18/0020-blk-iolatency-flush-enable_work-after-going-offline.patch",
+    "patches/android17-6.18/0021-block-don-t-enter-reclaim-under-rq_qos_mutex.patch",
+    "patches/android17-6.18/0022-blk-throttle-pass-the-I-O-counts-of-a-dead-group-on.patch",
+    "patches/android17-6.18/0023-blk-throttle-don-t-truncate-the-cgroup-v1-iops-limit.patch",
+    "patches/android17-6.18/0024-block-don-t-lose-the-status-of-a-failed-flush-reques.patch",
+    "patches/android17-6.18/0025-block-fix-use-after-free-of-the-disk-in-sync_bdevs.patch",
+    "patches/android17-6.18/0026-blk-mq-don-t-forget-a-timer-the-driver-has-restarted.patch",
+    "patches/android17-6.18/0027-blk-mq-don-t-trust-the-cookie-in-blk_mq_poll.patch",
+    "patches/android17-6.18/0028-blk-mq-exit-the-hctxs-of-a-queue-under-tag_list_lock.patch",
+    "patches/android17-6.18/0029-blk-mq-don-t-bring-back-flags-of-a-completed-request.patch",
+    "patches/android17-6.18/0030-blk-iocost-publish-hweights-as-one-atomic-value.patch",
+    "patches/android17-6.18/0031-blk-mq-reset-queue-state-on-scheduler-teardown.patch",
+    "patches/android17-6.18/0032-block-partitions-reject-GPT-entries-with-starting_lb.patch",
+  ],
+}
+
+[preset]
+enable = false

@@ -1,0 +1,10 @@
+description = "Qualcomm debug and logging modules that a production kernel does not need"
+modules = [
+  "cameralog",
+  "f_fs_ipc_log",
+  "qcom_cpufreq_hw_debug",
+  "qcom_iommu_debug",
+  "qti_battery_debug",
+  "rdbg",
+  "spmi_pmic_arb_debug",
+]

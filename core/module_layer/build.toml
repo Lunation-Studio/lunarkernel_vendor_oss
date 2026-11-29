@@ -1,0 +1,11 @@
+# vendor: core/module_layer/build.toml
+
+object = [
+  {
+    name = "lunar_module_batch",
+    sources = [
+      "lunar_module_batch.c",
+    ],
+    when = "enable",
+  },
+]

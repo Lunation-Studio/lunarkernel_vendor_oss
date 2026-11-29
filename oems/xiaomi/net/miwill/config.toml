@@ -1,0 +1,15 @@
+[enable]
+symbol = "LUNAR_XIAOMI_MIWILL"
+type = "tristate"
+title = "Xiaomi MiWiLL Ethernet multipath"
+description = "Provide MiWiLL virtual links and the Xiaomi stock generic netlink protocol."
+depends = {
+  all = [
+    "INET",
+    "IPV6",
+    "NETFILTER",
+  ],
+}
+select = {
+  force = ["LUNAR_RUST_NETWORK"],
+}

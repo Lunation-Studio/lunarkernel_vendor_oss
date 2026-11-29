@@ -1,0 +1,149 @@
+From: LunarKernel <lunarkernel@localhost>
+Subject: [PATCH] rust: hrtimer: give the timer callbacks the kCFI type of hrtimer.function
+
+bindgen turns `enum hrtimer_restart` into `u32`, but clang hashes the
+return type of hrtimer.function by the enum's name, so with CONFIG_CFI
+the Rust callbacks fail the kCFI check when the timer fires and every
+Rust hrtimer panics ("CFI failure at hrtimer_interrupt ... expected
+type: 0xe3cff753", _ZTSF15hrtimer_restartP7hrtimerE.normalized). The
+callbacks now return a repr(transparent) wrapper that rustc encodes as
+`15hrtimer_restart`; RawHrTimerCallback::run returns it.
+
+Only generic code changes, which modules instantiate: rust/kernel.o is
+byte-identical, and the exports and their CRCs do not change.
+
+---
+--- a/rust/kernel/time/hrtimer/arc.rs
++++ b/rust/kernel/time/hrtimer/arc.rs
+@@ -8,6 +8,7 @@
+ use super::HrTimerMode;
+ use super::HrTimerPointer;
+ use super::RawHrTimerCallback;
++use super::RawHrTimerRestart;
+ use crate::sync::Arc;
+ use crate::sync::ArcBorrow;
+ 
+@@ -79,7 +80,7 @@
+ {
+     type CallbackTarget<'a> = ArcBorrow<'a, T>;
+ 
+-    unsafe extern "C" fn run(ptr: *mut bindings::hrtimer) -> bindings::hrtimer_restart {
++    unsafe extern "C" fn run(ptr: *mut bindings::hrtimer) -> RawHrTimerRestart {
+         // `HrTimer` is `repr(C)`
+         let timer_ptr = ptr.cast::<super::HrTimer<T>>();
+ 
+--- a/rust/kernel/time/hrtimer/pin.rs
++++ b/rust/kernel/time/hrtimer/pin.rs
+@@ -7,6 +7,7 @@
+ use super::HrTimerHandle;
+ use super::HrTimerMode;
+ use super::RawHrTimerCallback;
++use super::RawHrTimerRestart;
+ use super::UnsafeHrTimerPointer;
+ use core::pin::Pin;
+ 
+@@ -82,7 +83,7 @@
+ {
+     type CallbackTarget<'b> = Self;
+ 
+-    unsafe extern "C" fn run(ptr: *mut bindings::hrtimer) -> bindings::hrtimer_restart {
++    unsafe extern "C" fn run(ptr: *mut bindings::hrtimer) -> RawHrTimerRestart {
+         // `HrTimer` is `repr(C)`
+         let timer_ptr = ptr.cast::<HrTimer<T>>();
+ 
+--- a/rust/kernel/time/hrtimer/pin_mut.rs
++++ b/rust/kernel/time/hrtimer/pin_mut.rs
+@@ -2,7 +2,7 @@
+ 
+ use super::{
+     HasHrTimer, HrTimer, HrTimerCallback, HrTimerCallbackContext, HrTimerHandle, HrTimerMode,
+-    RawHrTimerCallback, UnsafeHrTimerPointer,
++    RawHrTimerCallback, RawHrTimerRestart, UnsafeHrTimerPointer,
+ };
+ use core::{marker::PhantomData, pin::Pin, ptr::NonNull};
+ 
+@@ -85,7 +85,7 @@
+ {
+     type CallbackTarget<'b> = Self;
+ 
+-    unsafe extern "C" fn run(ptr: *mut bindings::hrtimer) -> bindings::hrtimer_restart {
++    unsafe extern "C" fn run(ptr: *mut bindings::hrtimer) -> RawHrTimerRestart {
+         // `HrTimer` is `repr(C)`
+         let timer_ptr = ptr.cast::<HrTimer<T>>();
+ 
+--- a/rust/kernel/time/hrtimer/tbox.rs
++++ b/rust/kernel/time/hrtimer/tbox.rs
+@@ -8,6 +8,7 @@
+ use super::HrTimerMode;
+ use super::HrTimerPointer;
+ use super::RawHrTimerCallback;
++use super::RawHrTimerRestart;
+ use crate::prelude::*;
+ use core::ptr::NonNull;
+ 
+@@ -102,7 +103,7 @@
+ {
+     type CallbackTarget<'a> = Pin<&'a mut T>;
+ 
+-    unsafe extern "C" fn run(ptr: *mut bindings::hrtimer) -> bindings::hrtimer_restart {
++    unsafe extern "C" fn run(ptr: *mut bindings::hrtimer) -> RawHrTimerRestart {
+         // `HrTimer` is `repr(C)`
+         let timer_ptr = ptr.cast::<super::HrTimer<T>>();
+ 
+--- a/rust/kernel/time/hrtimer.rs
++++ b/rust/kernel/time/hrtimer.rs
+@@ -114,7 +114,7 @@
+                 unsafe {
+                     bindings::hrtimer_setup(
+                         place,
+-                        Some(T::Pointer::run),
++                        timer_callback(T::Pointer::run),
+                         <<T as HasHrTimer<T>>::TimerMode as HrTimerMode>::Clock::ID,
+                         <T as HasHrTimer<T>>::TimerMode::C_MODE,
+                     );
+@@ -373,7 +373,33 @@
+     ///
+     /// Only to be called by C code in the `hrtimer` subsystem. `this` must point
+     /// to the `bindings::hrtimer` structure that was used to start the timer.
+-    unsafe extern "C" fn run(this: *mut bindings::hrtimer) -> bindings::hrtimer_restart;
++    unsafe extern "C" fn run(this: *mut bindings::hrtimer) -> RawHrTimerRestart;
++}
++
++/// `enum hrtimer_restart` as clang sees it for kCFI: the return type of
++/// [`RawHrTimerCallback::run`].
++///
++/// bindgen turns `enum hrtimer_restart` into `u32`, but clang hashes the return type of
++/// `hrtimer.function` by the enum's name, so a callback returning `u32` fails the kCFI check in
++/// `__run_hrtimer`. The encoding makes rustc hash it as `enum hrtimer_restart` too.
++#[repr(transparent)]
++#[cfi_encoding = "15hrtimer_restart"]
++pub struct RawHrTimerRestart(bindings::hrtimer_restart);
++
++type RawTimerCallback = unsafe extern "C" fn(*mut bindings::hrtimer) -> RawHrTimerRestart;
++
++/// Converts a callback to the `hrtimer.function` type that bindgen generated.
++fn timer_callback(
++    f: RawTimerCallback,
++) -> Option<unsafe extern "C" fn(*mut bindings::hrtimer) -> bindings::hrtimer_restart> {
++    // SAFETY: `RawHrTimerRestart` is `repr(transparent)` over `hrtimer_restart`, so both function
++    // pointer types have the same ABI.
++    Some(unsafe {
++        core::mem::transmute::<
++            RawTimerCallback,
++            unsafe extern "C" fn(*mut bindings::hrtimer) -> bindings::hrtimer_restart,
++        >(f)
++    })
+ }
+ 
+ /// Implemented by structs that can be the target of a timer callback.
+@@ -504,8 +530,8 @@
+ }
+ 
+ impl HrTimerRestart {
+-    fn into_c(self) -> bindings::hrtimer_restart {
+-        self as bindings::hrtimer_restart
++    fn into_c(self) -> RawHrTimerRestart {
++        RawHrTimerRestart(self as bindings::hrtimer_restart)
+     }
+ }
+ 

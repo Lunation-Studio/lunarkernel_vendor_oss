@@ -1,0 +1,216 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Baolin Wang <baolin.wang@linux.alibaba.com>
+Date: Mon, 9 Feb 2026 22:07:24 +0800
+Subject: [PATCH 2/8] mm: rmap: support batched checks of the references for
+ large folios
+
+Patch series "support batch checking of references and unmapping for large
+folios", v6.
+
+Currently, folio_referenced_one() always checks the young flag for each
+PTE sequentially, which is inefficient for large folios.  This
+inefficiency is especially noticeable when reclaiming clean file-backed
+large folios, where folio_referenced() is observed as a significant
+performance hotspot.
+
+Moreover, on Arm architecture, which supports contiguous PTEs, there is
+already an optimization to clear the young flags for PTEs within a
+contiguous range.  However, this is not sufficient.  We can extend this to
+perform batched operations for the entire large folio (which might exceed
+the contiguous range: CONT_PTE_SIZE).
+
+Similar to folio_referenced_one(), we can also apply batched unmapping for
+large file folios to optimize the performance of file folio reclamation.
+By supporting batched checking of the young flags, flushing TLB entries,
+and unmapping, I can observed a significant performance improvements in my
+performance tests for file folios reclamation.  Please check the
+performance data in the commit message of each patch.
+
+This patch (of 5):
+
+Currently, folio_referenced_one() always checks the young flag for each
+PTE sequentially, which is inefficient for large folios.  This
+inefficiency is especially noticeable when reclaiming clean file-backed
+large folios, where folio_referenced() is observed as a significant
+performance hotspot.
+
+Moreover, on Arm64 architecture, which supports contiguous PTEs, there is
+already an optimization to clear the young flags for PTEs within a
+contiguous range.  However, this is not sufficient.  We can extend this to
+perform batched operations for the entire large folio (which might exceed
+the contiguous range: CONT_PTE_SIZE).
+
+Introduce a new API: clear_flush_young_ptes() to facilitate batched
+checking of the young flags and flushing TLB entries, thereby improving
+performance during large folio reclamation.  And it will be overridden by
+the architecture that implements a more efficient batch operation in the
+following patches.
+
+While we are at it, rename ptep_clear_flush_young_notify() to
+clear_flush_young_ptes_notify() to indicate that this is a batch
+operation.
+
+Link: https://lkml.kernel.org/r/cover.1770645603.git.baolin.wang@linux.alibaba.com
+Link: https://lkml.kernel.org/r/12132694536834262062d1fb304f8f8a064b6750.1770645603.git.baolin.wang@linux.alibaba.com
+Signed-off-by: Baolin Wang <baolin.wang@linux.alibaba.com>
+Reviewed-by: Harry Yoo <harry.yoo@oracle.com>
+Reviewed-by: Ryan Roberts <ryan.roberts@arm.com>
+Acked-by: David Hildenbrand (Arm) <david@kernel.org>
+Cc: Catalin Marinas <catalin.marinas@arm.com>
+Cc: Jann Horn <jannh@google.com>
+Cc: Liam Howlett <liam.howlett@oracle.com>
+Cc: Lorenzo Stoakes <lorenzo.stoakes@oracle.com>
+Cc: Matthew Wilcox (Oracle) <willy@infradead.org>
+Cc: Michal Hocko <mhocko@suse.com>
+Cc: Mike Rapoport <rppt@kernel.org>
+Cc: Rik van Riel <riel@surriel.com>
+Cc: Suren Baghdasaryan <surenb@google.com>
+Cc: Vlastimil Babka <vbabka@suse.cz>
+Cc: Will Deacon <will@kernel.org>
+Cc: Barry Song <baohua@kernel.org>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit 52e054f7184097bea009963e033cdd54af7bf8a2)
+[lunar: Use the 6.12 folio_pte_batch API, retain the old notifier macro, and disable rmap batching when the look-around hook is enabled while retaining the full ACK traversal to preserve its per-PTE arguments and call frequency.]
+---
+ include/linux/mmu_notifier.h | 16 ++++++++++++++++
+ include/linux/pgtable.h      | 35 +++++++++++++++++++++++++++++++++++
+ mm/rmap.c                    | 24 +++++++++++++++++++++---
+ 3 files changed, 72 insertions(+), 3 deletions(-)
+
+diff --git a/include/linux/mmu_notifier.h b/include/linux/mmu_notifier.h
+index 5c425d375..f325b5303 100644
+--- a/include/linux/mmu_notifier.h
++++ b/include/linux/mmu_notifier.h
+@@ -537,6 +537,21 @@ static inline void mmu_notifier_range_init_owner(
+ 	__young;							\
+ })
+ 
++
++#define clear_flush_young_ptes_notify(__vma, __address, __ptep, __nr)	\
++({									\
++	int __young;							\
++	struct vm_area_struct *___vma = __vma;				\
++	unsigned long ___address = __address;				\
++	unsigned int ___nr = __nr;					\
++	__young = clear_flush_young_ptes(___vma, ___address, __ptep, ___nr);	\
++	__young |= mmu_notifier_clear_flush_young(___vma->vm_mm,	\
++						  ___address,		\
++						  ___address +		\
++						  ___nr * PAGE_SIZE);	\
++	__young;							\
++})
++
+ #define pmdp_clear_flush_young_notify(__vma, __address, __pmdp)		\
+ ({									\
+ 	int __young;							\
+@@ -653,6 +668,7 @@ static inline void mmu_notifier_subscriptions_destroy(struct mm_struct *mm)
+ #define mmu_notifier_range_update_to_read_only(r) false
+ 
+ #define ptep_clear_flush_young_notify ptep_clear_flush_young
++#define clear_flush_young_ptes_notify clear_flush_young_ptes
+ #define pmdp_clear_flush_young_notify pmdp_clear_flush_young
+ #define ptep_clear_young_notify ptep_test_and_clear_young
+ #define pmdp_clear_young_notify pmdp_test_and_clear_young
+diff --git a/include/linux/pgtable.h b/include/linux/pgtable.h
+index 0c7ef15a3..a0236c5fa 100644
+--- a/include/linux/pgtable.h
++++ b/include/linux/pgtable.h
+@@ -874,6 +874,41 @@ static inline void wrprotect_ptes(struct mm_struct *mm, unsigned long addr,
+ }
+ #endif
+ 
++#ifndef clear_flush_young_ptes
++/**
++ * clear_flush_young_ptes - Mark PTEs that map consecutive pages of the same
++ *			    folio as old and flush the TLB.
++ * @vma: The virtual memory area the pages are mapped into.
++ * @addr: Address the first page is mapped at.
++ * @ptep: Page table pointer for the first entry.
++ * @nr: Number of entries to clear access bit.
++ *
++ * May be overridden by the architecture; otherwise, implemented as a simple
++ * loop over ptep_clear_flush_young().
++ *
++ * Note that PTE bits in the PTE range besides the PFN can differ. For example,
++ * some PTEs might be write-protected.
++ *
++ * Context: The caller holds the page table lock.  The PTEs map consecutive
++ * pages that belong to the same folio.  The PTEs are all in the same PMD.
++ */
++static inline int clear_flush_young_ptes(struct vm_area_struct *vma,
++		unsigned long addr, pte_t *ptep, unsigned int nr)
++{
++	int young = 0;
++
++	for (;;) {
++		young |= ptep_clear_flush_young(vma, addr, ptep);
++		if (--nr == 0)
++			break;
++		ptep++;
++		addr += PAGE_SIZE;
++	}
++
++	return young;
++}
++#endif
++
+ /*
+  * On some architectures hardware does not set page access bit when accessing
+  * memory page, it is responsibility of software setting this bit. It brings
+diff --git a/mm/rmap.c b/mm/rmap.c
+index b8d76dc30..31e236c1f 100644
+--- a/mm/rmap.c
++++ b/mm/rmap.c
+@@ -823,9 +823,11 @@ static bool folio_referenced_one(struct folio *folio,
+ 	struct folio_referenced_arg *pra = arg;
+ 	DEFINE_FOLIO_VMA_WALK(pvmw, folio, vma, address, 0);
+ 	int ptes = 0, referenced = 0;
++	unsigned int nr;
+ 
+ 	while (page_vma_mapped_walk(&pvmw)) {
+ 		address = pvmw.address;
++		nr = 1;
+ 
+ 		if (vma->vm_flags & VM_LOCKED) {
+ 			ptes++;
+@@ -876,9 +878,25 @@ static bool folio_referenced_one(struct folio *folio,
+ 				referenced++;
+ 		} else if (pvmw.pte) {
+ 			trace_android_vh_look_around(&pvmw, folio, vma, &referenced);
+-			if (ptep_clear_flush_young_notify(vma, address,
+-						pvmw.pte))
++			/* Keep the hook's per-PTE observations when a probe is attached. */
++			if (folio_test_large(folio) &&
++			    !trace_android_vh_look_around_enabled()) {
++				unsigned long end_addr = pmd_addr_end(address, vma->vm_end);
++				unsigned int max_nr = (end_addr - address) >> PAGE_SHIFT;
++				pte_t pteval = ptep_get(pvmw.pte);
++
++				/* Device-private/exclusive swap PTEs cannot be batched. */
++				if (pte_present(pteval))
++					nr = folio_pte_batch(folio, address, pvmw.pte, pteval,
++							     max_nr, FPB_IGNORE_DIRTY |
++							     FPB_IGNORE_SOFT_DIRTY, NULL, NULL, NULL);
++			}
++
++			if (clear_flush_young_ptes_notify(vma, address, pvmw.pte, nr))
+ 				referenced++;
++			/* Skip the batched PTEs. */
++			pvmw.pte += nr - 1;
++			pvmw.address += (nr - 1) * PAGE_SIZE;
+ 		} else if (IS_ENABLED(CONFIG_TRANSPARENT_HUGEPAGE)) {
+ 			if (pmdp_clear_flush_young_notify(vma, address,
+ 						pvmw.pmd))
+@@ -888,7 +906,7 @@ static bool folio_referenced_one(struct folio *folio,
+ 			WARN_ON_ONCE(1);
+ 		}
+ 
+-		pra->mapcount--;
++		pra->mapcount -= nr;
+ 	}
+ 
+ 	if (referenced)
+-- 
+2.43.0
+

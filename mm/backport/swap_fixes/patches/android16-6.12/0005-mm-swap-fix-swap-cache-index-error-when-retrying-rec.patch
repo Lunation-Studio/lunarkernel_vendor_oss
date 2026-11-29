@@ -1,0 +1,86 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kairui Song <kasong@tencent.com>
+Date: Wed, 17 Sep 2025 00:00:48 +0800
+Subject: [PATCH 5/6] mm, swap: fix swap cache index error when retrying
+ reclaim
+
+The allocator will reclaim cached slots while scanning.  Currently, it
+will try again if reclaim found a folio that is already removed from the
+swap cache due to a race.  But the following lookup will be using the
+wrong index.  It won't cause any OOB issue since the swap cache index is
+truncated upon lookup, but it may lead to reclaiming of an irrelevant
+folio.
+
+This should not cause a measurable issue, but we should fix it.
+
+Link: https://lkml.kernel.org/r/20250916160100.31545-4-ryncsn@gmail.com
+Fixes: fae859550531 ("mm, swap: avoid reclaiming irrelevant swap cache")
+Signed-off-by: Kairui Song <kasong@tencent.com>
+Reviewed-by: Baolin Wang <baolin.wang@linux.alibaba.com>
+Acked-by: Nhat Pham <nphamcs@gmail.com>
+Acked-by: Chris Li <chrisl@kernel.org>
+Acked-by: David Hildenbrand <david@redhat.com>
+Suggested-by: Chris Li <chrisl@kernel.org>
+Cc: Baoquan He <bhe@redhat.com>
+Cc: Barry Song <baohua@kernel.org>
+Cc: "Huang, Ying" <ying.huang@linux.alibaba.com>
+Cc: Hugh Dickins <hughd@google.com>
+Cc: Johannes Weiner <hannes@cmpxchg.org>
+Cc: Kemeng Shi <shikemeng@huaweicloud.com>
+Cc: kernel test robot <oliver.sang@intel.com>
+Cc: Lorenzo Stoakes <lorenzo.stoakes@oracle.com>
+Cc: Matthew Wilcox (Oracle) <willy@infradead.org>
+Cc: Yosry Ahmed <yosryahmed@google.com>
+Cc: Zi Yan <ziy@nvidia.com>
+Cc: SeongJae Park <sj@kernel.org>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit a733d8de7f1ccbf093ce2fde424616e529073876)
+[lunar: Keep an immutable lookup_entry for retries and a separate validated folio-base entry for ACK TTRS_DIRECT cache deletion and slot freeing.]
+---
+ mm/swapfile.c | 12 +++++++-----
+ 1 file changed, 7 insertions(+), 5 deletions(-)
+
+diff --git a/mm/swapfile.c b/mm/swapfile.c
+index 71bd2b4fe..ff53a5043 100644
+--- a/mm/swapfile.c
++++ b/mm/swapfile.c
+@@ -187,15 +187,16 @@ static bool swap_is_last_map(struct swap_info_struct *si,
+ static int __try_to_reclaim_swap(struct swap_info_struct *si,
+ 				 unsigned long offset, unsigned long flags)
+ {
+-	swp_entry_t entry = swp_entry(si->type, offset);
+-	struct address_space *address_space = swap_address_space(entry);
++	const swp_entry_t lookup_entry = swp_entry(si->type, offset);
++	struct address_space *address_space = swap_address_space(lookup_entry);
++	swp_entry_t entry;
+ 	struct swap_cluster_info *ci;
+ 	struct folio *folio;
+ 	int ret, nr_pages;
+ 	bool need_reclaim;
+ 
+ again:
+-	folio = filemap_get_folio(address_space, swap_cache_index(entry));
++	folio = filemap_get_folio(address_space, swap_cache_index(lookup_entry));
+ 	if (IS_ERR(folio))
+ 		return 0;
+ 
+@@ -216,12 +217,13 @@ static int __try_to_reclaim_swap(struct swap_info_struct *si,
+ 	 * Offset could point to the middle of a large folio, or folio
+ 	 * may no longer point to the expected offset before it's locked.
+ 	 */
+-	entry = folio->swap;
+-	if (offset < swp_offset(entry) || offset >= swp_offset(entry) + nr_pages) {
++	if (offset < swp_offset(folio->swap) ||
++	    offset >= swp_offset(folio->swap) + nr_pages) {
+ 		folio_unlock(folio);
+ 		folio_put(folio);
+ 		goto again;
+ 	}
++	entry = folio->swap;
+ 	offset = swp_offset(entry);
+ 
+ 	need_reclaim = ((flags & TTRS_ANYWAY) ||
+-- 
+2.43.0
+

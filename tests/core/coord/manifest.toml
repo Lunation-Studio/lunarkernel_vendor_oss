@@ -1,0 +1,47 @@
+name = "Read-only layer test of the lunar core, built in"
+authors = ["LunarKernel Developers"]
+description = """
+Test fixture for core/stats, core/state, core/ctx and core/boost: a
+built-in Rust feature that publishes its own stats file, subscribes to
+every state item, provides display, thermal and category at test
+priority, has a source of each ctx hint, registers three fake power
+supplies through its C half, and is driven through /proc/lunar_coord_test
+by the QEMU client. Another C half calls every function of the C headers
+once, except the two hint writers, which it only links: it holds no
+claim. A third C half grants and drops boosts on a kernel thread of its
+own through /proc/lunar_coord_boost.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[relations]
+requires = [
+  "core/boost",
+  "core/ctx",
+  "core/state",
+  "core/stats",
+  "rust/lunar",
+]
+
+[abi]
+# Test interfaces only: no product profile selects this fixture.
+proc = [
+  "/proc/lunar_coord_boost",
+  "/proc/lunar_coord_test",
+]
+sysfs = ["/sys/kernel/lunar/test/coord/stats"]
+
+[preset]
+enable = true

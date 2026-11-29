@@ -1,0 +1,16 @@
+[enable]
+symbol = "LUNAR_XIAOMI_MINET"
+type = "tristate"
+title = "Xiaomi network flow monitor"
+description = "Publish the Xiaomi stock minet_genl control and event protocol."
+depends = {
+  all = [
+    "INET",
+    "IPV6",
+    "NETFILTER",
+    "NF_CONNTRACK",
+  ],
+}
+select = {
+  force = ["LUNAR_RUST_NETWORK"],
+}

@@ -1,0 +1,12 @@
+object = [
+  {
+    name = "powersave",
+    sources = [
+      "powersave_main.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]

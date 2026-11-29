@@ -1,0 +1,39 @@
+name = "Xiaomi ICMP unreachable notifications (Rust)"
+authors = ["LunarKernel Developers"]
+description = "Report IPv4 ICMP unreachable packets through the Xiaomi stock generic netlink family."
+schema = 2
+visibility = "public"
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "reverse"
+basis = [
+  "aurora OS3.0.305.0 miicmpfilter.ko",
+  "MiCode dijun-v-oss@0b42621 mi_net/miicmpfilter",
+]
+vendor = "xiaomi"
+
+[support]
+branches = ["android17-6.18"]
+modes = [
+  "builtin",
+  "module",
+]
+
+[relations]
+replaces_modules = ["miicmpfilter"]
+requires = ["rust/lunar"]
+
+[abi]
+netlink = [
+  "icmp_unreach v1, init_net, events multicast group",
+  "1 open and 2 close, both GENL_ADMIN_PERM",
+  "3 unreachable event: 1 native u16 port, 2 IPv4 text, 3 interface text, neither text NUL-terminated",
+]
+# init_net NFPROTO_IPV4 POST_ROUTING at INT_MIN, enabled by command 1.
+# Module alias rtnl-link-miicmpfilter. No link kind is registered.
+
+[preset]
+enable = "y"

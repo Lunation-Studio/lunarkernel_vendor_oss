@@ -1,0 +1,15 @@
+[enable]
+symbol = "LUNAR_TASK_VENDOR_AREA"
+type = "bool"
+title = "Always reserve the whole task vendor area"
+depends = {
+  all = ["GKI_DYNAMIC_TASK_STRUCT_SIZE"],
+}
+description = """
+Sizes task_struct slab objects for the full
+CONFIG_GKI_TASK_STRUCT_VENDOR_SIZE_MAX vendor area by default, and
+ignores an android_arch_task_struct_size= boot argument that asks for
+less. Built-in vendor code that keeps per-task state after
+task_struct (WALT, the Xiaomi scheduler modules) then never writes
+past the object when the boot loader omits the argument, as QEMU does.
+"""

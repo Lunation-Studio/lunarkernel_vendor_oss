@@ -1,0 +1,12 @@
+[enable]
+symbol = "LUNAR_BP_CLASSIC_LRU"
+type = "bool"
+title = "Classic LRU reclaim fixes (mainline 6.14 to 7.4)"
+depends = {
+  all = ["MMU"],
+}
+description = """
+Marks a kernel built with these mainline backports. The changes are
+in the patches, applied when the feature is in the profile; this
+option only records it in the configuration.
+"""

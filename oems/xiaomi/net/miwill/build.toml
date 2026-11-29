@@ -1,0 +1,13 @@
+object = [
+  {
+    name = "miwill",
+    sources = [
+      "miwill_main.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]
+ffi = ["ffi/"]

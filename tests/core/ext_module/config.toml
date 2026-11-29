@@ -1,0 +1,9 @@
+[enable]
+symbol = "LUNAR_TEST_EXT_MODULE"
+type = "tristate"
+title = "Extension area test, module"
+description = """
+Test only. Checks at load time that the task, process and CPU extension
+areas of the module are zero in every live task, process and CPU, then
+fills them with a pattern.
+"""

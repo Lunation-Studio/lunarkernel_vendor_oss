@@ -1,0 +1,223 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leno Hou <lenohou@gmail.com>
+Date: Thu, 19 Mar 2026 00:30:49 +0800
+Subject: [PATCH 05/12] mm/mglru: fix cgroup OOM during MGLRU state switching
+
+When the Multi-Gen LRU (MGLRU) state is toggled dynamically, a race
+condition exists between the state switching and the memory reclaim path.
+This can lead to unexpected cgroup OOM kills, even when plenty of
+reclaimable memory is available.
+
+Problem Description
+==================
+The issue arises from a "reclaim vacuum" during the transition.
+
+1. When disabling MGLRU, lru_gen_change_state() sets lrugen->enabled to
+   false before the pages are drained from MGLRU lists back to traditional
+   LRU lists.
+2. Concurrent reclaimers in shrink_lruvec() see lrugen->enabled as false
+   and skip the MGLRU path.
+3. However, these pages might not have reached the traditional LRU lists
+   yet, or the changes are not yet visible to all CPUs due to a lack
+   of synchronization.
+4. get_scan_count() subsequently finds traditional LRU lists empty,
+   concludes there is no reclaimable memory, and triggers an OOM kill.
+
+A similar race can occur during enablement, where the reclaimer sees the
+new state but the MGLRU lists haven't been populated via fill_evictable()
+yet.
+
+Solution
+========
+Introduce a 'switching' state (`lru_switch`) to bridge the transition.
+When transitioning, the system enters this intermediate state where
+the reclaimer is forced to attempt both MGLRU and traditional reclaim
+paths sequentially. This ensures that folios remain visible to at least
+one reclaim mechanism until the transition is fully materialized across
+all CPUs.
+
+Race & Mitigation
+================
+A race window exists between checking the 'draining' state and performing
+the actual list operations. For instance, a reclaimer might observe the
+draining state as false just before it changes, leading to a suboptimal
+reclaim path decision.
+
+However, this impact is effectively mitigated by the kernel's reclaim
+retry mechanism (e.g., in do_try_to_free_pages). If a reclaimer pass fails
+to find eligible folios due to a state transition race, subsequent retries
+in the loop will observe the updated state and correctly direct the scan
+to the appropriate LRU lists. This ensures the transient inconsistency
+does not escalate into a terminal OOM kill.
+
+This effectively reduce the race window that previously triggered OOMs
+under high memory pressure.
+
+This fix has been verified on v7.0.0-rc1; dynamic toggling of MGLRU
+functions correctly without triggering unexpected OOM kills.
+
+Link: https://lkml.kernel.org/r/20260319-b4-switch-mglru-v2-v5-1-8898491e5f17@gmail.com
+Signed-off-by: Leno Hou <lenohou@gmail.com>
+Acked-by: Yafang Shao <laoar.shao@gmail.com>
+Reviewed-by: Barry Song <baohua@kernel.org>
+Reviewed-by: Axel Rasmussen <axelrasmussen@google.com>
+Cc: Yuanchu Xie <yuanchu@google.com>
+Cc: Wei Xu <weixugc@google.com>
+Cc: Jialing Wang <wjl.linux@gmail.com>
+Cc: Yu Zhao <yuzhao@google.com>
+Cc: Kairui Song <ryncsn@gmail.com>
+Cc: Bingfang Guo <bfguo@icloud.com>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit a6a8c087dce00eac0c6d03e560b0fa3d529afa5f)
+[lunar: Keep the switching helper private in mm/internal.h and adapt the older rmap and reclaim paths while preserving ACK hook calls and bypass checks.]
+---
+ mm/internal.h | 12 ++++++++++++
+ mm/rmap.c     |  6 +++++-
+ mm/vmscan.c   | 30 +++++++++++++++++++++---------
+ 3 files changed, 38 insertions(+), 10 deletions(-)
+
+diff --git a/mm/internal.h b/mm/internal.h
+index c7b34b8ab..e08cfbe6a 100644
+--- a/mm/internal.h
++++ b/mm/internal.h
+@@ -24,6 +24,18 @@
+ 
+ struct folio_batch;
+ 
++/* Private to the reclaim and rmap implementations. */
++static inline bool lru_gen_switching(void)
++{
++#ifdef CONFIG_LRU_GEN
++	DECLARE_STATIC_KEY_FALSE(lru_switch);
++
++	return static_branch_unlikely(&lru_switch);
++#else
++	return false;
++#endif
++}
++
+ /*
+  * The set of flags that only affect watermark checking and reclaim
+  * behaviour. This is used by the MM to obey the caller constraints
+diff --git a/mm/rmap.c b/mm/rmap.c
+index 37905058e..b8d76dc30 100644
+--- a/mm/rmap.c
++++ b/mm/rmap.c
+@@ -866,7 +866,11 @@ static bool folio_referenced_one(struct folio *folio,
+ 			return false;
+ 		}
+ 
+-		if (lru_gen_enabled() && pvmw.pte) {
++		/*
++		 * During LRU switching, surrounding folios can be on either
++		 * LRU, so disable the look-around optimization.
++		 */
++		if (lru_gen_enabled() && !lru_gen_switching() && pvmw.pte) {
+ 			trace_android_vh_look_around(&pvmw, folio, vma, &referenced);
+ 			if (lru_gen_look_around(&pvmw))
+ 				referenced++;
+diff --git a/mm/vmscan.c b/mm/vmscan.c
+index a4a9738b3..f44740899 100644
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -998,7 +998,7 @@ static enum folio_references folio_check_references(struct folio *folio,
+ 	if (referenced_ptes == -1)
+ 		return FOLIOREF_KEEP;
+ 
+-	if (lru_gen_enabled()) {
++	if (lru_gen_enabled() && !lru_gen_switching()) {
+ 		if (!referenced_ptes)
+ 			return FOLIOREF_RECLAIM;
+ 
+@@ -2516,7 +2516,7 @@ static void prepare_scan_control(pg_data_t *pgdat, struct scan_control *sc)
+ 	struct lruvec *target_lruvec;
+ 	bool bypass = false;
+ 
+-	if (lru_gen_enabled())
++	if (lru_gen_enabled() && !lru_gen_switching())
+ 		return;
+ 
+ 	target_lruvec = mem_cgroup_lruvec(sc->target_mem_cgroup, pgdat);
+@@ -2852,6 +2852,7 @@ static bool can_age_anon_pages(struct pglist_data *pgdat,
+ 
+ #ifdef CONFIG_LRU_GEN
+ 
++DEFINE_STATIC_KEY_FALSE(lru_switch);
+ #ifdef CONFIG_LRU_GEN_ENABLED
+ DEFINE_STATIC_KEY_ARRAY_TRUE(lru_gen_caps, NR_LRU_GEN_CAPS);
+ #define get_cap(cap)	static_branch_likely(&lru_gen_caps[cap])
+@@ -5397,6 +5398,8 @@ static void lru_gen_change_state(bool enabled)
+ 	if (enabled == lru_gen_enabled())
+ 		goto unlock;
+ 
++	static_branch_enable_cpuslocked(&lru_switch);
++
+ 	if (enabled)
+ 		static_branch_enable_cpuslocked(&lru_gen_caps[LRU_GEN_CORE]);
+ 	else
+@@ -5427,6 +5430,9 @@ static void lru_gen_change_state(bool enabled)
+ 
+ 		cond_resched();
+ 	} while ((memcg = mem_cgroup_iter(NULL, memcg, NULL)));
++
++	static_branch_disable_cpuslocked(&lru_switch);
++
+ unlock:
+ 	mutex_unlock(&state_mutex);
+ 	put_online_mems();
+@@ -5994,9 +6000,11 @@ static void shrink_lruvec(struct lruvec *lruvec, struct scan_control *sc)
+ 	bool bypass = false;
+ 	bool reclaim_target_exit = false;
+ 
+-	if (lru_gen_enabled() && !root_reclaim(sc)) {
++	if ((lru_gen_enabled() || lru_gen_switching()) && !root_reclaim(sc)) {
+ 		lru_gen_shrink_lruvec(lruvec, sc);
+-		return;
++
++		if (!lru_gen_switching())
++			return;
+ 	}
+ 
+ 	get_scan_count(lruvec, sc, nr);
+@@ -6298,10 +6306,12 @@ static void shrink_node(pg_data_t *pgdat, struct scan_control *sc)
+ 	bool reclaimable = false;
+ 
+ 	trace_android_vh_shrink_node(pgdat, sc->target_mem_cgroup);
+-	if (lru_gen_enabled() && root_reclaim(sc)) {
++	if ((lru_gen_enabled() || lru_gen_switching()) && root_reclaim(sc)) {
+ 		memset(&sc->nr, 0, sizeof(sc->nr));
+ 		lru_gen_shrink_node(pgdat, sc);
+-		return;
++
++		if (!lru_gen_switching())
++			return;
+ 	}
+ 
+ 	target_lruvec = mem_cgroup_lruvec(sc->target_mem_cgroup, pgdat);
+@@ -6579,7 +6589,7 @@ static void snapshot_refaults(struct mem_cgroup *target_memcg, pg_data_t *pgdat)
+ 	struct lruvec *target_lruvec;
+ 	unsigned long refaults;
+ 
+-	if (lru_gen_enabled())
++	if (lru_gen_enabled() && !lru_gen_switching())
+ 		return;
+ 
+ 	target_lruvec = mem_cgroup_lruvec(target_memcg, pgdat);
+@@ -7003,9 +7013,11 @@ static void kswapd_age_node(struct pglist_data *pgdat, struct scan_control *sc)
+ 	struct mem_cgroup *memcg;
+ 	struct lruvec *lruvec;
+ 
+-	if (lru_gen_enabled()) {
++	if (lru_gen_enabled() || lru_gen_switching()) {
+ 		lru_gen_age_node(pgdat, sc);
+-		return;
++
++		if (!lru_gen_switching())
++			return;
+ 	}
+ 
+ 	if (!can_age_anon_pages(pgdat, sc))
+-- 
+2.43.0
+

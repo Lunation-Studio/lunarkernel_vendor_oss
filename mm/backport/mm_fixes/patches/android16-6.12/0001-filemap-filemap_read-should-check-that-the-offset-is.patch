@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Trond Myklebust <trond.myklebust@hammerspace.com>
+Date: Fri, 13 Sep 2024 16:04:18 -0400
+Subject: [PATCH 01/28] filemap: filemap_read() should check that the offset is
+ positive or zero
+
+We do check that the read offset is less than the filesystem limit,
+however for good measure we should also check that it is positive or
+zero, and return EINVAL if that is not the case.
+
+Signed-off-by: Trond Myklebust <trond.myklebust@hammerspace.com>
+Link: https://lore.kernel.org/r/482ee0b8a30b62324adb9f7c551a99926f037393.1726257832.git.trond.myklebust@hammerspace.com
+Signed-off-by: Christian Brauner <brauner@kernel.org>
+
+(cherry picked from commit 9d926f10b7ff4300a5dc36ecc52d061911d027d8)
+---
+ mm/filemap.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/mm/filemap.c b/mm/filemap.c
+index cffaf4576..8b0835c45 100644
+--- a/mm/filemap.c
++++ b/mm/filemap.c
+@@ -2750,6 +2750,8 @@ ssize_t filemap_read(struct kiocb *iocb, struct iov_iter *iter,
+ 	loff_t isize, end_offset;
+ 	loff_t last_pos = ra->prev_pos;
+ 
++	if (unlikely(iocb->ki_pos < 0))
++		return -EINVAL;
+ 	if (unlikely(iocb->ki_pos >= inode->i_sb->s_maxbytes))
+ 		return 0;
+ 	if (unlikely(!iov_iter_count(iter)))
+-- 
+2.43.0
+

@@ -1,0 +1,184 @@
+# Format exemptions of the lunar vendor features (scripts/fmt.sh, scripts/format/check.py; rules in
+# STYLE.md). Entry format: docs/spec/allow.md in the build repository. The scope "**" names every
+# file of this vendor outside its members' directories. Remove an entry when what it exempts is gone;
+# adding an entry or moving a date later needs a maintainer first.
+
+allow = [
+  {
+    check = "fmt:all",
+    expires = "never",
+    permanent_reason = "the file must stay identical to rustfmt.toml of the pinned ACK kernel commit",
+    reason = ".rustfmt.toml is a verbatim copy of the kernel's, so the TOML check does not reformat it",
+    reviewed = "2026-11-21",
+    scope = ".rustfmt.toml",
+  },
+
+  {
+    check = "imported",
+    expires = "never",
+    permanent_reason = "imported from CLO; the code keeps the upstream layout and headers",
+    reason = "CLO WALT sources stay as CLO wrote them, so that upstream fixes still apply",
+    reviewed = "2026-11-21",
+    scope = "kernel/sched/walt/*.c",
+  },
+
+  {
+    check = "imported",
+    expires = "never",
+    permanent_reason = "imported from CLO; the code keeps the upstream layout and headers",
+    reason = "CLO WALT sources stay as CLO wrote them, so that upstream fixes still apply",
+    reviewed = "2026-11-21",
+    scope = "kernel/sched/walt/include/linux/sched/walt.h",
+  },
+
+  {
+    check = "imported",
+    expires = "never",
+    permanent_reason = "imported from CLO; the code keeps the upstream layout and headers",
+    reason = "CLO WALT sources stay as CLO wrote them, so that upstream fixes still apply",
+    reviewed = "2026-11-21",
+    scope = "kernel/sched/walt/perf_trace_counters.h",
+  },
+
+  {
+    check = "imported",
+    expires = "never",
+    permanent_reason = "imported from CLO; the code keeps the upstream layout and headers",
+    reason = "CLO WALT sources stay as CLO wrote them, so that upstream fixes still apply",
+    reviewed = "2026-11-21",
+    scope = "kernel/sched/walt/preemptirq_long.h",
+  },
+
+  {
+    check = "imported",
+    expires = "never",
+    permanent_reason = "imported from CLO; the code keeps the upstream layout and headers",
+    reason = "CLO WALT sources stay as CLO wrote them, so that upstream fixes still apply",
+    reviewed = "2026-11-21",
+    scope = "kernel/sched/walt/sysctl_walt_stats.h",
+  },
+
+  {
+    check = "imported",
+    expires = "never",
+    permanent_reason = "imported from CLO; the code keeps the upstream layout and headers",
+    reason = "CLO WALT sources stay as CLO wrote them, so that upstream fixes still apply",
+    reviewed = "2026-11-21",
+    scope = "kernel/sched/walt/trace.h",
+  },
+
+  {
+    check = "imported",
+    expires = "never",
+    permanent_reason = "imported from CLO; the code keeps the upstream layout and headers",
+    reason = "CLO WALT sources stay as CLO wrote them, so that upstream fixes still apply",
+    reviewed = "2026-11-21",
+    scope = "kernel/sched/walt/voter.h",
+  },
+
+  {
+    check = "imported",
+    expires = "never",
+    permanent_reason = "imported from CLO; the code keeps the upstream layout and headers",
+    reason = "CLO WALT sources stay as CLO wrote them, so that upstream fixes still apply",
+    reviewed = "2026-11-21",
+    scope = "kernel/sched/walt/walt.h",
+  },
+
+  {
+    check = "imported",
+    expires = "never",
+    permanent_reason = "imported from CLO; the code keeps the upstream layout and headers",
+    reason = "CLO WALT sources stay as CLO wrote them, so that upstream fixes still apply",
+    reviewed = "2026-11-21",
+    scope = "kernel/sched/walt/walt_debug.h",
+  },
+
+  {
+    check = "fmt:checkpatch",
+    expires = "never",
+    item = "LINUX_VERSION_CODE",
+    permanent_reason = "one source serves every supported KMI branch, whose kernel interfaces differ",
+    reason = "the same source builds on several GKI branches, so it branches on the kernel version by design",
+    reviewed = "2026-11-21",
+    scope = "**",
+  },
+
+  {
+    check = "fmt:checkpatch",
+    expires = "never",
+    item = "LONG_LINE_STRING",
+    permanent_reason = "the kernel coding style asks for user-visible strings that are not split",
+    reason = "human-readable strings stay on one line so that grep finds them (coding-style section 2)",
+    reviewed = "2026-11-21",
+    scope = "**",
+  },
+
+  {
+    check = "fmt:checkpatch",
+    expires = "never",
+    item = "OPEN_ENDED_LINE",
+    permanent_reason = "clang-format, which owns the layout, wraps lines this way",
+    reason = "checkpatch reports the trailing ( that clang-format leaves when it wraps a line; the layout follows clang-format",
+    reviewed = "2026-11-21",
+    scope = "**",
+  },
+
+  {
+    check = "fmt:checkpatch",
+    expires = "2027-03-31",
+    reason = "C helper code of the lunar crate written before the checkpatch rules; not cleaned up yet",
+    scope = "rust/lunar/csrc/common.c",
+  },
+
+  {
+    check = "fmt:checkpatch",
+    expires = "2027-03-31",
+    reason = "C helper code of the lunar crate written before the checkpatch rules; not cleaned up yet",
+    scope = "rust/lunar/csrc/common.h",
+  },
+
+  {
+    check = "fmt:checkpatch",
+    expires = "2027-03-31",
+    reason = "C helper code of the lunar crate written before the checkpatch rules; not cleaned up yet",
+    scope = "rust/lunar/csrc/subsystems.c",
+  },
+
+  {
+    check = "fmt:checkpatch",
+    expires = "2027-03-31",
+    reason = "C helper code of the lunar crate written before the checkpatch rules; not cleaned up yet",
+    scope = "rust/lunar/csrc/task_context.c",
+  },
+
+  {
+    check = "fmt:checkpatch",
+    expires = "2027-03-31",
+    reason = "C helper code of the lunar crate written before the checkpatch rules; not cleaned up yet",
+    scope = "rust/lunar/include/lunar_rust_export.h",
+  },
+
+  {
+    check = "fmt:checkpatch",
+    expires = "2027-03-31",
+    reason = "C helper code of the lunar crate written before the checkpatch rules; not cleaned up yet",
+    scope = "rust/lunar/include/lunar_rust_param.h",
+  },
+
+  {
+    check = "fmt:checkpatch",
+    expires = "2027-03-31",
+    reason = "C helper code of the lunar crate written before the checkpatch rules; not cleaned up yet",
+    scope = "rust/lunar/include/lunar_rust_vh.h",
+  },
+
+  {
+    check = "fmt:doc-lang",
+    expires = "never",
+    permanent_reason = "the root README is the front page of the public snapshot and is written in both languages (see STYLE.md)",
+    reason = "each English paragraph of the root README is followed by the same paragraph in Chinese, so it has no README.zh-CN.md",
+    reviewed = "2026-11-29",
+    scope = "README.md",
+  },
+]

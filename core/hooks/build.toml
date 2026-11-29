@@ -1,0 +1,11 @@
+# vendor: core/hooks/build.toml (draft of the spec section)
+
+object = [
+  {
+    name = "lunar_hooks",
+    sources = [
+      "lunar_hooks.c",
+    ],
+    when = "enable",
+  },
+]

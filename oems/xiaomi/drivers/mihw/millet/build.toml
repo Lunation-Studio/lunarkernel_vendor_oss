@@ -1,0 +1,540 @@
+object = [
+  # lunar::module! emits device_initcall for built-ins. Kbuild preserves this
+  # object order for equal-level initcalls; module dependencies cover =m.
+  {
+    name = "millet_core",
+    glue = {
+      entries = [
+        {
+          name = "mc_callbacks",
+          kind = "srcu",
+        },
+        {
+          name = "millet_debug",
+          kind = "data",
+          c_type = "unsigned int",
+          gpl = true,
+          size = 4,
+        },
+        {
+          name = "frozen_uid_min",
+          kind = "data",
+          c_type = "unsigned int",
+          gpl = true,
+          size = 4,
+        },
+        {
+          name = "millet_binder_switch",
+          kind = "data",
+          c_type = "bool",
+          gpl = true,
+          size = 1,
+        },
+        {
+          name = "freezebinder_enable",
+          kind = "data",
+          c_type = "int",
+          gpl = true,
+          size = 4,
+        },
+        {
+          name = "core_black_pid_rec",
+          kind = "data",
+          c_type = "u32[10]",
+          gpl = true,
+          size = 40,
+        },
+        {
+          name = "core_black_uid_rec",
+          kind = "data",
+          c_type = "u32[10]",
+          gpl = true,
+          size = 40,
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "int register_millet_hook(int type, recv_hook recv, send_hook send, init_hook init)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "int unregister_millet_hook(int type)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "void millet_remove_hooks(int type, recv_hook recv, send_hook send, init_hook init)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "int init_millet_subsystem(int type)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "int millet_sendmsg(enum MILLET_TYPE type, struct task_struct *task, struct millet_data *data)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "int millet_sendto_user(struct task_struct *task, struct millet_data *data, struct millet_sock *sock)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "int core_uid_hash_add(u32 uid)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "int core_uid_hash_del(u32 uid)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "int core_uid_hash_find(u32 uid)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "int uid_rec_hash_add(u32 uid)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "int uid_rec_hash_del(u32 uid)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "void uid_rec_hash_clear(void)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "int uid_rec_hash_find_and_clear(u32 uid)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "void uid_rec_hash_show(struct seq_file *seq, char *sep)",
+        },
+        {
+          name = "binder_warn_ahead_space",
+          kind = "data",
+          c_type = "unsigned long",
+          gpl = true,
+          size = 8,
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "void core_uid_hash_clear(void)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "void core_uid_hash_show(struct seq_file *seq, char *sep)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "int uid_rec_hash_find(u32 uid)",
+        },
+        {
+          kind = "indirect",
+          args = [
+            "conf",
+            80,
+          ],
+          prototype = "void mc_call_recv(recv_hook fn, struct millet_userconf *conf)",
+        },
+        {
+          kind = "indirect",
+          prototype = "int mc_call_send(send_hook fn, struct task_struct *task, struct millet_data *data, struct millet_sock *sock)",
+          targets = [
+            "mp_send",
+            "mb_send",
+            "mb_stat_send",
+            "mh_send",
+            "ms_send",
+          ],
+        },
+        {
+          kind = "indirect",
+          prototype = "void mc_call_init(init_hook fn, struct millet_sock *sock)",
+          targets = [
+            "mp_init",
+            "mb_init",
+            "mb_stat_init",
+            "mh_init",
+            "ms_init",
+          ],
+        },
+      ],
+      headers = [
+        "linux/kernel.h",
+        "linux/ktime.h",
+        "linux/lunar_rust_export.h",
+        "linux/module.h",
+        "linux/moduleparam.h",
+        "linux/netlink.h",
+        "linux/proc_fs.h",
+        "linux/seq_file.h",
+        "linux/skbuff.h",
+        "linux/slab.h",
+        "linux/srcu.h",
+        "linux/uaccess.h",
+        "net/net_namespace.h",
+        "net/netlink.h",
+        "net/sock.h",
+        "ffi/millet_abi.h",
+      ],
+    },
+    sources = [
+      "millet_core_main.rs",
+    ],
+    when = "enable",
+  },
+
+  {
+    name = "binder_gki",
+    glue = {
+      entries = [
+        {
+          name = "bg_callbacks",
+          kind = "srcu",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "void oem_register_binder_hook(struct oem_binder_hook *set)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "void oem_unregister_binder_hook(const struct oem_binder_hook *set)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "void query_binder_app_stat(int uid)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "int reset_isfrozen(int uid, int pid, int tid, struct binder_proc *proc)",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "int millet_reset_isfrozen_pinned(u32 uid, int pid, int tid, struct binder_proc *proc)",
+        },
+        {
+          kind = "hook",
+          hook = "android_vh_binder_alloc_new_buf_locked",
+          prototype = "void millet_binder_alloc(void *data, size_t size, size_t *free_async_space, int is_async, bool *should_fail)",
+        },
+        {
+          kind = "hook",
+          hook = "android_vh_binder_reply",
+          prototype = "void millet_binder_reply(void *data, struct binder_proc *target_proc, struct binder_proc *proc, struct binder_thread *thread, struct binder_transaction_data *tr)",
+        },
+        {
+          kind = "hook",
+          hook = "android_vh_binder_trans",
+          prototype = "void millet_binder_trans(void *data, struct binder_proc *target_proc, struct binder_proc *proc, struct binder_thread *thread, struct binder_transaction_data *tr)",
+        },
+        {
+          kind = "hook",
+          hook = "android_vh_binder_wait_for_work",
+          prototype = "void millet_binder_wait(void *data, bool do_proc_work, struct binder_thread *thread, struct binder_proc *proc)",
+        },
+        {
+          kind = "hook",
+          hook = "android_vh_binder_preset",
+          prototype = "void millet_binder_preset(void *data, struct hlist_head *hhead, struct mutex *lock, struct binder_proc *proc)",
+        },
+        {
+          kind = "indirect",
+          prototype = "void bg_call_send(millet_oem_send callback, struct task_struct *dst, struct task_struct *src, int tid, bool oneway, int code)",
+          targets = [
+            "mb_overflow",
+            "mb_reply",
+            "mb_wait",
+          ],
+        },
+        {
+          kind = "indirect",
+          prototype = "void bg_call_trans(millet_oem_trans callback, struct task_struct *dst, struct task_struct *src, int tid, bool oneway, int code, struct binder_proc *proc)",
+          targets = [
+            "mb_transaction",
+          ],
+        },
+        {
+          kind = "indirect",
+          prototype = "void bg_call_query(millet_oem_query callback, int uid, struct task_struct *task, int tid, int pid, int reason)",
+          targets = [
+            "mb_query",
+          ],
+        },
+      ],
+      headers = [
+        "linux/cgroup.h",
+        "linux/cred.h",
+        "linux/freezer.h",
+        "linux/kernel.h",
+        "linux/lockdep.h",
+        "linux/lunar_rust_export.h",
+        "linux/lunar_rust_vh.h",
+        "linux/module.h",
+        "linux/preempt.h",
+        "linux/sched/task.h",
+        "linux/srcu.h",
+        "linux/uaccess.h",
+        "trace/hooks/binder.h",
+        "ffi/binder_private.h",
+        "ffi/millet_abi.h",
+      ],
+    },
+    sources = [
+      "binder_gki_main.rs",
+    ],
+    when = "enable",
+  },
+
+  {
+    name = "millet_pkg",
+    glue = {
+      entries = [
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "int find_and_clear_piduid(u32 srcuid, struct task_struct *src, u32 dstuid)",
+        },
+        {
+          kind = "callback",
+          prototype = "int mp_send(struct task_struct *t, struct millet_data *d, struct millet_sock *s)",
+          target = "mp_send_rust",
+        },
+        {
+          kind = "callback",
+          prototype = "void mp_init(struct millet_sock *s)",
+          target = "mp_init_rust",
+        },
+      ],
+      headers = [
+        "linux/ip.h",
+        "linux/ipv6.h",
+        "linux/kernel.h",
+        "linux/lunar_rust_export.h",
+        "linux/module.h",
+        "linux/netfilter.h",
+        "linux/netfilter_ipv4.h",
+        "linux/netfilter_ipv6.h",
+        "net/ipv6.h",
+        "net/net_namespace.h",
+        "net/request_sock.h",
+        "net/sock.h",
+        "ffi/millet_abi.h",
+      ],
+    },
+    sources = [
+      "millet_pkg_main.rs",
+    ],
+    when = "enable",
+  },
+
+  {
+    name = "millet_binder",
+    glue = {
+      entries = [
+        {
+          kind = "callback",
+          args = [
+            0,
+            "d",
+            "s",
+            "t",
+            "o",
+            "c",
+          ],
+          prototype = "void mb_overflow(struct task_struct *d, struct task_struct *s, int t, bool o, int c)",
+          target = "mb_event",
+        },
+        {
+          kind = "callback",
+          args = [
+            1,
+            "d",
+            "s",
+            "t",
+            "o",
+            "c",
+          ],
+          prototype = "void mb_reply(struct task_struct *d, struct task_struct *s, int t, bool o, int c)",
+          target = "mb_event",
+        },
+        {
+          kind = "callback",
+          args = [
+            3,
+            "d",
+            "s",
+            "t",
+            "o",
+            "c",
+          ],
+          prototype = "void mb_wait(struct task_struct *d, struct task_struct *s, int t, bool o, int c)",
+          target = "mb_event",
+        },
+        {
+          kind = "callback",
+          prototype = "void mb_transaction(struct task_struct *d, struct task_struct *s, int t, bool o, int c, struct binder_proc *p)",
+          target = "mb_transaction_rust",
+        },
+        {
+          kind = "callback",
+          prototype = "void mb_query(int u, struct task_struct *t, int tid, int pid, enum BINDER_STAT r)",
+          target = "mb_query_rust",
+        },
+        {
+          kind = "callback",
+          prototype = "int mb_send(struct task_struct *t, struct millet_data *d, struct millet_sock *s)",
+          target = "mb_send_rust",
+        },
+        {
+          kind = "callback",
+          prototype = "int mb_stat_send(struct task_struct *t, struct millet_data *d, struct millet_sock *s)",
+          target = "mb_stat_send_rust",
+        },
+        {
+          kind = "callback",
+          args = [
+            "s",
+            2,
+          ],
+          prototype = "void mb_init(struct millet_sock *s)",
+          target = "mb_init_rust",
+        },
+        {
+          kind = "callback",
+          args = [
+            "s",
+            3,
+          ],
+          prototype = "void mb_stat_init(struct millet_sock *s)",
+          target = "mb_init_rust",
+        },
+      ],
+      headers = [
+        "ffi/millet_abi.h",
+      ],
+    },
+    sources = [
+      "millet_binder_main.rs",
+    ],
+    when = "enable",
+  },
+
+  {
+    name = "millet_hs",
+    glue = {
+      entries = [
+        {
+          kind = "callback",
+          prototype = "int mh_send(struct task_struct *t, struct millet_data *d, struct millet_sock *s)",
+          target = "mh_send_rust",
+        },
+        {
+          kind = "callback",
+          prototype = "void mh_init(struct millet_sock *s)",
+          target = "mh_init_rust",
+        },
+      ],
+      headers = [
+        "ffi/millet_abi.h",
+      ],
+    },
+    sources = [
+      "millet_hs_main.rs",
+    ],
+    when = "enable",
+  },
+
+  {
+    name = "millet_sig",
+    glue = {
+      entries = [
+        {
+          kind = "hook",
+          hook = "android_vh_do_send_sig_info",
+          prototype = "void millet_signal(void *data, int sig, struct task_struct *killer, struct task_struct *dst)",
+        },
+        {
+          kind = "callback",
+          prototype = "int ms_send(struct task_struct *t, struct millet_data *d, struct millet_sock *s)",
+          target = "ms_send_rust",
+        },
+        {
+          kind = "callback",
+          prototype = "void ms_init(struct millet_sock *s)",
+          target = "ms_init_rust",
+        },
+        {
+          kind = "export",
+          gpl = true,
+          prototype = "void millet_sig(void *data, int sig, struct task_struct *killer, struct task_struct *dst)",
+        },
+      ],
+      headers = [
+        "linux/cgroup.h",
+        "linux/cred.h",
+        "linux/freezer.h",
+        "linux/lunar_rust_export.h",
+        "linux/lunar_rust_vh.h",
+        "linux/sched/task.h",
+        "trace/hooks/signal.h",
+        "ffi/millet_abi.h",
+      ],
+    },
+    sources = [
+      "millet_sig_main.rs",
+    ],
+    when = "enable",
+  },
+
+  {
+    name = "millet_oem_cgroup",
+    sources = [
+      "millet_oem_cgroup_main.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]
+ffi = ["ffi/"]
+
+bindgen = {
+  header = "ffi/binder_private.h",
+  types = [
+    "binder_alloc",
+    "binder_buffer",
+    "binder_error",
+    "binder_extended_error",
+    "binder_priority",
+    "binder_prio_state",
+    "binder_proc",
+    "binder_stats",
+    "binder_thread",
+    "binder_transaction",
+    "binder_work",
+    "binder_work_type",
+    "dbitmap",
+    "millet_kernel_abi",
+  ],
+}

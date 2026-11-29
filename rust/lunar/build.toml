@@ -1,0 +1,218 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# Only the C helpers are built here. The Rust sources are built by
+# rust/Makefile (patches/<branch>/0001-rust-build-the-lunar-crate.patch), next
+# to the kernel crate. android16-6.12 uses csrc/v6_12.c, android17-6.18
+# csrc/v6_18.c.
+#
+# Every global symbol of the helpers object must carry the lunar_rust_helper_
+# prefix, so that it can never clash with a rust_helper_* of the kernel crate
+# or with a C function of the kernel. __llvm_fs_discriminator__ is a weak marker
+# that clang puts into every object built with the AutoFDO profile.
+
+object = [
+  {
+    name = "csrc/v6_12",
+    branches = [
+      "android16-6.12",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/v6_12.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+
+  {
+    name = "csrc/hooks",
+    branches = [
+      "android16-6.12",
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/hooks.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+
+  {
+    name = "csrc/v6_18",
+    branches = [
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/v6_18.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+
+  {
+    name = "csrc/common",
+    branches = [
+      "android16-6.12",
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/common.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+
+  {
+    name = "csrc/task_context",
+    branches = [
+      "android16-6.12",
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/task_context.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+
+  {
+    name = "csrc/kernel_ext",
+    branches = [
+      "android16-6.12",
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/kernel_ext.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+
+  {
+    name = "csrc/subsystems",
+    branches = [
+      "android16-6.12",
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/subsystems.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+
+  {
+    name = "csrc/sync",
+    branches = [
+      "android16-6.12",
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/sync.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+
+  {
+    name = "csrc/task_ref",
+    branches = [
+      "android16-6.12",
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/task_ref.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+
+  {
+    name = "csrc/sched",
+    branches = [
+      "android16-6.12",
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/sched.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+
+  {
+    name = "csrc/core",
+    modinfo = "none",
+    sources = [
+      "csrc/core.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+
+  {
+    name = "csrc/net",
+    modinfo = "none",
+    sources = [
+      "csrc/net.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+
+  {
+    name = "csrc/net_ext",
+    branches = [
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/net_ext.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "network",
+  },
+
+  {
+    name = "csrc/block",
+    modinfo = "none",
+    sources = [
+      "csrc/block.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+  {
+    name = "csrc/net_device",
+    branches = [
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/net_device.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "network",
+  },
+  {
+    name = "csrc/bus_io",
+    branches = [
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/bus_io.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "bus_io",
+  },
+]

@@ -1,0 +1,166 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kairui Song <kasong@tencent.com>
+Date: Wed, 17 Sep 2025 00:00:50 +0800
+Subject: [PATCH 6/6] mm, swap: always lock and check the swap cache folio
+ before use
+
+Swap cache lookup only increases the reference count of the returned
+folio.  That's not enough to ensure a folio is stable in the swap cache,
+so the folio could be removed from the swap cache at any time.  The caller
+should always lock and check the folio before using it.
+
+We have just documented this in kerneldoc, now introduce a helper for swap
+cache folio verification with proper sanity checks.
+
+Also, sanitize a few current users to use this convention and the new
+helper for easier debugging.  They were not having observable problems
+yet, only trivial issues like wasted CPU cycles on swapoff or reclaiming.
+They would fail in some other way, but it is still better to always follow
+this convention to make things robust and make later commits easier to do.
+
+Link: https://lkml.kernel.org/r/20250916160100.31545-6-ryncsn@gmail.com
+Signed-off-by: Kairui Song <kasong@tencent.com>
+Acked-by: David Hildenbrand <david@redhat.com>
+Acked-by: Chris Li <chrisl@kernel.org>
+Acked-by: Nhat Pham <nphamcs@gmail.com>
+Suggested-by: Chris Li <chrisl@kernel.org>
+Reviewed-by: Barry Song <baohua@kernel.org>
+Cc: Baolin Wang <baolin.wang@linux.alibaba.com>
+Cc: Baoquan He <bhe@redhat.com>
+Cc: "Huang, Ying" <ying.huang@linux.alibaba.com>
+Cc: Hugh Dickins <hughd@google.com>
+Cc: Johannes Weiner <hannes@cmpxchg.org>
+Cc: Kemeng Shi <shikemeng@huaweicloud.com>
+Cc: kernel test robot <oliver.sang@intel.com>
+Cc: Lorenzo Stoakes <lorenzo.stoakes@oracle.com>
+Cc: Matthew Wilcox (Oracle) <willy@infradead.org>
+Cc: Yosry Ahmed <yosryahmed@google.com>
+Cc: Zi Yan <ziy@nvidia.com>
+Cc: SeongJae Park <sj@kernel.org>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit ae38eb210590ed69fa4f70f29959df76a4bdc4da)
+[lunar: Validate reclaim against immutable lookup_entry while retaining ACK direct freeing and older lookup accounting, and adapt the lookup comments to the existing API.]
+---
+ mm/memory.c     |  3 +--
+ mm/swap.h       | 27 +++++++++++++++++++++++++++
+ mm/swap_state.c |  8 +++++---
+ mm/swapfile.c   | 10 ++++++++--
+ 4 files changed, 41 insertions(+), 7 deletions(-)
+
+diff --git a/mm/memory.c b/mm/memory.c
+index 0a4237fef..a077ede7c 100644
+--- a/mm/memory.c
++++ b/mm/memory.c
+@@ -4395,8 +4395,7 @@ vm_fault_t do_swap_page(struct vm_fault *vmf)
+ 		 * swapcache, we need to check that the page's swap has not
+ 		 * changed.
+ 		 */
+-		if (unlikely(!folio_test_swapcache(folio) ||
+-			     page_swap_entry(page).val != entry.val))
++		if (unlikely(!folio_matches_swap_entry(folio, entry)))
+ 			goto out_page;
+ 
+ 		if (unlikely(PageHWPoison(page))) {
+diff --git a/mm/swap.h b/mm/swap.h
+index ad2f121de..82cf2d6cb 100644
+--- a/mm/swap.h
++++ b/mm/swap.h
+@@ -49,6 +49,28 @@ static inline pgoff_t swap_cache_index(swp_entry_t entry)
+ 	return swp_offset(entry) & SWAP_ADDRESS_SPACE_MASK;
+ }
+ 
++/**
++ * folio_matches_swap_entry - Check if a folio matches a given swap entry.
++ * @folio: The folio.
++ * @entry: The swap entry to check against.
++ *
++ * Context: The caller should have the folio locked to ensure it's stable
++ * and nothing will move it in or out of the swap cache.
++ * Return: true or false.
++ */
++static inline bool folio_matches_swap_entry(const struct folio *folio,
++					    swp_entry_t entry)
++{
++	swp_entry_t folio_entry = folio->swap;
++	long nr_pages = folio_nr_pages(folio);
++
++	VM_WARN_ON_ONCE_FOLIO(!folio_test_locked(folio), folio);
++	if (!folio_test_swapcache(folio))
++		return false;
++	VM_WARN_ON_ONCE_FOLIO(!IS_ALIGNED(folio_entry.val, nr_pages), folio);
++	return folio_entry.val == round_down(entry.val, nr_pages);
++}
++
+ void show_swap_cache_info(void);
+ bool add_to_swap(struct folio *folio);
+ void *get_shadow_from_swap_cache(swp_entry_t entry);
+@@ -125,6 +147,11 @@ static inline pgoff_t swap_cache_index(swp_entry_t entry)
+ 	return 0;
+ }
+ 
++static inline bool folio_matches_swap_entry(const struct folio *folio, swp_entry_t entry)
++{
++	return false;
++}
++
+ static inline void show_swap_cache_info(void)
+ {
+ }
+diff --git a/mm/swap_state.c b/mm/swap_state.c
+index 14f33d723..ffc2f0fcb 100644
+--- a/mm/swap_state.c
++++ b/mm/swap_state.c
+@@ -346,9 +346,9 @@ static inline bool swap_use_vma_readahead(void)
+ 
+ /*
+  * Lookup a swap entry in the swap cache. A found folio will be returned
+- * unlocked and with its refcount incremented - we rely on the kernel
+- * lock getting page table operations atomic even if we drop the folio
+- * lock before returning.
++ * unlocked and with its refcount incremented. The caller must lock and
++ * check if the folio still matches the swap entry before use (e.g. with
++ * folio_matches_swap_entry).
+  *
+  * Caller must lock the swap device or hold a reference to keep it valid.
+  */
+@@ -456,6 +456,8 @@ struct folio *__read_swap_cache_async(swp_entry_t entry, gfp_t gfp_mask,
+ 		 * First check the swap cache.  Since this is normally
+ 		 * called after swap_cache_get_folio() failed, re-calling
+ 		 * that would confuse statistics.
++		 * If a cached folio is found, return it unlocked. The caller
++		 * will lock and check it.
+ 		 */
+ 		folio = filemap_get_folio(swap_address_space(entry),
+ 					  swap_cache_index(entry));
+diff --git a/mm/swapfile.c b/mm/swapfile.c
+index ff53a5043..ed030d8fd 100644
+--- a/mm/swapfile.c
++++ b/mm/swapfile.c
+@@ -217,8 +217,7 @@ static int __try_to_reclaim_swap(struct swap_info_struct *si,
+ 	 * Offset could point to the middle of a large folio, or folio
+ 	 * may no longer point to the expected offset before it's locked.
+ 	 */
+-	if (offset < swp_offset(folio->swap) ||
+-	    offset >= swp_offset(folio->swap) + nr_pages) {
++	if (!folio_matches_swap_entry(folio, lookup_entry)) {
+ 		folio_unlock(folio);
+ 		folio_put(folio);
+ 		goto again;
+@@ -2103,6 +2102,13 @@ static int unuse_pte(struct vm_area_struct *vma, pmd_t *pmd,
+ 	bool hwpoisoned = false;
+ 	int ret = 1;
+ 
++	/*
++	 * If the folio is removed from swap cache by others, continue to
++	 * unuse other PTEs. try_to_unuse may try again if we missed this one.
++	 */
++	if (!folio_matches_swap_entry(folio, entry))
++		return 0;
++
+ 	swapcache = folio;
+ 	folio = ksm_might_need_to_copy(folio, vma, addr);
+ 	if (unlikely(!folio))
+-- 
+2.43.0
+

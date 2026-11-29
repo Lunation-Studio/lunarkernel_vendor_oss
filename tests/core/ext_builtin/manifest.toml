@@ -1,0 +1,57 @@
+name = "Extension area test, built in"
+authors = ["LunarKernel Developers"]
+description = """
+Test fixture for core/ext: a built-in Rust feature with a task, a process
+and a run-queue area and every callback. It writes a per-object check
+word at fork, verifies it when the task is freed, counts exec and reports
+the counters in /proc/lunar_ext_test. Every task also owns a heap value,
+published at fork and taken back and dropped when the task is freed.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[relations]
+requires = [
+  "core/ext",
+  "rust/lunar",
+]
+
+[abi]
+# Test interface only: no product profile selects this fixture.
+proc = ["/proc/lunar_ext_test"]
+
+[ext]
+rq = {
+  align = 8,
+  size = 8,
+}
+signal = {
+  align = 4,
+  exec = true,
+  fork = true,
+  free = true,
+  size = 8,
+}
+task = {
+  align = 8,
+  exec = true,
+  fork = true,
+  free = true,
+  owned = true,
+  size = 24,
+}
+
+[preset]
+enable = true

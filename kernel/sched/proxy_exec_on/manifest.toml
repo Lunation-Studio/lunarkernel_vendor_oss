@@ -1,0 +1,33 @@
+name = "Proxy execution on by default"
+authors = ["LunarKernel Developers"]
+description = """
+android16-6.12 builds ACK proxy execution but leaves it off. This
+feature turns it on at boot unless sched_proxy_exec= is on the command
+line. android17-6.18 already defaults it on, so the feature is 6.12
+only. Off by default; for test images until it has been measured on a
+device (user 2026-11-17).
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[support]
+branches = ["android16-6.12"]
+modes = ["builtin"]
+
+[relations]
+conflicts = ["kernel/sched/walt"]
+
+[integrate]
+patches = {
+  "android16-6.12" = [
+    "patches/android16-6.12/0001-sched-core-turn-proxy-execution-on-by-default.patch",
+  ],
+}
+
+[preset]
+enable = false

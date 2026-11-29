@@ -1,0 +1,9 @@
+object = [
+  {
+    name = "sfi",
+    sources = [
+      "sfi.c",
+    ],
+    when = "enable",
+  },
+]

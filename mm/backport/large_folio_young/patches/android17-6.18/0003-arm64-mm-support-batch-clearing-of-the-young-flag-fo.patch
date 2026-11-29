@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Baolin Wang <baolin.wang@linux.alibaba.com>
+Date: Mon, 9 Feb 2026 22:07:26 +0800
+Subject: [PATCH 3/9] arm64: mm: support batch clearing of the young flag for
+ large folios
+
+Currently, contpte_ptep_test_and_clear_young() and
+contpte_ptep_clear_flush_young() only clear the young flag and flush TLBs
+for PTEs within the contiguous range.  To support batch PTE operations for
+other sized large folios in the following patches, adding a new parameter
+to specify the number of PTEs that map consecutive pages of the same large
+folio in a single VMA and a single page table.
+
+While we are at it, rename the functions to maintain consistency with
+other contpte_*() functions.
+
+Link: https://lkml.kernel.org/r/5644250dcc0417278c266ad37118d27f541fd052.1770645603.git.baolin.wang@linux.alibaba.com
+Signed-off-by: Baolin Wang <baolin.wang@linux.alibaba.com>
+Reviewed-by: Ryan Roberts <ryan.roberts@arm.com>
+Reviewed-by: David Hildenbrand (Arm) <david@kernel.org>
+Cc: Barry Song <baohua@kernel.org>
+Cc: Catalin Marinas <catalin.marinas@arm.com>
+Cc: Harry Yoo <harry.yoo@oracle.com>
+Cc: Jann Horn <jannh@google.com>
+Cc: Liam Howlett <liam.howlett@oracle.com>
+Cc: Lorenzo Stoakes <lorenzo.stoakes@oracle.com>
+Cc: Matthew Wilcox (Oracle) <willy@infradead.org>
+Cc: Michal Hocko <mhocko@suse.com>
+Cc: Mike Rapoport <rppt@kernel.org>
+Cc: Rik van Riel <riel@surriel.com>
+Cc: Suren Baghdasaryan <surenb@google.com>
+Cc: Vlastimil Babka <vbabka@suse.cz>
+Cc: Will Deacon <will@kernel.org>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit 6f0e1142173a54b8a18c59fc3cbae3b31ee423d9)
+[lunar: Add non-exported batch helpers alongside the unchanged exported single-block implementations and inline callers to preserve vendor ABI and unaligned-address behavior.]
+---
+ arch/arm64/include/asm/pgtable.h |  4 +++
+ arch/arm64/mm/contpte.c          | 50 ++++++++++++++++++++++++++++++++
+ 2 files changed, 54 insertions(+)
+
+diff --git a/arch/arm64/include/asm/pgtable.h b/arch/arm64/include/asm/pgtable.h
+index 9016ae8de..81a5cd6a8 100644
+--- a/arch/arm64/include/asm/pgtable.h
++++ b/arch/arm64/include/asm/pgtable.h
+@@ -1688,6 +1688,10 @@ extern int contpte_ptep_test_and_clear_young(struct vm_area_struct *vma,
+ 				unsigned long addr, pte_t *ptep);
+ extern int contpte_ptep_clear_flush_young(struct vm_area_struct *vma,
+ 				unsigned long addr, pte_t *ptep);
++int contpte_test_and_clear_young_ptes(struct vm_area_struct *vma,
++				unsigned long addr, pte_t *ptep, unsigned int nr);
++int contpte_clear_flush_young_ptes(struct vm_area_struct *vma,
++				unsigned long addr, pte_t *ptep, unsigned int nr);
+ extern void contpte_wrprotect_ptes(struct mm_struct *mm, unsigned long addr,
+ 				pte_t *ptep, unsigned int nr);
+ extern int contpte_ptep_set_access_flags(struct vm_area_struct *vma,
+diff --git a/arch/arm64/mm/contpte.c b/arch/arm64/mm/contpte.c
+index 588f926fd..a9d5b7f9d 100644
+--- a/arch/arm64/mm/contpte.c
++++ b/arch/arm64/mm/contpte.c
+@@ -508,6 +508,56 @@ pte_t contpte_get_and_clear_full_ptes(struct mm_struct *mm,
+ }
+ EXPORT_SYMBOL_GPL(contpte_get_and_clear_full_ptes);
+ 
++int contpte_test_and_clear_young_ptes(struct vm_area_struct *vma,
++					unsigned long addr, pte_t *ptep,
++					unsigned int nr)
++{
++	/*
++	 * ptep_clear_flush_young() technically requires us to clear the access
++	 * flag for a _single_ pte. However, the core-mm code actually tracks
++	 * access/dirty per folio, not per page. And since we only create a
++	 * contig range when the range is covered by a single folio, we can get
++	 * away with clearing young for the whole contig range here, so we avoid
++	 * having to unfold.
++	 *
++	 * The 'nr' means consecutive (present) PTEs that map consecutive pages
++	 * of the same large folio in a single VMA and a single page table.
++	 */
++
++	unsigned long end = addr + nr * PAGE_SIZE;
++	int young = 0;
++
++	ptep = contpte_align_addr_ptep(&addr, &end, ptep, nr);
++	for (; addr != end; ptep++, addr += PAGE_SIZE)
++		young |= __ptep_test_and_clear_young(vma, addr, ptep);
++
++	return young;
++}
++
++int contpte_clear_flush_young_ptes(struct vm_area_struct *vma,
++				unsigned long addr, pte_t *ptep,
++				unsigned int nr)
++{
++	int young;
++
++	young = contpte_test_and_clear_young_ptes(vma, addr, ptep, nr);
++
++	if (young) {
++		unsigned long end = addr + nr * PAGE_SIZE;
++
++		contpte_align_addr_ptep(&addr, &end, ptep, nr);
++		/*
++		 * See comment in __ptep_clear_flush_young(); same rationale for
++		 * eliding the trailing DSB applies here.
++		 */
++		__flush_tlb_range_nosync(vma->vm_mm, addr, end,
++					 PAGE_SIZE, true, 3);
++	}
++
++	return young;
++}
++
++/* Keep the original single-contpte-block ABI for prebuilt vendor modules. */
+ int contpte_ptep_test_and_clear_young(struct vm_area_struct *vma,
+ 					unsigned long addr, pte_t *ptep)
+ {
+-- 
+2.43.0
+

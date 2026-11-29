@@ -1,0 +1,58 @@
+name = "Xiaomi MPAM arch and policy (Rust)"
+authors = ["LunarKernel Developers"]
+description = """
+Task and CPUCP cache PARTIDs of the Xiaomi stock MPAM modules. The policy consumes android_vh_cgroup_attach,
+android_vh_is_fpsimd_save and android_rvh_sched_fork. The task PARTID uses
+task_struct.android_oem_data1[5]. CPUCP uses Qualcomm SCMI protocol 0x80.
+"""
+schema = 2
+visibility = "public"
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "reverse"
+basis = [
+  "aurora OS3.0.305.0 vendor_boot mpam_arch.ko and mpam_policy.ko",
+  "aurora OS3.0.305.0 Qualcomm mpam.ko SCMI cache portion transport",
+]
+vendor = "xiaomi"
+
+[support]
+branches = ["android17-6.18"]
+modes = [
+  "builtin",
+  "module",
+]
+
+[relations]
+replaces_modules = [
+  "mpam_arch",
+  "mpam_policy",
+]
+requires = ["rust/lunar"]
+
+[abi]
+# GPL exports of mpam_arch: mpam_arch_initd from scmi.c, the functions from
+# lunar::export! in mpam_arch_main.rs.
+exports = [
+  "mpam_arch_initd",
+  "mpam_get_task_partid",
+  "mpam_set_task_partid",
+  "mpam_sync_task",
+  "mpam_write_partid",
+]
+sysfs = [
+  "/sys/fs/mpam/partitions/<id>/cpbm (0644)",
+  "/sys/fs/mpam/partitions/<id>/procs (0644)",
+  "/sys/fs/mpam/partitions/<id>/tasks (0644)",
+]
+# Hooks: android_vh_cgroup_attach, android_vh_is_fpsimd_save, android_rvh_sched_fork.
+
+[kmi]
+# mpam_arch and mpam_policy share the task's PARTID word.
+slots = ["task_struct.android_oem_data1[5]"]
+
+[preset]
+enable = "y"

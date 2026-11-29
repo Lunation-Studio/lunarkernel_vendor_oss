@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LunarKernel <lunarkernel@localhost>
+Date: Wed, 18 Nov 2026 23:30:00 +0900
+Subject: [PATCH] arm64: mm: add set_direct_map_range_uncached()
+
+android14-6.1 ships an ANDROID helper that remaps a linear-map range as
+Normal Non-Cacheable. The Qualcomm UBWC-P driver calls it before it
+hot-removes its ULA aperture, so that no cache line of the aperture is
+written back after the block is powered off. android17-6.18 dropped the
+helper.
+
+Add it back with the 6.1 semantics: set ATTRINDX(MT_NORMAL_NC) on the
+range and flush the TLB, or do nothing when the linear map cannot be
+changed at page granularity. The export is new, so no existing symbol
+or CRC changes.
+
+---
+diff --git a/arch/arm64/include/asm/set_memory.h b/arch/arm64/include/asm/set_memory.h
+index 90f61b172..84bbfb581 100644
+--- a/arch/arm64/include/asm/set_memory.h
++++ b/arch/arm64/include/asm/set_memory.h
+@@ -14,6 +14,7 @@ int set_memory_valid(unsigned long addr, int numpages, int enable);
+ int set_direct_map_invalid_noflush(struct page *page);
+ int set_direct_map_default_noflush(struct page *page);
+ int set_direct_map_valid_noflush(struct page *page, unsigned nr, bool valid);
++int set_direct_map_range_uncached(unsigned long addr, unsigned long numpages);
+ bool kernel_page_present(struct page *page);
+ 
+ int set_memory_encrypted(unsigned long addr, int numpages);
+diff --git a/arch/arm64/mm/pageattr.c b/arch/arm64/mm/pageattr.c
+index ea3202915..12ff7fa21 100644
+--- a/arch/arm64/mm/pageattr.c
++++ b/arch/arm64/mm/pageattr.c
+@@ -255,6 +255,23 @@ int set_direct_map_invalid_noflush(struct page *page)
+ }
+ EXPORT_SYMBOL_GPL(set_direct_map_invalid_noflush);
+ 
++/*
++ * LunarKernel: ANDROID helper from android14-6.1, needed by the
++ * Qualcomm UBWC-P driver. Remaps a linear-map range as Normal Non-Cacheable,
++ * as the 6.1 GKI implementation did (set ATTRINDX(MT_NORMAL_NC), TLB flush);
++ * no-op when the linear map cannot be changed at page granularity.
++ */
++int set_direct_map_range_uncached(unsigned long addr, unsigned long numpages)
++{
++	if (!can_set_direct_map())
++		return 0;
++
++	return __change_memory_common(addr, PAGE_SIZE * numpages,
++				      __pgprot(PTE_ATTRINDX(MT_NORMAL_NC)),
++				      __pgprot(PTE_ATTRINDX_MASK));
++}
++EXPORT_SYMBOL_GPL(set_direct_map_range_uncached);
++
+ int set_direct_map_default_noflush(struct page *page)
+ {
+ 	pgprot_t set_mask = __pgprot(PTE_VALID | PTE_WRITE);
+-- 
+2.43.0

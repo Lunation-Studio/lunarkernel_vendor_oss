@@ -1,0 +1,38 @@
+name = "No lru drain for reusable anon folios"
+authors = ["LunarKernel Developers"]
+description = """
+Mainline 7.3 8d596d8b81ef: wp_can_reuse_anon_folio() takes the
+per-CPU lru_add cache into account in its early refcount check, so a
+write fault on an anon folio that cannot be reused no longer drains the
+local lru caches first. The rest of that series (do_swap_page) needs the
+swap table rework and is not here.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = ["Mainline v7.3 8d596d8b81ef mm: avoid unnecessary lru drain for wp_can_reuse_anon_folio()"]
+vendor = "mainline"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[integrate]
+patches = {
+  "android16-6.12" = [
+    "patches/android16-6.12/0001-mm-avoid-unnecessary-lru-drain-for-wp_can_reuse_anon.patch",
+  ],
+  "android17-6.18" = [
+    "patches/android17-6.18/0001-mm-avoid-unnecessary-lru-drain-for-wp_can_reuse_anon.patch",
+  ],
+}
+
+[preset]
+enable = true

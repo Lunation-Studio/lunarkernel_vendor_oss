@@ -1,0 +1,12 @@
+object = [
+  {
+    name = "lunar_panel_state_test",
+    sources = [
+      "panel_state_test.c",
+    ],
+    when = "enable",
+  },
+]
+
+[flags]
+not_built = ["qemu/panel_client.c"]

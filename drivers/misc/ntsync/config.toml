@@ -1,0 +1,12 @@
+[enable]
+symbol = "LUNAR_NTSYNC"
+type = "bool"
+title = "Build the ntsync driver into the kernel"
+select = {
+  force = ["NTSYNC"],
+}
+description = """
+Selects the upstream NTSYNC driver as built-in. It registers the misc
+device /dev/ntsync that Wine and Proton use. The driver and its
+interface are upstream code, unchanged.
+"""

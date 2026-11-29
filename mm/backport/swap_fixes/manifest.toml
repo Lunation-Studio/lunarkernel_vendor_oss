@@ -1,0 +1,54 @@
+name = "Swap fixes"
+authors = ["LunarKernel Developers"]
+description = """
+Mainline swap, swapfile and shmem swap fixes that ACK does not
+carry yet.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = [
+  "Mainline v6.18 3f778ab1b524 mm/shmem: fix potential dead loop in shmem_unuse()",
+  "Mainline v6.18 de55be42379c mm/shmem, swap: fix major fault counting",
+  "Mainline v6.18 3518b931df0c mm, swap: check page poison flag after locking it",
+  "Mainline v6.18 fae859550531 mm, swap: avoid reclaiming irrelevant swap cache",
+  "Mainline v6.18 a733d8de7f1c mm, swap: fix swap cache index error when retrying reclaim",
+  "Mainline v6.18 ae38eb210590 mm, swap: always lock and check the swap cache folio before use",
+  "Mainline v6.19 cb65082a0ab4 mm, swap: fix memory leak in setup_clusters() error path",
+  "Mainline v6.19 f9e82f99b377 mm/swapfile: fix list iteration when next node is removed during disca",
+  "Mainline v7.2 66366d291f66 mm/swap: add cond_resched() in swap_reclaim_full_clusters to prevent s",
+  "Mainline v7.3 4f93f0956f44 mm/swap: clarify unreachable cond_resched() in swap_reclaim_full_clust",
+]
+vendor = "mainline"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[integrate]
+patches = {
+  "android16-6.12" = [
+    "patches/android16-6.12/0001-mm-shmem-fix-potential-dead-loop-in-shmem_unuse.patch",
+    "patches/android16-6.12/0002-mm-shmem-swap-fix-major-fault-counting.patch",
+    "patches/android16-6.12/0003-mm-swap-check-page-poison-flag-after-locking-it.patch",
+    "patches/android16-6.12/0004-mm-swap-avoid-reclaiming-irrelevant-swap-cache.patch",
+    "patches/android16-6.12/0005-mm-swap-fix-swap-cache-index-error-when-retrying-rec.patch",
+    "patches/android16-6.12/0006-mm-swap-always-lock-and-check-the-swap-cache-folio-b.patch",
+  ],
+  "android17-6.18" = [
+    "patches/android17-6.18/0001-mm-swap-fix-memory-leak-in-setup_clusters-error-path.patch",
+    "patches/android17-6.18/0002-mm-swapfile-fix-list-iteration-when-next-node-is-rem.patch",
+    "patches/android17-6.18/0003-mm-swap-add-cond_resched-in-swap_reclaim_full_cluste.patch",
+    "patches/android17-6.18/0004-mm-swap-clarify-unreachable-cond_resched-in-swap_rec.patch",
+  ],
+}
+
+[preset]
+enable = true

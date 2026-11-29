@@ -1,0 +1,128 @@
+From: LunarKernel <lunarkernel@localhost>
+Subject: [PATCH] rust: irq: give the IRQ callbacks the kCFI type of irq_handler_t
+
+bindgen turns `enum irqreturn` into `u32`, but clang hashes the return
+type of irq_handler_t by the enum's name, so with CONFIG_CFI the Rust
+callbacks fail the kCFI check in handle_irq_event() and every interrupt
+handled by a Rust driver panics ("CFI failure at handle_irq_event ...
+expected type: 0xd2f00be1", _ZTSF9irqreturnu3i32PvE.normalized). The
+callbacks now return a repr(transparent) wrapper that rustc encodes as
+`9irqreturn`.
+
+Only generic code changes, which modules instantiate: rust/kernel.o has
+the same symbols, code and data (only .debug_info differs), and the
+exports and their CRCs do not change.
+
+---
+diff --git a/rust/kernel/irq/request.rs b/rust/kernel/irq/request.rs
+index 2ceeaeb..a684114 100644
+--- a/rust/kernel/irq/request.rs
++++ b/rust/kernel/irq/request.rs
+@@ -16,6 +16,26 @@ use crate::prelude::*;
+ use crate::str::CStr;
+ use crate::sync::Arc;
+ 
++/// `irqreturn_t` as clang sees it for kCFI.
++///
++/// bindgen turns `enum irqreturn` into `u32`, but clang hashes the return type of
++/// `irq_handler_t` by the enum's name, so a callback returning `u32` fails the kCFI check in
++/// `handle_irq_event`. The encoding makes rustc hash it as `enum irqreturn` too.
++#[repr(transparent)]
++#[cfi_encoding = "9irqreturn"]
++struct RawIrqReturn(c_uint);
++
++type RawHandler = unsafe extern "C" fn(i32, *mut c_void) -> RawIrqReturn;
++
++/// Converts a callback to the `irq_handler_t` that bindgen generated.
++fn irq_handler(f: RawHandler) -> bindings::irq_handler_t {
++    // SAFETY: `RawIrqReturn` is `repr(transparent)` over `c_uint`, so both function pointer types
++    // have the same ABI.
++    Some(unsafe {
++        core::mem::transmute::<RawHandler, unsafe extern "C" fn(i32, *mut c_void) -> c_uint>(f)
++    })
++}
++
+ /// The value that can be returned from a [`Handler`] or a [`ThreadedHandler`].
+ #[repr(u32)]
+ pub enum IrqReturn {
+@@ -222,7 +242,7 @@ impl<T: Handler + 'static> Registration<T> {
+                         to_result(unsafe {
+                             bindings::request_irq(
+                                 request.irq,
+-                                Some(handle_irq_callback::<T>),
++                                irq_handler(handle_irq_callback::<T>),
+                                 flags.into_inner(),
+                                 name.as_char_ptr(),
+                                 this.as_ptr().cast::<c_void>(),
+@@ -264,14 +284,14 @@ impl<T: Handler + 'static> Registration<T> {
+ unsafe extern "C" fn handle_irq_callback<T: Handler + 'static>(
+     _irq: i32,
+     ptr: *mut c_void,
+-) -> c_uint {
++) -> RawIrqReturn {
+     // SAFETY: `ptr` is a pointer to `Registration<T>` set in `Registration::new`
+     let registration = unsafe { &*(ptr as *const Registration<T>) };
+     // SAFETY: The irq callback is removed before the device is unbound, so the fact that the irq
+     // callback is running implies that the device has not yet been unbound.
+     let device = unsafe { registration.inner.device().as_bound() };
+ 
+-    T::handle(&registration.handler, device) as c_uint
++    RawIrqReturn(T::handle(&registration.handler, device) as c_uint)
+ }
+ 
+ /// The value that can be returned from [`ThreadedHandler::handle`].
+@@ -443,8 +463,8 @@ impl<T: ThreadedHandler + 'static> ThreadedRegistration<T> {
+                         to_result(unsafe {
+                             bindings::request_threaded_irq(
+                                 request.irq,
+-                                Some(handle_threaded_irq_callback::<T>),
+-                                Some(thread_fn_callback::<T>),
++                                irq_handler(handle_threaded_irq_callback::<T>),
++                                irq_handler(thread_fn_callback::<T>),
+                                 flags.into_inner(),
+                                 name.as_char_ptr(),
+                                 this.as_ptr().cast::<c_void>(),
+@@ -486,14 +506,14 @@ impl<T: ThreadedHandler + 'static> ThreadedRegistration<T> {
+ unsafe extern "C" fn handle_threaded_irq_callback<T: ThreadedHandler + 'static>(
+     _irq: i32,
+     ptr: *mut c_void,
+-) -> c_uint {
++) -> RawIrqReturn {
+     // SAFETY: `ptr` is a pointer to `ThreadedRegistration<T>` set in `ThreadedRegistration::new`
+     let registration = unsafe { &*(ptr as *const ThreadedRegistration<T>) };
+     // SAFETY: The irq callback is removed before the device is unbound, so the fact that the irq
+     // callback is running implies that the device has not yet been unbound.
+     let device = unsafe { registration.inner.device().as_bound() };
+ 
+-    T::handle(&registration.handler, device) as c_uint
++    RawIrqReturn(T::handle(&registration.handler, device) as c_uint)
+ }
+ 
+ /// # Safety
+@@ -502,12 +522,12 @@ unsafe extern "C" fn handle_threaded_irq_callback<T: ThreadedHandler + 'static>(
+ unsafe extern "C" fn thread_fn_callback<T: ThreadedHandler + 'static>(
+     _irq: i32,
+     ptr: *mut c_void,
+-) -> c_uint {
++) -> RawIrqReturn {
+     // SAFETY: `ptr` is a pointer to `ThreadedRegistration<T>` set in `ThreadedRegistration::new`
+     let registration = unsafe { &*(ptr as *const ThreadedRegistration<T>) };
+     // SAFETY: The irq callback is removed before the device is unbound, so the fact that the irq
+     // callback is running implies that the device has not yet been unbound.
+     let device = unsafe { registration.inner.device().as_bound() };
+ 
+-    T::handle_threaded(&registration.handler, device) as c_uint
++    RawIrqReturn(T::handle_threaded(&registration.handler, device) as c_uint)
+ }
+diff --git a/rust/kernel/lib.rs b/rust/kernel/lib.rs
+index 7228449..69529e5 100644
+--- a/rust/kernel/lib.rs
++++ b/rust/kernel/lib.rs
+@@ -37,6 +37,7 @@
+ //
+ // Expected to become stable.
+ #![feature(arbitrary_self_types)]
++#![feature(cfi_encoding)]
+ //
+ // To be determined.
+ #![feature(used_with_arg)]

@@ -1,0 +1,23 @@
+name = "Lunar Rust synchronization sample"
+aliases = ["samples/rust/lunar_sync"]
+description = "Smallest Rust module on the lunar crate: uses lunar::sync (RCU guard, Completion) at load time"
+schema = 2
+
+[license]
+spdx = "GPL-2.0"
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["module"]
+
+[relations]
+requires = ["rust/lunar"]
+
+[preset]
+enable = "m"

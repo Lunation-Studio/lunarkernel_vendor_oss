@@ -1,0 +1,107 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cloud_Yun <yunfeng66645@gmail.com>
+Date: Sat, 14 Nov 2026 15:27:55 +0000
+Subject: [PATCH 2/3] module: add lunar_module_load_file() for the in-kernel
+ batch loader
+
+The batch loader of lunar/core/module_layer loads the modules of the
+module layer that the stock second stage would load from vendor_dlkm,
+without a user-space helper. It needs the finit_module() path with the
+parameters as a kernel string: struct load_info gets a kargs field that
+load_module() copies instead of the user pointer. The rest is unchanged:
+the same kernel_read_file() with READING_MODULE (LSM hooks), signature,
+vermagic and modversions checks, the idempotent lock per inode and the
+modules_disabled check. No flags are accepted.
+
+Signed-off-by: Cloud_Yun <yunfeng66645@gmail.com>
+---
+ kernel/module/internal.h |  4 ++++
+ kernel/module/main.c     | 43 ++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 47 insertions(+)
+
+diff --git a/kernel/module/internal.h b/kernel/module/internal.h
+index cc16e0c..b620282 100644
+--- a/kernel/module/internal.h
++++ b/kernel/module/internal.h
+@@ -73,6 +73,10 @@ struct load_info {
+ 	char *secstrings, *strtab;
+ 	unsigned long symoffs, stroffs, init_typeoffs, core_typeoffs;
+ 	bool sig_ok;
++#ifdef CONFIG_LUNAR_MODULE_BATCH
++	/* module parameters as a kernel string (lunar_module_load_file()), or NULL */
++	const char *kargs;
++#endif
+ #ifdef CONFIG_KALLSYMS
+ 	unsigned long mod_kallsyms_init_off;
+ #endif
+diff --git a/kernel/module/main.c b/kernel/module/main.c
+index 8a36876..3f0da67 100644
+--- a/kernel/module/main.c
++++ b/kernel/module/main.c
+@@ -62,6 +62,9 @@
+ #include <linux/execmem.h>
+ #include <uapi/linux/module.h>
+ #include "internal.h"
++#ifdef CONFIG_LUNAR_MODULE_BATCH
++#include <linux/lunar_module_batch.h>
++#endif
+ 
+ #define CREATE_TRACE_POINTS
+ #include <trace/events/module.h>
+@@ -3498,6 +3501,11 @@ static int load_module(struct load_info *info, const char __user *uargs,
+ 	flush_module_icache(mod);
+ 
+ 	/* Now copy in args */
++#ifdef CONFIG_LUNAR_MODULE_BATCH
++	if (info->kargs)
++		mod->args = kstrdup(info->kargs, GFP_KERNEL) ?: ERR_PTR(-ENOMEM);
++	else
++#endif
+ 	mod->args = strndup_user(uargs, ~0UL >> 1);
+ 	if (IS_ERR(mod->args)) {
+ 		err = PTR_ERR(mod->args);
+@@ -3760,6 +3768,41 @@ static int idempotent_init_module(struct file *f, const char __user * uargs, int
+ 	return idempotent_wait_for_completion(&idem);
+ }
+ 
++#ifdef CONFIG_LUNAR_MODULE_BATCH
++/*
++ * lunar_module_load_file - load a module from an open file, parameters given as a kernel string
++ *
++ * For LunarKernel's in-kernel batch loader (lunar/core/module_layer). Same path as finit_module()
++ * without flags: the same file reading (LSM hooks included), signature, vermagic and modversions
++ * checks; only the parameter string comes from the kernel instead of user space.
++ */
++int lunar_module_load_file(struct file *f, const char *kargs)
++{
++	struct load_info info = { };
++	struct idempotent idem;
++	void *buf = NULL;
++	int len;
++
++	if (modules_disabled)
++		return -EPERM;
++	if (!(f->f_mode & FMODE_READ))
++		return -EBADF;
++
++	if (idempotent(&idem, file_inode(f)))
++		return idempotent_wait_for_completion(&idem);
++
++	len = kernel_read_file(f, 0, &buf, INT_MAX, NULL, READING_MODULE);
++	if (len < 0) {
++		mod_stat_inc(&failed_kreads);
++		return idempotent_complete(&idem, len);
++	}
++	info.hdr = buf;
++	info.len = len;
++	info.kargs = kargs ? kargs : "";
++	return idempotent_complete(&idem, load_module(&info, NULL, 0));
++}
++#endif
++
+ SYSCALL_DEFINE3(finit_module, int, fd, const char __user *, uargs, int, flags)
+ {
+ 	int err = may_init_module();
+-- 
+2.43.0
+

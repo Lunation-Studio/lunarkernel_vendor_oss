@@ -1,0 +1,43 @@
+name = "Xiaomi perf_actuator (Rust)"
+authors = ["LunarKernel Developers"]
+description = "Performance and FBT ioctl handler registries; reconstructed from the popsicle stock module. Release as built-in; module mode is for comparison."
+schema = 2
+visibility = "public"
+
+[license]
+spdx = "GPL-2.0"
+
+[origin]
+kind = "reverse"
+basis = [
+  "popsicle-OS4.0.6.0.XPBCNXM vendor_boot perf_actuator.ko (sha256 6e96837bfb4b3e9b90f59322ae56df379dab5ddfd9d860e87719b6b00b510107)",
+]
+vendor = "xiaomi"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = [
+  "builtin",
+  "module",
+]
+
+[relations]
+replaces_modules = ["perf_actuator"]
+requires = ["rust/lunar"]
+
+[preset]
+enable = "y"
+
+[abi]
+dev = [
+  "/dev/xr_perf_actuator",
+  "/dev/xr_fbt",
+]
+
+[integrate]
+headers = {
+  "include/lunar/xiaomi/perf_actuator.h" = "include/perf_actuator.h",
+}

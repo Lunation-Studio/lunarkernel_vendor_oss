@@ -1,0 +1,12 @@
+object = [
+  {
+    name = "lunar_coord_mod",
+    sources = [
+      "coord_mod.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]

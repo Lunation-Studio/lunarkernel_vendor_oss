@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kiryl Shutsemau <kas@kernel.org>
+Date: Thu, 20 Nov 2025 16:14:11 +0000
+Subject: [PATCH 11/28] mm/filemap: fix logic around SIGBUS in
+ filemap_map_pages()
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Chris noticed that filemap_map_pages() calculates can_map_large only once
+for the first page in the fault around range.  The value is not valid for
+the following pages in the range and must be recalculated.
+
+Instead of recalculating can_map_large on each iteration, pass down
+file_end to filemap_map_folio_range() and let it make the decision on what
+can be mapped.
+
+Link: https://lkml.kernel.org/r/20251120161411.859078-1-kirill@shutemov.name
+Fixes: 74207de2ba10 ("mm/memory: do not populate page table entries beyond i_size")h
+Signed-off-by: Kiryl Shutsemau <kas@kernel.org>
+Reported-by: Chris Mason <clm@meta.com>
+Reviewed-by: Matthew Wilcox (Oracle) <willy@infradead.org>
+Cc: Al Viro <viro@zeniv.linux.org.uk>
+Cc: Baolin Wang <baolin.wang@linux.alibaba.com>
+Cc: Chris Mason <clm@meta.com>
+Cc: Christian Brauner <brauner@kernel.org>
+Cc: "Darrick J. Wong" <djwong@kernel.org>
+Cc: Dave Chinner <david@fromorbit.com>
+Cc: David Hildenbrand <david@redhat.com>
+Cc: Hugh Dickins <hughd@google.com>
+Cc: Johannes Weiner <hannes@cmpxchg.org>
+Cc: Liam Howlett <liam.howlett@oracle.com>
+Cc: Lorenzo Stoakes <lorenzo.stoakes@oracle.com>
+Cc: Michal Hocko <mhocko@suse.com>
+Cc: Mike Rapoport <rppt@kernel.org>
+Cc: Rik van Riel <riel@surriel.com>
+Cc: Shakeel Butt <shakeel.butt@linux.dev>
+Cc: Suren Baghdasaryan <surenb@google.com>
+Cc: Vlastimil Babka <vbabka@suse.cz>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit 7c9580f44f90f7a4c11fc7831efe323ebe446091)
+[lunar: Check each folio against ACK’s inclusive file_end and retain its mmap_miss accounting and vendor hooks.]
+---
+ mm/filemap.c | 24 ++++++++++++------------
+ 1 file changed, 12 insertions(+), 12 deletions(-)
+
+diff --git a/mm/filemap.c b/mm/filemap.c
+index 17adf9a46..4a1fc4d86 100644
+--- a/mm/filemap.c
++++ b/mm/filemap.c
+@@ -3745,8 +3745,9 @@ static struct folio *next_uptodate_folio(struct xa_state *xas,
+ static vm_fault_t filemap_map_folio_range(struct vm_fault *vmf,
+ 			struct folio *folio, unsigned long start,
+ 			unsigned long addr, unsigned int nr_pages,
+-			unsigned long *rss)
++			unsigned long *rss, pgoff_t file_end)
+ {
++	struct address_space *mapping = folio->mapping;
+ 	vm_fault_t ret = 0;
+ 	struct page *page = folio_page(folio, start);
+ 	unsigned int count = 0;
+@@ -3754,12 +3755,14 @@ static vm_fault_t filemap_map_folio_range(struct vm_fault *vmf,
+ 	unsigned long addr0;
+ 
+ 	/*
+-	 * Map the large folio fully where possible.
++	 * Map the large folio fully where possible:
+ 	 *
+-	 * The folio must not cross VMA or page table boundary.
++	 *  - The folio is fully within size of the file or belongs to shmem/tmpfs;
++	 *  - The folio does not cross VMA or page table boundaries.
+ 	 */
+ 	addr0 = addr - start * PAGE_SIZE;
+-	if (folio_within_vma(folio, vmf->vma) &&
++	if ((file_end >= folio_next_index(folio) - 1 || shmem_mapping(mapping)) &&
++	    folio_within_vma(folio, vmf->vma) &&
+ 	    (addr0 & PMD_MASK) == ((addr0 + folio_size(folio) - 1) & PMD_MASK)) {
+ 		vmf->pte -= start;
+ 		page -= start;
+@@ -3854,7 +3857,6 @@ vm_fault_t filemap_map_pages(struct vm_fault *vmf,
+ 	DEFINE_RA_MMAP_MISS(&file->f_ra);
+ 	pgoff_t first_pgoff = 0;
+ 	pgoff_t orig_start_pgoff = start_pgoff;
+-	bool can_map_large;
+ 
+ 	rcu_read_lock();
+ 	folio = next_uptodate_folio(&xas, mapping, end_pgoff);
+@@ -3867,16 +3869,14 @@ vm_fault_t filemap_map_pages(struct vm_fault *vmf,
+ 	end_pgoff = min(end_pgoff, file_end);
+ 
+ 	/*
+-	 * Do not allow to map with PTEs beyond i_size and with PMD
+-	 * across i_size to preserve SIGBUS semantics.
++	 * Do not allow to map with PMD across i_size to preserve
++	 * SIGBUS semantics.
+ 	 *
+ 	 * Make an exception for shmem/tmpfs that for long time
+ 	 * intentionally mapped with PMDs across i_size.
+ 	 */
+-	can_map_large = shmem_mapping(mapping) ||
+-		file_end >= folio_next_index(folio);
+-
+-	if (can_map_large && filemap_map_pmd(vmf, folio, start_pgoff)) {
++	if ((file_end >= folio_next_index(folio) - 1 || shmem_mapping(mapping)) &&
++	    filemap_map_pmd(vmf, folio, start_pgoff)) {
+ 		ret = VM_FAULT_NOPAGE;
+ 		goto out;
+ 	}
+@@ -3908,7 +3908,7 @@ vm_fault_t filemap_map_pages(struct vm_fault *vmf,
+ 			unsigned long start = xas.xa_index - folio->index;
+ 
+ 			map_ret = filemap_map_folio_range(vmf, folio, start,
+-							  addr, nr_pages, &rss);
++							  addr, nr_pages, &rss, file_end);
+ 		}
+ 		ret |= map_ret;
+ 
+-- 
+2.43.0
+

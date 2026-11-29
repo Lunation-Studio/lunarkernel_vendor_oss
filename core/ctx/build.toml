@@ -1,0 +1,15 @@
+object = [
+  {
+    name = "lunar_ctx",
+    sources = [
+      "lunar_ctx.c",
+    ],
+    when = "enable",
+  },
+]
+
+[flags]
+# lunar_ctx_trace.h is included through TRACE_INCLUDE_PATH ".".
+kbuild_extra = """
+CFLAGS_lunar_ctx.o += -I$(src)
+"""

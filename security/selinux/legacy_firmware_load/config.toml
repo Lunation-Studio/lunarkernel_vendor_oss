@@ -1,0 +1,21 @@
+# vendor: security/selinux/legacy_firmware_load/config.toml
+
+[enable]
+symbol = "LUNAR_SELINUX_LEGACY_FIRMWARE_LOAD"
+type = "bool"
+title = "Skip system:firmware_load under a policy that lacks it"
+depends = {
+  all = ["SECURITY_SELINUX"],
+}
+description = """
+Recent kernels check system:firmware_load for every firmware load.
+A policy written before that permission existed (Android 14 and
+older) leaves it undefined, and SELinux denies undefined
+permissions, so no firmware loads at all: no ADSP, modem, charger
+or USB. With this option the check is skipped while the loaded
+policy does not define the permission, as kernels of that time did
+not check firmware loads. A policy that defines it is enforced as
+usual; no other permission changes.
+
+If unsure, say N.
+"""

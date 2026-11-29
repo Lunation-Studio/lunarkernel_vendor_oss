@@ -1,0 +1,22 @@
+# vendor: fs/crypto/legacy_provisioning/config.toml
+
+[enable]
+symbol = "LUNAR_FSCRYPT_LEGACY_PROVISIONING"
+type = "bool"
+title = "Accept hardware-wrapped provisioning keys of older Android"
+depends = {
+  all = ["FS_ENCRYPTION"],
+}
+description = """
+Android 14 and older vold add hardware-wrapped keys to the session
+keyring as "fscrypt-provisioning" keys with the payload flag (then
+a reserved field) left at 0. Upstream 6.15 and later read a zero
+flag as a raw key of at most 64 bytes and reject the longer
+wrapped key with EINVAL, so that vold fails "Install per boot key"
+and init restarts into recovery. With this option a zero-flag key
+longer than any raw key is taken as hardware-wrapped, as the
+Android 6.1 kernel did. Keys that were accepted before keep their
+meaning.
+
+If unsure, say N.
+"""

@@ -1,0 +1,34 @@
+name = "Uncached linear-map ranges for UBWC-P"
+authors = ["LunarKernel Developers"]
+description = """
+Adds back set_direct_map_range_uncached(), the android14-6.1 helper that
+remaps a linear-map range as Normal Non-Cacheable. The Qualcomm UBWC-P
+driver calls it before it hot-removes its ULA aperture. The export is
+new, so no existing symbol or CRC changes. On for the profiles that list
+it.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = [
+  "ACK android14-6.1 arch/arm64/mm/pageattr.c set_direct_map_range_uncached (ANDROID helper)",
+]
+vendor = "ack"
+
+[support]
+branches = ["android17-6.18"]
+modes = ["builtin"]
+
+[integrate]
+patches = {
+  "android17-6.18" = [
+    "patches/android17-6.18/0001-arm64-mm-add-set_direct_map_range_uncached.patch",
+  ],
+}
+
+[preset]
+enable = true

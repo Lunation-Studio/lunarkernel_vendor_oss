@@ -1,0 +1,18 @@
+[enable]
+symbol = "LUNAR_XIAOMI_POWERSAVE"
+type = "tristate"
+title = "Xiaomi powersave (Rust)"
+depends = {
+  all = [
+    "CPU_FREQ",
+    "SYSFS",
+  ],
+}
+description = """
+Rust rewrite of the popsicle stock powersave module. Preserves its
+userspace names, modes, formats and normal behavior. See manifest.toml
+for the documented lifetime and memory safety fixes. Module mode is
+for QEMU comparison; production uses builtin mode.
+
+If unsure, say N.
+"""

@@ -1,0 +1,106 @@
+From: LunarKernel <lunarkernel@localhost>
+Subject: [PATCH] module: look up listed legacy exports for built-in code
+
+Built-in code sometimes has to bind a function that a vendor module
+exports with EXPORT_SYMBOL, and __symbol_get() refuses those. Add an
+unexported lunar_symbol_get_legacy() that also returns such an export
+when a link-time table, which only built-in objects can add to, lists
+its name together with the module that must provide it. Exports of
+proprietary modules, of another module with the same name and of the
+kernel itself are still refused, and so is every name the table does
+not list, GPL exports included.
+
+The table is the bounded section .lunar_symbol_get_allow in .rodata;
+without entries it is empty. __symbol_get() and every other lookup are
+unchanged. The module reference is taken and released as for
+symbol_get(), which never compares CRCs; kCFI still checks every call.
+No export, CRC or type changes.
+
+---
+diff --git a/include/asm-generic/vmlinux.lds.h b/include/asm-generic/vmlinux.lds.h
+--- a/include/asm-generic/vmlinux.lds.h
++++ b/include/asm-generic/vmlinux.lds.h
+@@ -449,6 +449,9 @@
+ 		. = ALIGN(8);						\
+ 		BOUNDED_SECTION_BY(__tracepoints_ptrs, ___tracepoints_ptrs) \
+ 		*(__tracepoints_strings)/* Tracepoints: strings */	\
++		/* Exports that lunar_symbol_get_legacy() may return */	\
++		. = ALIGN(8);						\
++		BOUNDED_SECTION_BY(.lunar_symbol_get_allow, ___lunar_symbol_get_allow) \
+ 	}								\
+ 									\
+ 	.rodata1          : AT(ADDR(.rodata1) - LOAD_OFFSET) {		\
+diff --git a/kernel/module/main.c b/kernel/module/main.c
+--- a/kernel/module/main.c
++++ b/kernel/module/main.c
+@@ -834,6 +834,70 @@ void __symbol_put(const char *symbol)
+ }
+ EXPORT_SYMBOL(__symbol_put);
+ 
++#include <lunar/symbol_get.h>
++
++#if IS_ENABLED(CONFIG_LUNAR_RUST)
++extern const struct lunar_symbol_get_allow __start___lunar_symbol_get_allow[];
++extern const struct lunar_symbol_get_allow __stop___lunar_symbol_get_allow[];
++
++/* Built-in objects add entries with LUNAR_SYMBOL_GET_ALLOW(); modules cannot. */
++static const struct lunar_symbol_get_allow *
++lunar_symbol_get_entry(const char *symbol)
++{
++	const struct lunar_symbol_get_allow *a;
++
++	for (a = __start___lunar_symbol_get_allow;
++	     a < __stop___lunar_symbol_get_allow; a++)
++		if (!strcmp(a->name, symbol))
++			return a;
++	return NULL;
++}
++
++void *lunar_symbol_get_legacy(const char *symbol)
++{
++	const struct lunar_symbol_get_allow *entry;
++	struct find_symbol_arg fsa = {
++		.name	= symbol,
++		.gplok	= true,
++		.warn	= true,
++	};
++	void *addr = NULL;
++
++	entry = symbol ? lunar_symbol_get_entry(symbol) : NULL;
++	if (!entry) {
++		pr_warn("failing legacy symbol_get of unlisted symbol %s.\n",
++			symbol);
++		return NULL;
++	}
++	preempt_disable();
++	if (!find_symbol(&fsa))
++		goto out;
++	/* The kernel's own exports need no lookup: built-in code links them. */
++	if (!fsa.owner) {
++		pr_warn_once("failing legacy symbol_get of built-in symbol %s.\n",
++			     symbol);
++		goto out;
++	}
++	/* Unsigned vendor modules may export the same name; the first wins. */
++	if (strcmp(module_name(fsa.owner), entry->module)) {
++		pr_warn_once("failing legacy symbol_get of %s from module %s, listed for %s.\n",
++			     symbol, module_name(fsa.owner), entry->module);
++		goto out;
++	}
++	/* What inherit_taint() refuses when a module links such an export. */
++	if (test_bit(TAINT_PROPRIETARY_MODULE, &fsa.owner->taints)) {
++		pr_warn_once("failing legacy symbol_get of %s from proprietary module %s.\n",
++			     symbol, module_name(fsa.owner));
++		goto out;
++	}
++	if (!strong_try_module_get(fsa.owner))
++		addr = (void *)kernel_symbol_value(fsa.sym);
++out:
++	preempt_enable();
++	return addr;
++}
++#endif
++
+ /* Note this assumes addr is a function, which it currently always is. */
+ void symbol_put_addr(void *addr)
+ {

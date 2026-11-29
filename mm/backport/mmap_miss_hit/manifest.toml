@@ -1,0 +1,43 @@
+name = "Tighter mmap_miss hit accounting"
+authors = ["LunarKernel Developers"]
+description = """
+Mainline 7.2 0b9c0aeba938 and 9b0fcac3cfe7: fault-around no longer credits
+mmap readahead hits for every nearby page it maps, only for the faulting
+address, and a FAULT_FLAG_TRIED retry after synchronous readahead does not
+cancel the miss that started it. mmap readahead backs off sooner on
+random access.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = [
+  "Mainline v7.2 0b9c0aeba938 mm/filemap: count only the faulting address as a mmap hit",
+  "Mainline v7.2 9b0fcac3cfe7 mm/filemap: do not count FAULT_FLAG_TRIED retries as mmap hits",
+]
+vendor = "mainline"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[integrate]
+patches = {
+  "android16-6.12" = [
+    "patches/android16-6.12/0001-mm-filemap-count-only-the-faulting-address-as-a-mmap.patch",
+    "patches/android16-6.12/0002-mm-filemap-do-not-count-FAULT_FLAG_TRIED-retries-as-.patch",
+  ],
+  "android17-6.18" = [
+    "patches/android17-6.18/0001-mm-filemap-count-only-the-faulting-address-as-a-mmap.patch",
+    "patches/android17-6.18/0002-mm-filemap-do-not-count-FAULT_FLAG_TRIED-retries-as-.patch",
+  ],
+}
+
+[preset]
+enable = true

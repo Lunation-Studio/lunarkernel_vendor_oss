@@ -1,0 +1,71 @@
+name = "Xiaomi dynamic readahead (Rust)"
+authors = ["LunarKernel Developers"]
+description = """
+The dynamic_readahead module of the Xiaomi stock android16-6.12 firmware
+(popsicle), rewritten in Rust on the lunar crate: smaller readahead and
+mmap readaround windows for background tasks when memory is low, no large
+folios in ext4/f2fs/erofs readahead, and per-app fault-around. Built in,
+it replaces the stock module.
+"""
+schema = 2
+visibility = "public"
+
+[license]
+spdx = "GPL-2.0"
+
+[origin]
+kind = "reverse"
+basis = ["popsicle OS4.0.0.44 vendor_boot dynamic_readahead.ko (sha256 359a105b…e68d)"]
+vendor = "xiaomi"
+
+[support]
+branches = ["android16-6.12"]
+# module: only for checking against the stock module in QEMU (same name,
+# so the two cannot be loaded at once).
+modes = [
+  "builtin",
+  "module",
+]
+
+[relations]
+optional = ["core/ctx"]
+replaces_modules = ["dynamic_readahead"]
+requires = ["rust/lunar"]
+
+[preset]
+enable = "y"
+
+# same as the stock module, plus bg_source and its stats with core/ctx
+[abi]
+proc = ["/proc/sys/lunar/vm/dynamic_readahead/bg_source"]
+sysfs = [
+  "/sys/module/dynamic_readahead/parameters/enable",
+  "/sys/module/dynamic_readahead/parameters/ra_close_large_folio_enable",
+  "/sys/module/dynamic_readahead/parameters/fault_around",
+  "/sys/kernel/lunar/vm/dynamic_readahead/stats",
+]
+
+[params]
+enable = {
+  default = true,
+  description = "dynamic_readahead.enable=1 to indicate supporting dynamic readahead or not",
+  perm = 0o600,
+  type = "bool",
+}
+fault_around = {
+  description = "write uid to disable fault_around for that app, write 0 to clear all, tracked appid range: [0,512)",
+  perm = 0o660,
+  type = "string",
+}
+ra_close_large_folio_enable = {
+  default = true,
+  description = "ra_close_large_folio_enable = 1 to indicate supporting ra_close_large_folio",
+  perm = 0o600,
+  type = "bool",
+}
+
+[test]
+equals = {
+  "/sys/module/dynamic_readahead/parameters/enable" = "Y",
+  "/sys/module/dynamic_readahead/parameters/ra_close_large_folio_enable" = "Y",
+}

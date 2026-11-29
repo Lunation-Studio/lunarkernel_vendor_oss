@@ -1,0 +1,194 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LunarKernel <lunarkernel@localhost>
+Date: Sun, 22 Nov 2026 12:00:00 +0900
+Subject: [PATCH] fork, exec, module: LunarKernel extension areas
+
+Grow the task_struct and signal_struct slab objects past the stock
+layout by the extension areas that LunarKernel features declare, and
+call into core/ext where those areas are created, inherited, reset on
+exec and released. arch_task_struct_size keeps its stock value: only
+the slab object grows, after the vendor area. init_signals gets the
+same room through a wrapper structure. The module loader refuses a
+module built for another area layout.
+
+With no area declared, every object keeps its stock size and the
+calls do nothing; with core/ext disabled, the calls are compiled out.
+
+---
+ fs/exec.c            |  3 +++
+ init/init_task.c     | 20 ++++++++++++++++++--
+ kernel/fork.c        | 21 +++++++++++++++++++--
+ kernel/module/main.c |  9 +++++++++
+ 4 files changed, 49 insertions(+), 4 deletions(-)
+
+diff --git a/fs/exec.c b/fs/exec.c
+index ee2313368..7fc477c05 100644
+--- a/fs/exec.c
++++ b/fs/exec.c
+@@ -80,6 +80,7 @@
+ 
+ #include <trace/events/sched.h>
+ #include <trace/hooks/sched.h>
++#include <lunar/ext.h>
+ 
+ /* For vma exec functions. */
+ #include "../mm/internal.h"
+@@ -1135,6 +1136,8 @@ int begin_new_exec(struct linux_binprm * bprm)
+ 	 * Cancel any io_uring activity across execve
+ 	 */
+ 	io_uring_task_cancel();
++	if (IS_ENABLED(CONFIG_LUNAR_CORE_EXT))
++		lunar_ext_exec(me);
+ 
+ 	/*
+ 	 * unshare_files() may not do anything, but we still need to account dmabufs against the
+diff --git a/init/init_task.c b/init/init_task.c
+index 42bdf3d9e..da06301dc 100644
+--- a/init/init_task.c
++++ b/init/init_task.c
+@@ -16,8 +16,20 @@
+ #include <linux/plist.h>
+ 
+ #include <linux/uaccess.h>
++#include <lunar/ext.h>
+ 
+-static struct signal_struct init_signals = {
++/*
++ * init_signals with room for the LunarKernel process extension area after
++ * it, at the same offset as in signal_struct objects from signal_cachep.
++ */
++struct lunar_init_signals {
++	struct signal_struct sig;
++	u8 ext[LUNAR_EXT_SIGNAL_SIZE ?: 1] __aligned(LUNAR_EXT_SIGNAL_ALIGN);
++};
++
++#define init_signals lunar_init_signals.sig
++
++static struct lunar_init_signals lunar_init_signals = { .sig = {
+ 	.nr_threads	= 1,
+ 	.thread_head	= LIST_HEAD_INIT(init_task.thread_node),
+ 	.wait_chldexit	= __WAIT_QUEUE_HEAD_INITIALIZER(init_signals.wait_chldexit),
+@@ -47,7 +59,11 @@ static struct signal_struct init_signals = {
+ 		[PIDTYPE_SID]	= &init_struct_pid,
+ 	},
+ 	INIT_PREV_CPUTIME(init_signals)
+-};
++} };
++
++static_assert(offsetof(struct lunar_init_signals, ext) == LUNAR_EXT_SIGNAL_BASE);
++static_assert(sizeof(struct lunar_init_signals) >=
++	      LUNAR_EXT_SIGNAL_BASE + LUNAR_EXT_SIGNAL_SIZE);
+ 
+ static struct sighand_struct init_sighand = {
+ 	.count		= REFCOUNT_INIT(1),
+diff --git a/kernel/fork.c b/kernel/fork.c
+index 45300f59c..c75c9229c 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -128,6 +128,7 @@
+ #undef CREATE_TRACE_POINTS
+ #include <trace/hooks/sched.h>
+ #include <trace/hooks/dtask.h>
++#include <lunar/ext.h>
+ /*
+  * Minimum number of threads to boot the kernel
+  */
+@@ -520,6 +521,8 @@ void free_task(struct task_struct *tsk)
+ 	if (tsk->flags & PF_KTHREAD)
+ 		free_kthread_struct(tsk);
+ 	bpf_task_storage_free(tsk);
++	if (IS_ENABLED(CONFIG_LUNAR_CORE_EXT))
++		lunar_ext_task_free(tsk);
+ 	free_task_struct(tsk);
+ }
+ EXPORT_SYMBOL(free_task);
+@@ -732,6 +735,8 @@ static inline void free_signal_struct(struct signal_struct *sig)
+ 	 */
+ 	if (sig->oom_mm)
+ 		mmdrop_async(sig->oom_mm);
++	if (IS_ENABLED(CONFIG_LUNAR_CORE_EXT))
++		lunar_ext_signal_free(sig);
+ 	kmem_cache_free(signal_cachep, sig);
+ }
+ 
+@@ -828,7 +833,10 @@ void __init fork_init(void)
+ 	/* create a slab on which task_structs can be allocated */
+ 	task_struct_whitelist(&useroffset, &usersize);
+ 	task_struct_cachep = kmem_cache_create_usercopy("task_struct",
+-			arch_task_struct_size, align,
++			IS_ENABLED(CONFIG_LUNAR_CORE_EXT) ?
++				lunar_ext_task_cache_size(arch_task_struct_size) :
++				arch_task_struct_size,
++			align,
+ 			SLAB_PANIC|SLAB_ACCOUNT,
+ 			useroffset, usersize, NULL);
+ 
+@@ -977,6 +985,8 @@ static struct task_struct *dup_task_struct(struct task_struct *orig, int node)
+ 	android_init_vendor_data(tsk, 1);
+ 	android_init_oem_data(tsk, 1);
+ 	android_init_dynamic_vendor_data(tsk);
++	if (IS_ENABLED(CONFIG_LUNAR_CORE_EXT))
++		lunar_ext_task_init(tsk);
+ 	trace_android_vh_dup_task_struct(tsk, orig);
+ 	return tsk;
+ 
+@@ -1687,6 +1697,8 @@ static int copy_signal(u64 clone_flags, struct task_struct *tsk)
+ 	tsk->signal = sig;
+ 	if (!sig)
+ 		return -ENOMEM;
++	if (IS_ENABLED(CONFIG_LUNAR_CORE_EXT))
++		lunar_ext_signal_fork(sig, current->signal, clone_flags);
+ 
+ 	sig->nr_threads = 1;
+ 	sig->quick_threads = 1;
+@@ -2039,6 +2051,8 @@ __latent_entropy struct task_struct *copy_process(
+ 	p = dup_task_struct(current, node);
+ 	if (!p)
+ 		goto fork_out;
++	if (IS_ENABLED(CONFIG_LUNAR_CORE_EXT))
++		lunar_ext_task_fork(p, current, clone_flags);
+ 	p->flags &= ~PF_KTHREAD;
+ 	if (args->kthread)
+ 		p->flags |= PF_KTHREAD;
+@@ -3031,7 +3045,10 @@ void __init proc_caches_init(void)
+ 			SLAB_HWCACHE_ALIGN|SLAB_PANIC|SLAB_TYPESAFE_BY_RCU|
+ 			SLAB_ACCOUNT, sighand_ctor);
+ 	signal_cachep = kmem_cache_create("signal_cache",
+-			sizeof(struct signal_struct), 0,
++			IS_ENABLED(CONFIG_LUNAR_CORE_EXT) ?
++				lunar_ext_signal_cache_size() :
++				sizeof(struct signal_struct),
++			0,
+ 			SLAB_HWCACHE_ALIGN|SLAB_PANIC|SLAB_ACCOUNT,
+ 			NULL);
+ 	files_cachep = kmem_cache_create("files_cache",
+diff --git a/kernel/module/main.c b/kernel/module/main.c
+index 8a368767b..b6a57c3db 100644
+--- a/kernel/module/main.c
++++ b/kernel/module/main.c
+@@ -2607,6 +2607,8 @@ static void module_augment_kernel_taints(struct module *mod, struct load_info *i
+ 
+ }
+ 
++#include <lunar/ext.h>
++
+ static int check_modinfo(struct module *mod, struct load_info *info, int flags)
+ {
+ 	const char *modmagic = get_modinfo(info, "vermagic");
+@@ -2630,6 +2632,13 @@ static int check_modinfo(struct module *mod, struct load_info *info, int flags)
+ 	if (err)
+ 		return err;
+ 
++	if (IS_ENABLED(CONFIG_LUNAR_CORE_EXT)) {
++		err = lunar_ext_check_modinfo(info->name,
++					      get_modinfo(info, "lunar_ext"));
++		if (err)
++			return err;
++	}
++
+ 	return 0;
+ }
+ 
+-- 
+2.43.0
+

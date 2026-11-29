@@ -1,0 +1,99 @@
+[enable]
+symbol = "LUNAR_RUST"
+type = "bool"
+title = "LunarKernel Rust crate"
+description = """
+Build the lunar Rust crate into the kernel. It adds driver
+abstractions for Rust modules next to the kernel crate; the kernel,
+bindings, uapi and macros crates are not changed. Modules opt in
+with "rustflags-y += --extern lunar".
+
+If unsure, say N.
+"""
+depends = {
+  all = ["RUST"],
+}
+
+[device_io]
+symbol = "LUNAR_RUST_DEVICE_IO"
+type = "bool"
+title = "Lunar GPIO, wake IRQ and character device APIs"
+description = """
+Add lunar::gpio (exclusive GPIO descriptors), lunar::wake_irq (GPIO
+wake interrupts), lunar::chrdev (character devices),
+lunar::platform_pm (system sleep callbacks) and the counted regulator
+consumer, with the device tree, sysfs uevent, procfs prefix write and
+module notifier helpers that go with them. A built-in feature that
+uses these APIs selects this option. A feature built as a module
+cannot select it, because its Kconfig is not part of the kernel's: the
+profile sets it in [defconfig].
+"""
+default = false
+depends = {
+  all = [
+    "LUNAR_RUST",
+    "OF_GPIO",
+    "GPIOLIB_LEGACY",
+    "PM_SLEEP",
+  ],
+}
+
+[affinity_snapshot]
+symbol = "LUNAR_AFFINITY_SNAPSHOT"
+type = "bool"
+title = "Lunar CPU hotplug snapshots"
+description = """
+Add lunar::cpu::with_online_cpus(), which runs a closure with CPU
+hotplug held for reading, so the online mask it reads does not change
+underneath it, and the OnlineCpus methods on_each() and all_present()
+that the closure can call. A built-in feature that needs them selects
+this option. A feature built as a module cannot select it, because its
+Kconfig is not part of the kernel's: the profile sets it in
+[defconfig].
+"""
+default = false
+depends = {
+  all = [
+    "LUNAR_RUST",
+    "SMP",
+  ],
+}
+
+[network]
+symbol = "LUNAR_RUST_NETWORK"
+type = "bool"
+title = "Lunar generic netlink and packet APIs (6.18)"
+description = "Use the network bindings supplied by the 6.18 Rust kernel."
+default = false
+depends = {
+  all = [
+    "LUNAR_RUST",
+    "NET",
+    "RUSTC_HAS_FILE_AS_C_STR",
+  ],
+}
+
+[bus_io]
+symbol = "LUNAR_RUST_BUS_IO"
+type = "bool"
+title = "Lunar bus, firmware and wait queue APIs (6.18)"
+description = """
+Add lunar::spi, raw I2C messages, lunar::dma, lunar::sync::WaitQueue,
+asynchronous firmware requests, bus probe errors, bus delay and tick
+helpers, regulator voltage and load requests, numeric GPIO lookup,
+misc device user copies and per-CPU legacy workqueues. A built-in
+feature that uses these APIs selects this option. A feature built as a
+module cannot select it, because its Kconfig is not part of the
+kernel's: the profile sets it in [defconfig].
+"""
+default = false
+depends = {
+  all = [
+    "LUNAR_RUST",
+    "SPI",
+    "I2C",
+    "REGULATOR",
+    "FW_LOADER",
+    "RUSTC_HAS_FILE_AS_C_STR",
+  ],
+}

@@ -1,0 +1,74 @@
+name = "Reclaim and shrinker fixes"
+authors = ["LunarKernel Developers"]
+description = """
+Mainline fixes in reclaim, shrinkers, KSM, madvise and DAMON that
+ACK does not carry yet.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = [
+  "Mainline v6.18 8e1c4961f44b mm/damon/core: avoid destroyed target reference from DAMOS quota",
+  "Mainline v6.18 737e40d5eb2f mm/damon/reclaim: reset enabled when DAMON start failed",
+  "Mainline v6.18 fed48693bdfe mm/damon/reclaim: use parameter context correctly",
+  "Mainline v6.18 ac93e87c66fd mm/damon/core: set effective quota on first charge window",
+  "Mainline v7.1 a6a8c087dce0 mm/mglru: fix cgroup OOM during MGLRU state switching",
+  "Mainline v7.1 d14514c66cb9 mm/vmscan: prevent MGLRU reclaim from pinning address space",
+  "Mainline v7.2 62b21c6f1d88 mm/shrinker: avoid out-of-bounds read in set_shrinker_bit()",
+  "Mainline v7.3 3c37cac718fa mm/ksm: avoid missing ksmd wakeups in ksm_enter",
+  "Mainline v7.4-rc fb90e5c2fddf mm/mglru: preserve inactive placement when enabling MGLRU",
+  "Mainline v7.4-rc 766f584cb627 mm/mglru: fix potential generation folio number leak",
+  "Mainline v7.4-rc 306170e7ea66 mm: mglru: clear the reference counter for rejected folios",
+  "Mainline v7.4-rc 00a51d09912a mm/vmscan: fix missing NR_ISOLATED counter update in MGLRU reclaim pat",
+  "Mainline v7.2 dc37771a43d4 mm: vmscan: abort proactive reclaim early when freezing for suspend",
+  "Mainline v7.3 e26f7a91de5c mm/vmscan: fix anon-only reclaim evicting file pages when swappiness=m",
+  "Mainline v7.3 430e4cdcc600 mm/mglru: fix anon-only reclaim evicting file pages when swappiness=ma",
+]
+vendor = "mainline"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[relations]
+requires = ["mm/backport/mglru_reclaim_loop"]
+
+[integrate]
+patches = {
+  "android16-6.12" = [
+    "patches/android16-6.12/0001-mm-damon-core-avoid-destroyed-target-reference-from-.patch",
+    "patches/android16-6.12/0002-mm-damon-reclaim-reset-enabled-when-DAMON-start-fail.patch",
+    "patches/android16-6.12/0003-mm-damon-reclaim-use-parameter-context-correctly.patch",
+    "patches/android16-6.12/0004-mm-damon-core-set-effective-quota-on-first-charge-wi.patch",
+    "patches/android16-6.12/0005-mm-mglru-fix-cgroup-OOM-during-MGLRU-state-switching.patch",
+    "patches/android16-6.12/0006-mm-vmscan-prevent-MGLRU-reclaim-from-pinning-address.patch",
+    "patches/android16-6.12/0007-mm-shrinker-avoid-out-of-bounds-read-in-set_shrinker.patch",
+    "patches/android16-6.12/0008-mm-ksm-avoid-missing-ksmd-wakeups-in-ksm_enter.patch",
+    "patches/android16-6.12/0009-mm-mglru-preserve-inactive-placement-when-enabling-M.patch",
+    "patches/android16-6.12/0010-mm-mglru-fix-potential-generation-folio-number-leak.patch",
+    "patches/android16-6.12/0011-mm-mglru-clear-the-reference-counter-for-rejected-fo.patch",
+    "patches/android16-6.12/0012-mm-vmscan-fix-missing-NR_ISOLATED-counter-update-in-.patch",
+  ],
+  "android17-6.18" = [
+    "patches/android17-6.18/0001-mm-mglru-fix-cgroup-OOM-during-MGLRU-state-switching.patch",
+    "patches/android17-6.18/0002-mm-shrinker-avoid-out-of-bounds-read-in-set_shrinker.patch",
+    "patches/android17-6.18/0003-mm-vmscan-abort-proactive-reclaim-early-when-freezin.patch",
+    "patches/android17-6.18/0004-mm-vmscan-fix-anon-only-reclaim-evicting-file-pages-.patch",
+    "patches/android17-6.18/0005-mm-mglru-fix-anon-only-reclaim-evicting-file-pages-w.patch",
+    "patches/android17-6.18/0006-mm-ksm-avoid-missing-ksmd-wakeups-in-ksm_enter.patch",
+    "patches/android17-6.18/0007-mm-mglru-preserve-inactive-placement-when-enabling-M.patch",
+    "patches/android17-6.18/0008-mm-mglru-fix-potential-generation-folio-number-leak.patch",
+    "patches/android17-6.18/0009-mm-mglru-clear-the-reference-counter-for-rejected-fo.patch",
+    "patches/android17-6.18/0010-mm-vmscan-fix-missing-NR_ISOLATED-counter-update-in-.patch",
+  ],
+}
+
+[preset]
+enable = true

@@ -1,0 +1,276 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# The items that bindgen generates into rust/lunar/bindings_generated.rs, one
+# bindgen option per line. Only items that the bindings crate does not have go
+# here; rust/Makefile fails the build when a generated name already exists in
+# rust/bindings/bindings_generated.rs or bindings_helpers_generated.rs.
+# The list must not be empty: bindgen without an allowlist generates everything.
+
+
+# device
+--allowlist-function __dev_fwnode
+# device::property
+--allowlist-function fwnode_count_parents
+--allowlist-function fwnode_get_name
+--allowlist-function fwnode_get_name_prefix
+--allowlist-function fwnode_get_named_child_node
+--allowlist-function fwnode_get_next_child_node
+--allowlist-function fwnode_get_nth_parent
+--allowlist-function fwnode_handle_get
+--allowlist-function fwnode_property_get_reference_args
+--allowlist-function fwnode_property_match_string
+--allowlist-function fwnode_property_present
+--allowlist-function fwnode_property_read_string
+--allowlist-function fwnode_property_read_u8_array
+--allowlist-function fwnode_property_read_u16_array
+--allowlist-function fwnode_property_read_u32_array
+--allowlist-function fwnode_property_read_u64_array
+# kthread
+--allowlist-function set_freezable
+# driver (OF)
+--allowlist-function of_match_device
+# platform
+--allowlist-type platform_driver
+--allowlist-type platform_driver__bindgen_ty_1
+--allowlist-function __platform_driver_register
+--allowlist-function platform_driver_unregister
+--allowlist-function platform_device_put
+
+# platform resources and IRQs
+--allowlist-function platform_get_resource
+--allowlist-function platform_get_resource_byname
+--allowlist-function platform_get_irq
+--allowlist-function platform_get_irq_optional
+--allowlist-function platform_get_irq_byname
+--allowlist-function platform_get_irq_byname_optional
+
+# clocks, regulators and debugfs
+--allowlist-type clk
+--allowlist-type regulator
+--allowlist-function clk_get
+--allowlist-function clk_put
+--allowlist-function clk_enable
+--allowlist-function clk_disable
+--allowlist-function clk_get_rate
+--allowlist-function clk_set_rate
+--allowlist-function clk_prepare
+--allowlist-function clk_unprepare
+--allowlist-function regulator_put
+--allowlist-function regulator_set_voltage
+--allowlist-function regulator_get_voltage
+--allowlist-function regulator_get
+--allowlist-function regulator_enable
+--allowlist-function regulator_disable
+--allowlist-function regulator_is_enabled
+--allowlist-function devm_regulator_get_enable
+--allowlist-function devm_regulator_get_enable_optional
+--allowlist-function debugfs_create_dir
+--allowlist-function debugfs_create_u32
+--allowlist-function debugfs_remove
+
+# i2c
+# i2c_device_id and I2C_NAME_SIZE come from mod_devicetable.h in the bindings crate.
+--allowlist-type i2c_adapter
+--allowlist-type i2c_adapter_quirks
+--allowlist-type i2c_alert_protocol
+--allowlist-type i2c_algorithm
+--allowlist-type i2c_board_info
+--allowlist-type i2c_bus_recovery_info
+--allowlist-type i2c_client
+--allowlist-type i2c_driver
+--allowlist-type i2c_lock_operations
+--allowlist-type i2c_msg
+--allowlist-type i2c_slave_cb_t
+--allowlist-type i2c_slave_event
+--allowlist-type i2c_smbus_data
+--allowlist-type i2c_timings
+# Referenced by pointer from i2c_bus_recovery_info; opaque in the headers.
+--allowlist-type pinctrl
+--allowlist-type pinctrl_state
+# Not in the 6.12 bindings crate; lunar never looks into them, so they only need
+# the right size and alignment (rt_mutex is embedded in i2c_adapter, the others
+# are behind pointers).
+--allowlist-type of_phandle_args
+--opaque-type of_phandle_args
+--allowlist-type rt_mutex
+--opaque-type rt_mutex
+--allowlist-type software_node
+--opaque-type software_node
+--allowlist-function i2c_del_driver
+--allowlist-function i2c_get_adapter
+--allowlist-function i2c_match_id
+--allowlist-function i2c_new_client_device
+--allowlist-function i2c_put_adapter
+--allowlist-function i2c_register_driver
+--allowlist-function i2c_smbus_read_byte
+--allowlist-function i2c_smbus_read_byte_data
+--allowlist-function i2c_smbus_read_i2c_block_data
+--allowlist-function i2c_smbus_read_word_data
+--allowlist-function i2c_smbus_write_byte
+--allowlist-function i2c_smbus_write_byte_data
+--allowlist-function i2c_smbus_write_i2c_block_data
+--allowlist-function i2c_smbus_write_word_data
+--allowlist-function i2c_transfer
+--allowlist-function i2c_unregister_device
+--allowlist-function i2c_verify_client
+--allowlist-var I2C_M_.*
+--allowlist-var I2C_SMBUS_BLOCK_MAX
+# pwm
+# struct pwm_chip is opaque, as on 6.18 (see v6.18/bindgen_allowlist), so that
+# the shared pwm.rs reaches its fields only through the
+# lunar_rust_helper_pwmchip_* accessors on both branches.
+--allowlist-type pwm_.*
+--opaque-type pwm_chip
+--allowlist-function __pwmchip_add
+--allowlist-function pwmchip_alloc
+--allowlist-function pwmchip_put
+--allowlist-function pwmchip_remove
+
+# Shared shim layer: proc_ops is absent from the kernel bindings.
+--allowlist-type proc_ops
+
+# C hook prototypes, tracepoints, registration and the shrink_slab declaration.
+--allowlist-function __traceiter_android_vh_tune_swappiness
+--allowlist-var __tracepoint_android_vh_tune_swappiness
+--allowlist-function __traceiter_android_vh_get_page_wmark
+--allowlist-var __tracepoint_android_vh_get_page_wmark
+--allowlist-function __traceiter_android_vh_shrink_slab_bypass
+--allowlist-var __tracepoint_android_vh_shrink_slab_bypass
+--allowlist-function __traceiter_android_vh_ra_tuning_max_page
+--allowlist-var __tracepoint_android_vh_ra_tuning_max_page
+--allowlist-function __traceiter_android_vh_tune_mmap_readaround
+--allowlist-var __tracepoint_android_vh_tune_mmap_readaround
+--allowlist-function __traceiter_android_vh_page_cache_ra_order_bypass
+--allowlist-var __tracepoint_android_vh_page_cache_ra_order_bypass
+--allowlist-function __traceiter_android_vh_should_fault_around
+--allowlist-var __tracepoint_android_vh_should_fault_around
+--allowlist-function __traceiter_android_vh_meminfo_proc_show
+--allowlist-var __tracepoint_android_vh_meminfo_proc_show
+--allowlist-function __traceiter_android_rvh_cpuinfo_c_show
+--allowlist-var __tracepoint_android_rvh_cpuinfo_c_show
+--allowlist-function shrink_slab
+--allowlist-type lunar_hook_layout
+--allowlist-var LUNAR_LAYOUT_.*
+
+# Scheduler, block and workqueue hook ABI and opaque scheduler pointers.
+--allowlist-function __traceiter_android_vh_blk_mq_delay_run_hw_queue
+--allowlist-var __tracepoint_android_vh_blk_mq_delay_run_hw_queue
+--allowlist-function __traceiter_android_vh_blk_mq_kick_requeue_list
+--allowlist-var __tracepoint_android_vh_blk_mq_kick_requeue_list
+--allowlist-function __traceiter_android_rvh_create_worker
+--allowlist-var __tracepoint_android_rvh_create_worker
+--allowlist-function __traceiter_android_rvh_alloc_and_link_pwqs
+--allowlist-var __tracepoint_android_rvh_alloc_and_link_pwqs
+--allowlist-function __traceiter_android_rvh_try_to_wake_up_begin
+--allowlist-var __tracepoint_android_rvh_try_to_wake_up_begin
+--allowlist-function __traceiter_android_rvh_finish_prio_fork
+--allowlist-var __tracepoint_android_rvh_finish_prio_fork
+--allowlist-type walt_related_thread_group
+--opaque-type walt_related_thread_group
+
+# Panel identities and elevator sysfs adapter.
+--allowlist-type drm_panel
+--opaque-type drm_panel
+--allowlist-type elv_fs_entry
+--allowlist-type elevator_type
+--allowlist-type elevator_mq_ops
+--allowlist-type blk_mq_debugfs_attr
+--allowlist-type blk_mq_alloc_data
+--allowlist-type blk_insert_t
+--allowlist-type elv_merge
+--allowlist-type lunar_block_layout
+--allowlist-type blkcg_policy
+--allowlist-type blkcg_pol_.*_fn
+--allowlist-type blkcg_policy_data
+--allowlist-type blkg_policy_data
+--allowlist-type blkg_conf_ctx
+# These new types do not need Default; emitting impls shifts existing Rust export names.
+--no-default '(blk_mq_alloc_data|elevator_mq_ops|elevator_type|blkcg_policy|blkcg_policy_data|blkg_policy_data|blkg_conf_ctx)'
+--allowlist-function elevator_alloc
+--allowlist-function 'elv_(register|unregister|rb_.*|rqhash_(add|del)|bio_merge_ok)'
+--allowlist-function 'blk_mq_sched_try_(merge|insert_merge)'
+--allowlist-function 'blkcg_(policy_(register|unregister)|(activate|deactivate)_policy|print_blkgs)'
+--allowlist-function 'blkg_conf_(init|prep|exit)'
+--allowlist-function __blkg_prfill_u64
+--allowlist-type thermal_cooling_device
+--opaque-type thermal_cooling_device
+
+# CPUFreq governors and IRQ work
+--allowlist-type 'lunar_cpufreq_policy_field|lunar_cpufreq_relation|cpufreq_governor|cpufreq_frequency_table|gov_attr_set|governor_attr|irq_work'
+--allowlist-type lunar_irq_work_flag
+--no-default 'cpufreq_governor|cpufreq_frequency_table|gov_attr_set|governor_attr|irq_work'
+--allowlist-function '(cpufreq_(un)?register_governor|cpufreq_(enable|disable)_fast_switch|cpufreq_driver_(fast_switch|resolve_freq)|__cpufreq_driver_target|get_governor_parent_kobj|gov_attr_set_(init|put)|irq_work_(queue|sync))'
+--allowlist-var 'CPUFREQ_GOV_DYNAMIC_SWITCHING|governor_sysfs_ops'
+
+# Optional consumer-owned constants, computed by Clang from this build's headers.
+--allowlist-type lunar_optional_layout
+--allowlist-var LUNAR_OPTIONAL_.*
+
+--allowlist-function __traceiter_android_rvh_try_to_wake_up_success
+--allowlist-var __tracepoint_android_rvh_try_to_wake_up_success
+--allowlist-function __traceiter_android_rvh_cpufreq_transition
+--allowlist-var __tracepoint_android_rvh_cpufreq_transition
+--allowlist-function __traceiter_android_rvh_cpuset_fork
+--allowlist-var __tracepoint_android_rvh_cpuset_fork
+--allowlist-function __traceiter_android_vh_sched_setaffinity_early
+--allowlist-var __tracepoint_android_vh_sched_setaffinity_early
+--allowlist-function __traceiter_android_rvh_set_cpus_allowed_ptr
+--allowlist-var __tracepoint_android_rvh_set_cpus_allowed_ptr
+--allowlist-type affinity_context
+
+# ext (core/ext; the header is installed only when core/ext is selected)
+--allowlist-function 'lunar_ext_(task|signal|task_signal|rq)_area'
+
+# stats (core/stats; the header is installed only when core/stats is selected)
+--allowlist-type lunar_stats_dir
+--allowlist-type lunar_stats_file
+--allowlist-function 'lunar_stats_(dir_get|dir_put|file_add|file_remove)'
+
+# state (core/state; the header is installed only when core/state is selected)
+--allowlist-type lunar_state_topic
+--allowlist-type lunar_state_event
+--allowlist-type lunar_state_top_app
+--allowlist-type lunar_state_provider
+--allowlist-function 'lunar_state_(get|get_raw|since_ms|top_app|register|unregister|provider_add|provider_remove|report)'
+
+# ctx (core/ctx; the header is installed only when core/ctx is selected)
+--allowlist-type lunar_ctx_group
+--allowlist-type lunar_ctx_tier
+--allowlist-type lunar_ctx_proc
+--allowlist-type lunar_ctx_hint
+--allowlist-type lunar_ctx_visible
+--allowlist-var 'LUNAR_CTX_(VISIBLE_MAX|VISIBLE_TOP|VISIBLE_WINDOW|DISPLAY_UNKNOWN)'
+--allowlist-function 'lunar_ctx_(group|render|frozen|tier|proc|now_ms|visible|hints|hint_claim|hint_set|hint_release)'
+
+# boost (core/boost; the header is installed only when core/boost is selected)
+--allowlist-type lunar_boost_kind
+--allowlist-type lunar_boost_global
+--allowlist-function 'lunar_boost_(grant|drop|kinds|global_grant|global_drop|globals|clear_all)'
+
+# Reboot notifiers and fixed-size snapshot proc files.
+--allowlist-function '(un)?register_reboot_notifier'
+--allowlist-var 'SYS_(RESTART|HALT|POWER_OFF)'
+--allowlist-function proc_set_size
+
+# OF node walk and property tests (of.h is not in the 6.12 bindings crate).
+--allowlist-function of_find_all_nodes
+--allowlist-function of_find_property
+--allowlist-function of_device_is_compatible
+--allowlist-type property
+--opaque-type property
+
+# Cgroup attach, context switch, fork, binder and rwsem hooks.
+--allowlist-function __traceiter_android_vh_cgroup_attach
+--allowlist-var __tracepoint_android_vh_cgroup_attach
+--allowlist-function __traceiter_android_vh_is_fpsimd_save
+--allowlist-var __tracepoint_android_vh_is_fpsimd_save
+--allowlist-function __traceiter_android_rvh_sched_fork
+--allowlist-var __tracepoint_android_rvh_sched_fork
+--allowlist-function __traceiter_android_vh_binder_preset
+--allowlist-var __tracepoint_android_vh_binder_preset
+--allowlist-function __traceiter_android_vh_rwsem_read_wait_start
+--allowlist-var __tracepoint_android_vh_rwsem_read_wait_start
+--allowlist-function __traceiter_android_vh_record_rwsem_lock_starttime
+--allowlist-var __tracepoint_android_vh_record_rwsem_lock_starttime
+--allowlist-type binder_proc
+--opaque-type binder_proc

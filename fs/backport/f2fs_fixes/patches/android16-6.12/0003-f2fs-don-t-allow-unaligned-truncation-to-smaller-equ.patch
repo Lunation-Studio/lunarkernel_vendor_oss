@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wangzijie <wangzijie1@honor.com>
+Date: Tue, 24 Jun 2025 11:59:38 +0800
+Subject: [PATCH] f2fs: don't allow unaligned truncation to smaller/equal size
+ on pinned file
+
+To prevent scattered pin block generation, don't allow non-section aligned truncation
+to smaller or equal size on pinned file. But for truncation to larger size, after
+commit 3fdd89b452c2("f2fs: prevent writing without fallocate() for pinned files"),
+we only support overwrite IO to pinned file, so we don't need to consider
+attr->ia_size > i_size case.
+
+Signed-off-by: wangzijie <wangzijie1@honor.com>
+Reviewed-by: Chao Yu <chao@kernel.org>
+Signed-off-by: Jaegeuk Kim <jaegeuk@kernel.org>
+
+(cherry picked from commit d738f708564764ed591cb6ab50d55489f87c726a)
+[lunar: Use F2FS_I_SB(inode) for the existing section-capacity helper and retain ACK setattr validation order.]
+---
+ fs/f2fs/file.c | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/fs/f2fs/file.c b/fs/f2fs/file.c
+index ef28e0063..84b694c49 100644
+--- a/fs/f2fs/file.c
++++ b/fs/f2fs/file.c
+@@ -1102,6 +1102,17 @@ int f2fs_setattr(struct mnt_idmap *idmap, struct dentry *dentry,
+ 			!IS_ALIGNED(attr->ia_size,
+ 			F2FS_BLK_TO_BYTES(fi->i_cluster_size)))
+ 			return -EINVAL;
++		/*
++		 * To prevent scattered pin block generation, we don't allow
++		 * smaller/equal size unaligned truncation for pinned file.
++		 * We only support overwrite IO to pinned file, so don't
++		 * care about larger size truncation.
++		 */
++		if (f2fs_is_pinned_file(inode) &&
++			attr->ia_size <= i_size_read(inode) &&
++			!IS_ALIGNED(attr->ia_size,
++			F2FS_BLK_TO_BYTES(CAP_BLKS_PER_SEC(F2FS_I_SB(inode)))))
++			return -EINVAL;
+ 	}
+ 
+ 	if (is_quota_modification(idmap, inode, attr)) {
+-- 
+2.43.0
+

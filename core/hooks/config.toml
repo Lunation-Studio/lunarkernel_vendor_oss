@@ -1,0 +1,16 @@
+# vendor: core/hooks/config.toml (draft of the spec section)
+
+[enable]
+symbol = "LUNAR_HOOKS"
+type = "bool"
+title = "LunarKernel vendor hooks"
+depends = {
+  all = ["ANDROID_VENDOR_HOOKS"],
+}
+description = """
+Define the tracepoints declared in include/trace/hooks/lunar.h
+so that features can attach handlers to LunarKernel hooks.
+The hooks do nothing until a handler is registered.
+
+If unsure, say N.
+"""

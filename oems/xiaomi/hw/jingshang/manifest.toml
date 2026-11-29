@@ -1,0 +1,126 @@
+name = "Xiaomi Jingshang GPIO and power control (Rust)"
+authors = ["LunarKernel Developers"]
+description = "Jingshang satellite modem (tt_chip) GPIO, regulator, ioctl, fasync and uevent interfaces."
+schema = 2
+visibility = "public"
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "reverse"
+basis = [
+  "aurora OS3.0.305.0 vendor_boot gpio-jingshang.ko (sha256 dd4c4026…ae37)",
+  "MiCode peridot-u-oss and shennong-u-oss drivers/gpio/gpio-jingshang.c",
+]
+vendor = "xiaomi"
+
+[support]
+branches = ["android17-6.18"]
+modes = [
+  "builtin",
+  "module",
+]
+
+[relations]
+replaces_modules = ["gpio-jingshang"]
+requires = ["rust/lunar"]
+
+[boot]
+binds = {
+  of = ["mdm,gpio-jingshang"],
+}
+
+[abi]
+# OF: mdm,gpio-jingshang. Both-edge wake IRQ with optional debounce-time.
+# Fasync: SIGUSR2 with POLL_IN. Sysfs attributes are 0664.
+dev = ["/dev/tt_chip"]
+netlink = ["NETLINK_KOBJECT_UEVENT KOBJ_CHANGE with STATUS=<stable raw level>"]
+sysfs = [
+  "/sys/bus/platform/drivers/gpio-jingshang/*/bp_sleep_ap",
+  "/sys/bus/platform/drivers/gpio-jingshang/*/ap_sleep_bp",
+  "/sys/bus/platform/drivers/gpio-jingshang/*/rst",
+  "/sys/bus/platform/drivers/gpio-jingshang/*/sim_ctl0",
+  "/sys/bus/platform/drivers/gpio-jingshang/*/sim_ctl1",
+  "/sys/bus/platform/drivers/gpio-jingshang/*/sat_1p8_en",
+  "/sys/bus/platform/drivers/gpio-jingshang/*/tt_uart_en",
+  "/sys/bus/platform/drivers/gpio-jingshang/*/pwr_ctl_1p1",
+  "/sys/bus/platform/drivers/gpio-jingshang/*/pwr_ctl_3p3",
+]
+
+ioctl = [
+  {
+    name = "TT_VOLTAGE_ENABLE",
+    on = "/dev/tt_chip",
+    value = "0xc0047900",
+  },
+
+  {
+    name = "TT_VOLTAGE_DISABLE",
+    on = "/dev/tt_chip",
+    value = "0xc0047901",
+  },
+
+  {
+    name = "TT_VOLTAGE_SET",
+    on = "/dev/tt_chip",
+    value = "0xc00c7902",
+  },
+
+  {
+    name = "TT_VOLTAGE_GET",
+    on = "/dev/tt_chip",
+    value = "0xc0087903",
+  },
+
+  {
+    name = "TT_CLK_ENABLE",
+    on = "/dev/tt_chip",
+    value = "0xc0047904",
+  },
+
+  {
+    name = "TT_CLK_DISABLE",
+    on = "/dev/tt_chip",
+    value = "0xc0047905",
+  },
+
+  {
+    name = "TT_RST_GPIO_SET_VALUE",
+    on = "/dev/tt_chip",
+    value = "0xc0047906",
+  },
+
+  {
+    name = "TT_AP2CP_GPIO_SET_VALUE",
+    on = "/dev/tt_chip",
+    value = "0xc0047907",
+  },
+
+  {
+    name = "TT_STATE_GET",
+    on = "/dev/tt_chip",
+    value = "0xc0087908",
+  },
+
+  {
+    name = "TT_CP2AP_GPIO_GET_VALUE",
+    on = "/dev/tt_chip",
+    value = "0xc0047909",
+  },
+
+  {
+    name = "TT_TT_UART_EN_SET_VALUE",
+    on = "/dev/tt_chip",
+    value = "0xc004790a",
+  },
+
+  {
+    name = "TT_AP2CP_GPIO_GET_VALUE",
+    on = "/dev/tt_chip",
+    value = "0xc004790e",
+  },
+]
+
+[preset]
+enable = "y"

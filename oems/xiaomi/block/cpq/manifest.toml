@@ -1,0 +1,88 @@
+name = "Xiaomi CPQ IO scheduler (Rust)"
+authors = ["LunarKernel Developers"]
+description = """
+Xiaomi five-level cpq elevator and blkcg policy, reconstructed from the
+popsicle OS4.0.0.44 binary. Rust owns classification, queues, accounting, dispatch,
+aging, budgets, merging and configuration. Lunar provides the native elevator
+and blkcg registration; CPQ's private layout accesses stay in its audited FFI.
+The elevator name/alias is cpq, module alias cpq-iosched. Module mode is for
+QEMU comparison; production uses builtin mode.
+
+An extension can give a task one of the levels through the hooks in
+cpq_oem_hooks.h, before the bio and cgroup classification runs. Without one,
+every request takes that classification.
+
+cgroup and cpuset basenames are copied under kernfs_rename_lock (through
+kernfs_path_from_node) instead of the stock lockless kn->name read: on r73 a
+rename frees the old name without an RCU grace period. A path longer than 255
+bytes is truncated by kernfs and its last component is used. The
+per-request background check first asks the lunar crate's lockless cache of
+top-level cpuset names, which kernfs's directory revision keeps valid across
+renames, and copies the name as above only when the cache cannot answer.
+
+Safety deviations from spec section 6: configuration and completed counters
+use atomic accesses; budget updates retain their lock. Missing policy/name
+objects fail safely. Invalid level/plid/last_dir and inconsistent RB/FIFO
+conditions no longer BUG or index past the five levels: classification falls
+back, invalid merge metadata is rejected, and FIFO selection can recover a
+missing tree. Exit statistics use a single snapshot and an atomic global
+once latch; the stock message text and the two FIFO warning sites remain.
+Core drain still governs request and elevator lifetime, as in mq-deadline.
+Allocation/registration failures unwind every acquired resource, including
+a started extension.
+
+Observable stock quirks intentionally retained: device default hides D but
+keeps E's low 16 bits; pd initialization can overwrite C; a default write
+clears device overrides; permissive scanf input; 32-bit depth multiplication,
+zero depth, allocation's unreachable L4 percentage; L0 ignoring its budget;
+aging bypassing budgets; and the single over-budget retry, including an empty
+retry for a level with only in-flight requests. There are no stock exports.
+"""
+schema = 2
+visibility = "public"
+
+[license]
+spdx = "GPL-2.0"
+
+[origin]
+kind = "reverse"
+basis = [
+  "popsicle OS4.0.0.44 vendor_boot cpq.ko (sha256 5be0e1d58a72363653fb86d99a22ed803523ddee4357c00b8b011e0a1b32b3cd)",
+]
+vendor = "xiaomi"
+
+[support]
+branches = ["android16-6.12"]
+modes = [
+  "builtin",
+  "module",
+]
+
+[relations]
+optional = ["core/ctx"]
+replaces_modules = ["cpq"]
+requires = ["rust/lunar"]
+
+[preset]
+enable = "y"
+
+[abi]
+cgroup = [
+  "blkio.cpq.level",
+  "blkio.cpq.level_device",
+  "io.cpq.level",
+]
+proc = ["/proc/sys/lunar/block/cpq/bg_source"]
+sysfs = [
+  "/sys/block/<disk>/queue/iosched/read_expire",
+  "/sys/block/<disk>/queue/iosched/write_expire",
+  "/sys/block/<disk>/queue/iosched/writes_starved",
+  "/sys/block/<disk>/queue/iosched/front_merges",
+  "/sys/block/<disk>/queue/iosched/async_depth",
+  "/sys/block/<disk>/queue/iosched/fifo_batch",
+  "/sys/block/<disk>/queue/iosched/prio_aging_expire",
+  "/sys/block/<disk>/queue/iosched/level_budget",
+  "/sys/block/<disk>/queue/iosched/level_depth_pct",
+  "/sys/block/<disk>/queue/iosched/cpq_log",
+  "/sys/kernel/lunar/block/cpq/stats",
+]

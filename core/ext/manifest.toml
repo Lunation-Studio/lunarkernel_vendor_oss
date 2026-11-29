@@ -1,0 +1,36 @@
+name = "Extension areas of tasks, processes and run queues"
+authors = ["LunarKernel Developers"]
+description = """
+Lets LunarKernel features keep their own per-task, per-process and per-CPU
+state next to the kernel objects: the task_struct and signal_struct slab
+objects grow past the stock layout, and a per-CPU block holds the run-queue
+areas. The build lays out the areas that features declare in the [ext]
+section of their manifest.toml. Nothing changes when no feature declares
+one.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[integrate]
+headers = {
+  "include/lunar/ext.h" = "include/ext.h",
+}
+patches = {
+  "android16-6.12" = ["patches/android16-6.12/0001-fork-exec-module-lunar-extension-areas.patch"],
+  "android17-6.18" = ["patches/android17-6.18/0001-fork-exec-module-lunar-extension-areas.patch"],
+}
+
+[preset]
+enable = false

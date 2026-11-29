@@ -1,0 +1,27 @@
+object = [
+  {
+    name = "proc_exit",
+    glue = {
+      entries = [
+        {
+          kind = "hook",
+          hook = "android_vh_mmput",
+          prototype = "void proc_exit_mmput(void *data, struct mm_struct *mm)",
+        },
+      ],
+      headers = [
+        "linux/lunar_rust_vh.h",
+        "linux/sched.h",
+        "trace/hooks/sched.h",
+      ],
+    },
+    sources = [
+      "proc_exit_main.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]
+ffi = ["ffi/"]

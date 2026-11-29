@@ -1,0 +1,12 @@
+object = [
+  {
+    name = "unfairmem",
+    sources = [
+      "unfairmem_main.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]

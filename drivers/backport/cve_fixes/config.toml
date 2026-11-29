@@ -1,0 +1,9 @@
+[enable]
+symbol = "LUNAR_BP_DRIVERS_CVE_FIXES"
+type = "bool"
+title = "Driver and ALSA security fixes (high-severity CVEs)"
+description = """
+Marks a kernel built with these mainline security backports. The
+changes are in the patches, applied when the feature is in the
+profile; this option only records it in the configuration.
+"""

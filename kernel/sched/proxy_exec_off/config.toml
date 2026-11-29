@@ -1,0 +1,13 @@
+[enable]
+symbol = "LUNAR_SCHED_PROXY_EXEC_OFF"
+type = "bool"
+title = "Turn proxy execution off by default"
+depends = {
+  all = ["SCHED_PROXY_EXEC"],
+}
+description = """
+Disables the ACK proxy execution static key at the top of sched_init(),
+unless the kernel command line sets sched_proxy_exec=. Without this
+option android17-6.18 runs with proxy execution on, which livelocked a
+CPU at shutdown on SM8650 (aurora).
+"""

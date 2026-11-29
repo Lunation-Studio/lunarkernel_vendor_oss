@@ -1,0 +1,113 @@
+From: LunarKernel <lunarkernel@localhost>
+Subject: [PATCH] rust: build the lunar crate
+
+Add a second library crate, lunar, next to the kernel crate when
+CONFIG_LUNAR_RUST is set. Its sources come from lunar/rust/lunar/ (the
+vendor feature rust/lunar). It has its own incremental bindgen output,
+its own C helpers and its own exports, so the core, ffi, bindings, uapi,
+macros, kernel and helpers objects do not change. Without
+CONFIG_LUNAR_RUST the build is the same as before.
+
+---
+diff --git a/rust/Makefile b/rust/Makefile
+index d9dee49..4e5e6d1 100644
+--- a/rust/Makefile
++++ b/rust/Makefile
+@@ -530,4 +530,77 @@ $(obj)/kernel.o: private link_helper = 1
+ $(obj)/kernel.o: $(obj)/helpers/helpers.bc
+ endif
+ 
++# LunarKernel: the lunar crate (vendor feature rust/lunar).
++#
++# A second library crate next to `kernel`, built from the feature sources that
++# the build tool copies to lunar/rust/lunar/. It has its own incremental
++# bindgen output, its own C helpers (lunar_rust_helper_*, built and exported as
++# plain C by lunar/rust/lunar/Makefile) and its own exports, so nothing that
++# the core, ffi, bindings, uapi, macros, kernel or helpers objects contain
++# changes. Without CONFIG_LUNAR_RUST this block adds nothing.
++ifdef CONFIG_LUNAR_RUST
++LUNAR_RUST_SRC := $(srctree)/lunar/rust/lunar
++
++always-y += lunar/bindings_generated.rs lunar/bindings_helpers_generated.rs
++always-y += exports_lunar_generated.h
++obj-y += lunar.o lunar_exports.o
++
++lunar_bindgen_allowlist := $(shell grep -Ev '^#|^$$' $(LUNAR_RUST_SRC)/bindgen/v6_12/allowlist)
++ifeq ($(strip $(lunar_bindgen_allowlist)),)
++$(error $(LUNAR_RUST_SRC)/bindgen/v6_12/allowlist is empty; bindgen without an allowlist generates everything)
++endif
++
++# A generated name that the bindings crate already has fails the build (and
++# the output is removed so that the next build runs bindgen again).
++lunar_check_bindings = \
++	$(CONFIG_SHELL) $(LUNAR_RUST_SRC)/scripts/check_bindings.sh $@ \
++		$(obj)/bindings/bindings_generated.rs \
++		$(obj)/bindings/bindings_helpers_generated.rs \
++	|| { rm -f $@; false; }
++
++$(obj)/lunar/bindings_generated.rs: private bindgen_target_flags = \
++    $(shell grep -Ev '^#|^$$' $(src)/bindgen_parameters) \
++    --no-recursive-allowlist $(lunar_bindgen_allowlist)
++$(obj)/lunar/bindings_generated.rs: private bindgen_target_extra = ; \
++    $(lunar_check_bindings)
++$(obj)/lunar/bindings_generated.rs: $(LUNAR_RUST_SRC)/bindgen/v6_12/bindings_helper.h \
++    $(LUNAR_RUST_SRC)/bindgen/v6_12/allowlist $(LUNAR_RUST_SRC)/scripts/check_bindings.sh \
++    $(src)/bindgen_parameters $(obj)/bindings/bindings_generated.rs \
++    $(obj)/bindings/bindings_helpers_generated.rs FORCE
++	$(call if_changed_dep,bindgen)
++
++$(obj)/lunar/bindings_helpers_generated.rs: private bindgen_target_flags = \
++    --blocklist-type '.*' --allowlist-var '' \
++    --allowlist-function 'lunar_rust_helper_.*'
++$(obj)/lunar/bindings_helpers_generated.rs: private bindgen_target_extra = ; \
++    sed -Ei 's/pub fn lunar_rust_helper_([a-zA-Z0-9_]*)/#[link_name="lunar_rust_helper_\1"]\n    pub fn \1/g' $@; \
++    $(lunar_check_bindings)
++$(obj)/lunar/bindings_helpers_generated.rs: $(LUNAR_RUST_SRC)/csrc/v6_12.h \
++    $(LUNAR_RUST_SRC)/scripts/check_bindings.sh $(obj)/bindings/bindings_generated.rs \
++    $(obj)/bindings/bindings_helpers_generated.rs FORCE
++	$(call if_changed_dep,bindgen)
++
++$(obj)/exports_lunar_generated.h: $(obj)/lunar.o FORCE
++	$(call if_changed,exports)
++
++$(obj)/lunar_exports.o: private skip_gendwarfksyms = 1
++$(obj)/lunar_exports.o: $(obj)/exports_lunar_generated.h
++
++$(obj)/lunar.o: private rustc_target_flags = --extern ffi \
++    --extern build_error --extern macros --extern bindings --extern uapi \
++    --extern kernel
++$(obj)/lunar.o: $(LUNAR_RUST_SRC)/src/lib.rs $(obj)/kernel.o $(obj)/libmacros.so \
++    $(obj)/lunar/bindings_generated.rs \
++    $(obj)/lunar/bindings_helpers_generated.rs FORCE
++	+$(call if_changed_rule,rustc_library)
++
++# Like kernel.o: generic and inline code of the kernel crate that lunar
++# instantiates calls rust_helper_*, which vmlinux does not define with inline
++# helpers. The copies are internalized, so lunar.o exports none of them.
++ifdef CONFIG_RUST_INLINE_HELPERS
++$(obj)/lunar.o: private link_helper = 1
++$(obj)/lunar.o: $(obj)/helpers/helpers.bc
++endif
++endif # CONFIG_LUNAR_RUST
++
+ endif # CONFIG_RUST
+diff --git a/rust/lunar_exports.c b/rust/lunar_exports.c
+new file mode 100644
+index 0000000..fc21a87
+--- /dev/null
++++ b/rust/lunar_exports.c
+@@ -0,0 +1,14 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Exports of the lunar crate (LunarKernel vendor feature rust/lunar), done the
++ * same way as rust/exports.c does it for the kernel crate. Rust generics and
++ * inline functions of lunar are instantiated in modules, so every global
++ * symbol of rust/lunar.o is exported GPL-only. Symbol versions come from
++ * rust/lunar.o (gendwarfksyms), not from this file.
++ */
++
++#include <linux/export.h>
++
++#define EXPORT_SYMBOL_RUST_GPL(sym) extern int sym; EXPORT_SYMBOL_GPL(sym)
++
++#include "exports_lunar_generated.h"

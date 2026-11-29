@@ -1,0 +1,155 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cloud_Yun <yunfeng66645@gmail.com>
+Date: Sat, 14 Nov 2026 12:00:00 +0800
+Subject: [PATCH] module: load the lunar replacement of swapped modules
+
+Ask lunar_module_swap() once setup_load_info() knows the module name.
+When the kernel carries a replacement for that name and the stock image
+is on the replacement's allowlist, the stock copy is freed and
+load_module() starts over on a vmalloc'd copy of the replacement: the
+signature, ELF and modinfo checks run again, then the module_blacklist=
+check and the rest of the load. Replacements are swapped all or nothing
+per group; lunar_module_swap() refuses a member that would mix stock and
+replaced modules.
+
+The replacement must carry the name of the module it replaces. The name
+lives in the stock image, which is freed before the second pass, so a
+copy is kept on the stack and compared once the second pass knows the
+name again; a mismatch fails the load with -ENOEXEC.
+
+A name that is already loaded and live fails with -EEXIST before the
+stock image is hashed and the replacement unpacked, as
+add_unformed_module() would fail it later. Any other state (never
+loaded, failed, coming or going) goes through the swap again, so a stock
+image never loads after a replacement failed. Names on module_blacklist=
+are left to the blacklist check and do not touch the swap state.
+
+The swap runs at most once per load. The replacement is never a
+compressed file, so MODULE_INIT_COMPRESSED_FILE is cleared and the final
+free_copy() vfree()s the copy.
+
+lunar_module_swap() is provided by the core/module_swap feature; the
+code is under #ifdef CONFIG_LUNAR_MODULE_SWAP. Only static code in
+kernel/module/main.c changes, no structure, exported symbol or vendor
+hook.
+
+Signed-off-by: Cloud_Yun <yunfeng66645@gmail.com>
+---
+ kernel/module/main.c | 73 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 73 insertions(+)
+
+diff --git a/kernel/module/main.c b/kernel/module/main.c
+index 8cc13c2..9ee9686 100644
+--- a/kernel/module/main.c
++++ b/kernel/module/main.c
+@@ -50,6 +50,9 @@
+ #include <linux/kmemleak.h>
+ #include <linux/jump_label.h>
+ #include <linux/pfn.h>
++#ifdef CONFIG_LUNAR_MODULE_SWAP
++#include <linux/lunar_module_swap.h>
++#endif
+ #include <linux/bsearch.h>
+ #include <linux/dynamic_debug.h>
+ #include <linux/audit.h>
+@@ -2734,6 +2737,21 @@ static int unknown_module_param_cb(char *param, char *val, const char *modname,
+ 	return 0;
+ }
+ 
++#ifdef CONFIG_LUNAR_MODULE_SWAP
++/* A module of this name is loaded and running. */
++static bool lunar_module_live(const char *name)
++{
++	struct module *mod;
++	bool live;
++
++	mutex_lock(&module_mutex);
++	mod = find_module(name);
++	live = mod && mod->state == MODULE_STATE_LIVE;
++	mutex_unlock(&module_mutex);
++	return live;
++}
++#endif
++
+ /*
+  * Allocate and load the module: note that size of section 0 is always
+  * zero, and we rely on this for optional sections.
+@@ -2741,6 +2759,10 @@ static int unknown_module_param_cb(char *param, char *val, const char *modname,
+ static int load_module(struct load_info *info, const char __user *uargs,
+ 		       int flags)
+ {
++#ifdef CONFIG_LUNAR_MODULE_SWAP
++	char lunar_name[MODULE_NAME_LEN];
++	bool lunar_swapped = false;
++#endif
+ 	struct module *mod;
+ 	long err = 0;
+ 	char *after_dashes;
+@@ -2757,6 +2779,9 @@ static int load_module(struct load_info *info, const char __user *uargs,
+ 	 * off the sig length at the end of the module, making
+ 	 * checks against info->len more correct.
+ 	 */
++#ifdef CONFIG_LUNAR_MODULE_SWAP
++lunar_recheck:
++#endif
+ 	err = module_sig_check(info, flags);
+ 	if (err)
+ 		goto free_copy;
+@@ -2777,6 +2802,54 @@ static int load_module(struct load_info *info, const char __user *uargs,
+ 	if (err)
+ 		goto free_copy;
+ 
++#ifdef CONFIG_LUNAR_MODULE_SWAP
++	if (lunar_swapped) {
++		/* The replacement must carry the name of the module it replaces. */
++		if (strcmp(info->name, lunar_name)) {
++			pr_err("lunar: the built-in image of module %s is named %s\n",
++			       lunar_name, info->name);
++			err = -ENOEXEC;
++			goto free_copy;
++		}
++	} else if (!blacklisted(info->name) &&
++		   lunar_module_swap_has(info->name)) {
++		unsigned long swap_len;
++		void *swap;
++
++		/*
++		 * Already running: fail as add_unformed_module() would, without
++		 * hashing and unpacking. Otherwise (never loaded, failed, being
++		 * loaded or going away) decide again, so a stock image cannot
++		 * slip in after a failed replacement.
++		 */
++		if (lunar_module_live(info->name)) {
++			err = -EEXIST;
++			goto free_copy;
++		}
++		/*
++		 * A stock image the kernel carries an allowlisted replacement
++		 * for: drop it and run the checks above again on the
++		 * replacement. The name lives in the image, keep a copy.
++		 */
++		swap = lunar_module_swap(info->name, info->hdr, info->len, flags,
++					 &swap_len);
++		if (IS_ERR(swap)) {
++			err = PTR_ERR(swap);
++			goto free_copy;
++		}
++		if (swap) {
++			strscpy(lunar_name, info->name, sizeof(lunar_name));
++			free_copy(info, flags);
++			flags &= ~MODULE_INIT_COMPRESSED_FILE;
++			memset(info, 0, sizeof(*info));
++			info->hdr = swap;
++			info->len = swap_len;
++			lunar_swapped = true;
++			goto lunar_recheck;
++		}
++	}
++#endif
++
+ 	/*
+ 	 * Now that we know we have the correct module name, check
+ 	 * if it's blacklisted.
+-- 
+2.56.0
+

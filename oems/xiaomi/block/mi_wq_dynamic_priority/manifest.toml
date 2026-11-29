@@ -1,0 +1,49 @@
+name = "Xiaomi block workqueue dynamic priority (Rust)"
+authors = ["LunarKernel Developers"]
+description = """
+Immediate realtime blk-mq work is redirected to mikblockd. Private WQ bit14
+selects virtual nice -1000, FIFO-low workers and user nice -20. An ARM64
+alloc_workqueue kprobe replaces flags for raw kverityd/loop format prefixes,
+independent of /proc/mikblockd_enable. Bit14 is unused in ACK r73.
+
+Safety deviations: writes of at least 64 bytes return EINVAL after the stock
+copy-from-user step instead of taking a bounds trap. Normal hooks detach
+with reader synchronization; failures roll back live resources and null
+handles. Resources and attrs are prepared before permanent restricted hook
+registration. The first RVH is the last error that can escape init; later
+RVH/apply failures leave a pinned, disabled module and are logged. Successful
+modules cannot unload. The preallocated queue receives the stock attrs once
+the worker RVH exists, rather than allocating after irreversible hooks.
+The private workqueue view follows the supplied ACK r73 definition, with
+its real configuration guards; no exported type or hook is changed.
+"""
+schema = 2
+visibility = "public"
+
+[license]
+spdx = "GPL-2.0"
+
+[origin]
+kind = "reverse"
+basis = [
+  "popsicle OS4.0.0.44 vendor_boot mi_wq_dynamic_priority.ko (sha256 8065dd1cf38dc6f57a4d042196fc0ed28df04a22e59ad5a1161cc9e5ab4bd754)",
+]
+vendor = "xiaomi"
+
+[support]
+branches = ["android16-6.12"]
+modes = [
+  "builtin",
+  "module",
+]
+
+[relations]
+replaces_modules = ["mi_wq_dynamic_priority"]
+requires = ["rust/lunar"]
+
+[preset]
+enable = "y"
+
+[abi]
+proc = ["/proc/mikblockd_enable"]
+sysfs = []

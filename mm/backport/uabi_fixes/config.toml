@@ -1,0 +1,12 @@
+[enable]
+symbol = "LUNAR_BP_UABI_FIXES"
+type = "bool"
+title = "mm and zram fixes that change user-visible results (mainline 6.19 to 7.4)"
+depends = {
+  all = ["MMU"],
+}
+description = """
+Marks a kernel built with these mainline backports. The changes are
+in the patches, applied when the feature is in the profile; this
+option only records it in the configuration.
+"""

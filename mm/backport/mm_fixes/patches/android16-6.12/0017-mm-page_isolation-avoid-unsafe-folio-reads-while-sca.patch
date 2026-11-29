@@ -1,0 +1,103 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kaitao Cheng <chengkaitao@kylinos.cn>
+Date: Tue, 2 Jun 2026 21:07:55 +0800
+Subject: [PATCH 17/28] mm: page_isolation: avoid unsafe folio reads while
+ scanning compound pages
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+page_is_unmovable() can inspect compound pages without holding a folio
+reference or any lock.  The folio can therefore be freed, split or reused
+while the scanner is still looking at it.
+
+The existing HugeTLB handling already avoids folio_hstate() for this
+reason, but it still derives the hstate from folio_size() and later
+derives the scan step from folio_nr_pages() and folio_page_idx().  These
+helpers rely on the folio still being a valid folio head.  If the folio
+changed concurrently, the scanner can read inconsistent folio metadata and
+compute a wrong step.  In the worst case, folio_nr_pages() can return 1
+for what used to be a tail page and the subtraction from folio_page_idx()
+can underflow.
+
+There is a similar issue for non-Hugetlb compound pages: folio_test_lru()
+expects a valid folio.  If the previously observed head page has been
+reused as a tail page of another compound page, the folio flag checks can
+trigger VM_BUG_ON_PGFLAGS().
+
+Read the compound order once with compound_order(), reject obviously bogus
+orders, and derive the hstate and scan step from that order instead of
+querying folio size information again.  Also use PageLRU(page), which is
+safe for the page being scanned, instead of folio_test_lru() on a
+potentially stale folio pointer.
+
+Treat an unknown HugeTLB hstate as unmovable so the scanner does not try
+to skip over an unstable HugeTLB folio.
+
+Link: https://lore.kernel.org/20260602130755.38794-1-kaitao.cheng@linux.dev
+Fixes: a0a9f2180b90 ("mm: page_isolation: avoid calling folio_hstate() without hugetlb_lock")
+Signed-off-by: Kaitao Cheng <chengkaitao@kylinos.cn>
+Reviewed-by: Zi Yan <ziy@nvidia.com>
+Acked-by: David Hildenbrand (Arm) <david@kernel.org>
+Acked-by: Oscar Salvador (SUSE) <osalvador@kernel.org>
+Cc: Brendan Jackman <jackmanb@google.com>
+Cc: Johannes Weiner <hannes@cmpxchg.org>
+Cc: Liu Shixin <liushixin2@huawei.com>
+Cc: Michal Hocko <mhocko@suse.com>
+Cc: Muchun Song <muchun.song@linux.dev>
+Cc: Suren Baghdasaryan <surenb@google.com>
+Cc: Vlastimil Babka <vbabka@kernel.org>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit 878f41243c0ddc8201856c1d0c530df47cdaec87)
+[lunar: Use ACK’s existing MAX_FOLIO_NR_PAGES bound in has_unmovable_pages and preserve its non-LRU movable-page exemption.]
+---
+ mm/page_isolation.c | 20 +++++++++++++-------
+ 1 file changed, 13 insertions(+), 7 deletions(-)
+
+diff --git a/mm/page_isolation.c b/mm/page_isolation.c
+index 3ea72edf6..4ca582926 100644
+--- a/mm/page_isolation.c
++++ b/mm/page_isolation.c
+@@ -79,9 +79,15 @@ static struct page *has_unmovable_pages(unsigned long start_pfn, unsigned long e
+ 		 * We need not scan over tail pages because we don't
+ 		 * handle each tail page individually in migration.
+ 		 */
+-		if (PageHuge(page) || PageTransCompound(page)) {
++		if (PageCompound(page)) {
+ 			struct folio *folio = page_folio(page);
+-			unsigned int skip_pages;
++			unsigned long nr_pages;
++			unsigned int order;
++
++			order = compound_order(&folio->page);
++			if (order >= BITS_PER_LONG ||
++			    (1UL << order) > MAX_FOLIO_NR_PAGES)
++				return page;
+ 
+ 			if (PageHuge(page)) {
+ 				struct hstate *h;
+@@ -90,15 +96,15 @@ static struct page *has_unmovable_pages(unsigned long start_pfn, unsigned long e
+ 				 * The huge page may be freed so can not
+ 				 * use folio_hstate() directly.
+ 				 */
+-				h = size_to_hstate(folio_size(folio));
+-				if (h && !hugepage_migration_supported(h))
++				h = size_to_hstate(PAGE_SIZE << order);
++				if (!h || !hugepage_migration_supported(h))
+ 					return page;
+-			} else if (!folio_test_lru(folio) && !__folio_test_movable(folio)) {
++			} else if (!PageLRU(page) && !__folio_test_movable(folio)) {
+ 				return page;
+ 			}
+ 
+-			skip_pages = folio_nr_pages(folio) - folio_page_idx(folio, page);
+-			pfn += skip_pages - 1;
++			nr_pages = 1UL << order;
++			pfn |= nr_pages - 1;
+ 			continue;
+ 		}
+ 
+-- 
+2.43.0
+

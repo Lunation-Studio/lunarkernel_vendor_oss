@@ -1,0 +1,191 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LunarKernel <lunarkernel@localhost>
+Date: Fri, 20 Nov 2026 20:00:00 +0900
+Subject: [PATCH] mm/swap: promote MGLRU folios at a reference threshold
+
+With MGLRU, folio_mark_accessed() only raises the reference count of a
+folio accessed through a file descriptor (lru_gen_inc_refs()). Such a
+folio stays in its generation and is protected only at eviction, when
+sort_folio() compares the tier of its count with the refault rate the
+PID controller tracks. A folio found young through the page tables, by
+contrast, is promoted to the youngest generation. Work on mainline
+(frequency-guided promotion for MGLRU) reports fewer refaults when
+fd-accessed folios are also promoted once their count shows they are
+hot.
+
+Add an opt-in threshold. When the count of a folio reaches it, drop the
+count, mark the folio workingset and queue it with folio_activate(),
+which is the transition lru_gen_set_refs() already makes for mapped
+folios, so lru_gen_folio_seq() places it in the youngest generation.
+A folio already in the youngest generation is left alone, and because
+the count is cleared, each further promotion needs a new run of
+accesses.
+
+The threshold is /proc/sys/lunar/vm/lru_gen_promote/threshold: 0 (the
+default) keeps the stock behavior and patches the call out with a
+static key; 2 to BIT(LRU_REFS_WIDTH) enable it. promoted, next to it,
+counts the folios queued since boot. The classic LRU is unaffected, as
+lru_gen_inc_refs() only runs with MGLRU enabled.
+
+No structure, exported symbol or vendor hook changes: lru_gen_inc_refs()
+is static and the new state is private to mm/swap.c.
+
+---
+diff --git a/mm/swap.c b/mm/swap.c
+--- a/mm/swap.c
++++ b/mm/swap.c
+@@ -37,6 +37,7 @@
+ #include <linux/page_idle.h>
+ #include <linux/local_lock.h>
+ #include <linux/buffer_head.h>
++#include <linux/sysctl.h>
+ 
+ #include "internal.h"
+ 
+@@ -415,6 +416,134 @@ static void __lru_cache_activate_folio(struct folio *folio)
+ 
+ #ifdef CONFIG_LRU_GEN
+ 
++#ifdef CONFIG_LUNAR_LRU_GEN_PROMOTE
++/*
++ * Access-time promotion for folios accessed through file descriptors.
++ *
++ * MGLRU promotes a folio found young through the page tables, but a folio
++ * accessed through read() or write() only gets its reference count raised
++ * here and is protected later, at eviction, if the tier of that count beats
++ * the refault rate the PID controller tracks. When the threshold below is
++ * set, a folio whose count reaches it is moved to the youngest generation
++ * right away, the same way lru_gen_set_refs() and folio_activate() handle a
++ * mapped folio. The classic LRU does not reach this code: there the second
++ * access already activates the folio.
++ *
++ * Tunables in /proc/sys/lunar/vm/lru_gen_promote/:
++ *   threshold  0 (off, default) or 2 .. BIT(LRU_REFS_WIDTH)
++ *   promoted   folios queued for promotion since boot (read only)
++ */
++static DEFINE_STATIC_KEY_FALSE(lru_gen_promote_key);
++static DEFINE_MUTEX(lru_gen_promote_lock);
++static DEFINE_PER_CPU(unsigned long, lru_gen_promote_count);
++static int lru_gen_promote_threshold;
++static int lru_gen_promote_max;
++
++static void lru_gen_promote(struct folio *folio, unsigned long flags)
++{
++	struct lruvec *lruvec;
++	unsigned long max_seq;
++	int refs = ((flags & LRU_REFS_MASK) >> LRU_REFS_PGOFF) + 1;
++	int gen = ((flags & LRU_GEN_MASK) >> LRU_GEN_PGOFF) - 1;
++
++	if (refs != READ_ONCE(lru_gen_promote_threshold))
++		return;
++
++	/* not on an MGLRU list, e.g. still in a per-CPU batch */
++	if (gen < 0 || !folio_test_lru(folio))
++		return;
++
++	rcu_read_lock();
++	lruvec = folio_lruvec(folio);
++	max_seq = READ_ONCE(lruvec->lrugen.max_seq);
++	rcu_read_unlock();
++
++	/* already in the youngest generation: nothing to gain */
++	if (gen == lru_gen_from_seq(max_seq))
++		return;
++
++	/*
++	 * The transition lru_gen_set_refs() makes for a mapped folio: drop
++	 * the count and mark the folio workingset, so the next promotion
++	 * needs a new run of accesses and lru_gen_folio_seq() places it in
++	 * the youngest generation.
++	 */
++	set_mask_bits(&folio->flags, LRU_REFS_FLAGS, BIT(PG_workingset));
++	folio_activate(folio);
++	this_cpu_inc(lru_gen_promote_count);
++}
++
++static int lru_gen_promote_threshold_handler(const struct ctl_table *table,
++					     int write, void *buffer,
++					     size_t *lenp, loff_t *ppos)
++{
++	struct ctl_table tmp = *table;
++	int value = READ_ONCE(lru_gen_promote_threshold);
++	int ret;
++
++	tmp.data = &value;
++	ret = proc_dointvec_minmax(&tmp, write, buffer, lenp, ppos);
++	if (ret || !write)
++		return ret;
++
++	/* a count of 1 is the first access: promoting there would skip MGLRU */
++	if (value == 1)
++		return -EINVAL;
++
++	mutex_lock(&lru_gen_promote_lock);
++	WRITE_ONCE(lru_gen_promote_threshold, value);
++	if (value)
++		static_branch_enable(&lru_gen_promote_key);
++	else
++		static_branch_disable(&lru_gen_promote_key);
++	mutex_unlock(&lru_gen_promote_lock);
++
++	return 0;
++}
++
++static int lru_gen_promote_count_handler(const struct ctl_table *table,
++					 int write, void *buffer, size_t *lenp,
++					 loff_t *ppos)
++{
++	struct ctl_table tmp = *table;
++	unsigned long sum = 0;
++	int cpu;
++
++	for_each_possible_cpu(cpu)
++		sum += per_cpu(lru_gen_promote_count, cpu);
++
++	tmp.data = &sum;
++	return proc_doulongvec_minmax(&tmp, write, buffer, lenp, ppos);
++}
++
++static struct ctl_table lru_gen_promote_table[] = {
++	{
++		.procname	= "threshold",
++		.maxlen		= sizeof(int),
++		.mode		= 0644,
++		.proc_handler	= lru_gen_promote_threshold_handler,
++		.extra1		= SYSCTL_ZERO,
++		.extra2		= &lru_gen_promote_max,
++	},
++	{
++		.procname	= "promoted",
++		.maxlen		= sizeof(unsigned long),
++		.mode		= 0444,
++		.proc_handler	= lru_gen_promote_count_handler,
++	},
++};
++
++static int __init lru_gen_promote_init(void)
++{
++	/* LRU_REFS_WIDTH uses min(), which is not a constant expression */
++	lru_gen_promote_max = BIT(LRU_REFS_WIDTH);
++	if (!register_sysctl("lunar/vm/lru_gen_promote", lru_gen_promote_table))
++		pr_warn("lru_gen_promote: cannot register sysctl\n");
++	return 0;
++}
++late_initcall(lru_gen_promote_init);
++#endif /* CONFIG_LUNAR_LRU_GEN_PROMOTE */
++
+ static void lru_gen_inc_refs(struct folio *folio)
+ {
+ 	unsigned long new_flags, old_flags = READ_ONCE(folio->flags);
+@@ -437,6 +566,11 @@ static void lru_gen_inc_refs(struct folio *folio)
+ 
+ 		new_flags = old_flags + BIT(LRU_REFS_PGOFF);
+ 	} while (!try_cmpxchg(&folio->flags, &old_flags, new_flags));
++
++#ifdef CONFIG_LUNAR_LRU_GEN_PROMOTE
++	if (static_branch_unlikely(&lru_gen_promote_key))
++		lru_gen_promote(folio, new_flags);
++#endif
+ }
+ 
+ static bool lru_gen_clear_refs(struct folio *folio)

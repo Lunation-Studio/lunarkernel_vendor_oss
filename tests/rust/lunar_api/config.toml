@@ -1,0 +1,5 @@
+[enable]
+symbol = "LUNAR_SAMPLE_RUST_API"
+type = "tristate"
+title = "Lunar Rust interface check"
+description = "Names every stable lunar interface item with its full type, so that a branch on which one drifts fails to build; checks a few task items at load time"

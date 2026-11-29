@@ -1,0 +1,28 @@
+# vendor: core/blocklist/config.toml (draft of the spec section)
+
+[enable]
+symbol = "LUNAR_MODULE_BLOCKLIST"
+type = "bool"
+title = "Kernel-side module blocklist"
+description = """
+Let load_module() skip the modules named in
+CONFIG_LUNAR_MODULE_BLOCKLIST_NAMES. A blocked module is not an
+error: the load call returns 0 and nothing is loaded, so user
+space that loads every vendor module keeps working. The
+module_blacklist= boot parameter is not affected.
+
+If unsure, say N.
+"""
+
+[names]
+symbol = "LUNAR_MODULE_BLOCKLIST_NAMES"
+type = "string"
+title = "Blocked module names (comma separated)"
+depends = {
+  all = ["enable"],
+}
+default = ""
+description = """
+Names of the modules to block, separated by commas, with '_'
+instead of '-'. The build tool fills this in.
+"""

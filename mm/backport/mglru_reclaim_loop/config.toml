@@ -1,0 +1,19 @@
+[enable]
+symbol = "LUNAR_BP_MGLRU_RECLAIM_LOOP"
+type = "bool"
+title = "MGLRU reclaim loop rework (mainline 7.2)"
+depends = {
+  all = ["LRU_GEN"],
+}
+description = """
+Marks a kernel built with the mainline 7.2 MGLRU reclaim loop
+rework and its 7.1 prerequisite: exact folio scan counts,
+MIN_LRU_BATCH reclaim batches, no scan abort right after aging,
+memcg reclaim that stops once nr_to_reclaim is met, and dirty
+and writeback folios reactivated and throttled through the
+common reclaim code. The change is in the patches to
+mm/vmscan.c, applied when the feature is in the profile; this
+option only records it in the configuration. ACK's MGLRU vendor
+hooks stay at their decision points; mglru_aging_bypass moves
+with the aging decision into try_to_shrink_lruvec().
+"""

@@ -1,0 +1,3 @@
+0xfa7ec74e	panel_event_notifier_register	panel_event_notifier	EXPORT_SYMBOL	
+0xdc3bddd1	panel_event_notifier_unregister	panel_event_notifier	EXPORT_SYMBOL	
+0x7e4f1f1d	charger_notifier_call_chain	qti_battery_charger	EXPORT_SYMBOL	

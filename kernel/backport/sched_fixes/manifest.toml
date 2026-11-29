@@ -1,0 +1,70 @@
+name = "Scheduler fixes"
+authors = ["LunarKernel Developers"]
+description = """
+Mainline scheduler fixes that ACK does not carry yet: EEVDF lag and
+delayed dequeue, wakeup preemption, cpu_util runnable boost, PELT
+period count, deadline timer and dl_server bandwidth, hrtick,
+migrate_disable_switch() locking. No struct, sysctl, sched_feat or
+tracepoint change. Off by default; turn it on in a profile.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = [
+  "Mainline v6.18 41d4200b7103 sched/deadline: Restore dl_server bandwidth on non-destructive root do",
+  "Mainline v6.19 942b8db96500 sched: Fix migrate_disable_switch() locking",
+  "Mainline v6.19 e38e5299747b sched/hrtick: Fix hrtick() vs. scheduling context",
+  "Mainline v7.0 94894c9c477e sched/rt: Skip currently executing CPU in rto_next_cpu()",
+  "Mainline v7.1 059258b0d424 sched/fair: Prevent negative lag increase during delayed dequeue",
+  "Mainline v7.1 c5cd6fd75b6a sched/fair: Fix the negative lag increase fix",
+  "Mainline v7.1 3da56dc063cd sched/fair: Clear rel_deadline when initializing forked entities",
+  "Mainline v7.1 ac8e69e69363 sched/fair: Fix wakeup_preempt_fair() vs delayed dequeue",
+  "Mainline v7.1 9f6d929ee2c6 sched/fair: Fix wakeup_preempt_fair() for not waking up task",
+  "Mainline v7.2 29922fdfc2a4 sched/fair: Fix cpu_util runnable_avg arithmetic",
+  "Mainline v7.4-rc f549101187c8 sched/deadline: check start_dl_timer expiry with ktime_before()",
+  "Mainline v7.4-rc a0c755e574e3 sched/pelt: Fix u32 truncation of the PELT period count",
+]
+vendor = "mainline"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[integrate]
+patches = {
+  "android16-6.12" = [
+    "patches/android16-6.12/0001-sched-deadline-Restore-dl_server-bandwidth-on-non-de.patch",
+    "patches/android16-6.12/0002-sched-Fix-migrate_disable_switch-locking.patch",
+    "patches/android16-6.12/0003-sched-hrtick-Fix-hrtick-vs.-scheduling-context.patch",
+    "patches/android16-6.12/0004-sched-rt-Skip-currently-executing-CPU-in-rto_next_cp.patch",
+    "patches/android16-6.12/0005-sched-fair-Prevent-negative-lag-increase-during-dela.patch",
+    "patches/android16-6.12/0006-sched-fair-Fix-the-negative-lag-increase-fix.patch",
+    "patches/android16-6.12/0007-sched-fair-Clear-rel_deadline-when-initializing-fork.patch",
+    "patches/android16-6.12/0008-sched-fair-Fix-wakeup_preempt_fair-vs-delayed-dequeu.patch",
+    "patches/android16-6.12/0009-sched-fair-Fix-wakeup_preempt_fair-for-not-waking-up.patch",
+    "patches/android16-6.12/0010-sched-fair-Fix-cpu_util-runnable_avg-arithmetic.patch",
+    "patches/android16-6.12/0011-sched-deadline-check-start_dl_timer-expiry-with-ktim.patch",
+    "patches/android16-6.12/0012-sched-pelt-Fix-u32-truncation-of-the-PELT-period-cou.patch",
+  ],
+  "android17-6.18" = [
+    "patches/android17-6.18/0001-sched-Fix-migrate_disable_switch-locking.patch",
+    "patches/android17-6.18/0002-sched-fair-Prevent-negative-lag-increase-during-dela.patch",
+    "patches/android17-6.18/0003-sched-fair-Fix-the-negative-lag-increase-fix.patch",
+    "patches/android17-6.18/0004-sched-fair-Clear-rel_deadline-when-initializing-fork.patch",
+    "patches/android17-6.18/0005-sched-fair-Fix-wakeup_preempt_fair-vs-delayed-dequeu.patch",
+    "patches/android17-6.18/0006-sched-fair-Fix-wakeup_preempt_fair-for-not-waking-up.patch",
+    "patches/android17-6.18/0007-sched-fair-Fix-cpu_util-runnable_avg-arithmetic.patch",
+    "patches/android17-6.18/0008-sched-deadline-check-start_dl_timer-expiry-with-ktim.patch",
+    "patches/android17-6.18/0009-sched-pelt-Fix-u32-truncation-of-the-PELT-period-cou.patch",
+  ],
+}
+
+[preset]
+enable = false

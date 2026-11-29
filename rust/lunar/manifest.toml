@@ -1,0 +1,71 @@
+name = "LunarKernel Rust crate"
+description = "The lunar Rust crate: driver abstractions for Rust modules, built next to the kernel crate"
+schema = 2
+
+[license]
+spdx = "GPL-2.0"
+
+[origin]
+kind = "backport"
+basis = [
+  "ACK android17-6.18-2026-06_r75 (ca332eba048a) rust/kernel; see README.md for per-module origins and original code",
+  "Mainline v7.3 rust/kernel/i2c.rs and rust/kernel/pwm.rs, adapted to the ACK r75 driver model",
+]
+vendor = "ack"
+
+[provides]
+rust_markers = {
+  protocol = 1,
+}
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+# The crate has to be in vmlinux so that modules can link against it.
+modes = ["builtin"]
+
+[relations]
+# Each facade module (lunar::core::boost, lunar::core::ctx, lunar::core::ext, lunar::core::state,
+# lunar::core::stats) is built only when its core feature is configured.
+optional = [
+  "core/boost",
+  "core/ctx",
+  "core/ext",
+  "core/state",
+  "core/stats",
+]
+requires = []
+
+[integrate]
+patches = {
+  "android16-6.12" = [
+    "patches/android16-6.12/0001-rust-build-the-lunar-crate.patch",
+    "patches/android16-6.12/0002-module-look-up-listed-legacy-exports-for-built-in-code.patch",
+  ],
+  "android17-6.18" = [
+    "patches/android17-6.18/0001-rust-build-the-lunar-crate.patch",
+    "patches/android17-6.18/0002-rust-irq-kcfi-encode-irqreturn.patch",
+    "patches/android17-6.18/0003-rust-hrtimer-kcfi-encode-restart.patch",
+    "patches/android17-6.18/0004-module-look-up-listed-legacy-exports-for-built-in-code.patch",
+  ],
+}
+
+headers = {
+  "include/linux/lunar_rust_export.h" = "include/lunar_rust_export.h",
+  "include/linux/lunar_rust_param.h" = "include/lunar_rust_param.h",
+  "include/linux/lunar_rust_vh.h" = "include/lunar_rust_vh.h",
+  "include/lunar/late_symbol.h" = "include/late_symbol.h",
+  "include/lunar/rust_cgroup.h" = "include/rust_cgroup.h",
+  "include/lunar/symbol_get.h" = "include/symbol_get.h",
+}
+
+[preset]
+enable = true
+
+# The crate creates no interface of its own. These helpers create entries
+# only where and as the calling module asks, and that module declares them.
+[abi]
+debugfs = ["files a module creates through lunar::debugfs (csrc/v6_12.c helper)"]
+proc = ["entries a module creates through lunar::procfs (csrc/common.c helper)"]

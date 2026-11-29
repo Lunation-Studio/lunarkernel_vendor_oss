@@ -1,0 +1,46 @@
+From: LunarKernel <kernel@lunar.local>
+Subject: [PATCH] thermal: add a reference-taking name lookup for the Xiaomi interface
+
+The stock lookup returns an unreferenced pointer after releasing the list
+mutex. The interface needs to hold a zone through instance iteration and
+class discovery, including concurrent zone unregister. Add a separate GPL
+accessor; keep all existing exported types and signatures unchanged.
+
+--- a/drivers/thermal/thermal_core.c
++++ b/drivers/thermal/thermal_core.c
+@@ -1695,6 +1695,35 @@
+ }
+ EXPORT_SYMBOL_GPL(thermal_zone_get_zone_by_name);
+ 
++/*
++ * Unlike thermal_zone_get_zone_by_name(), this accessor acquires the device
++ * reference while thermal_list_lock still excludes unregister. Callers put
++ * tz->device after dropping tz->lock. This adds a symbol, never changes KMI.
++ */
++struct thermal_zone_device *lunar_mihw_zone_get_by_name(const char *name);
++struct thermal_zone_device *lunar_mihw_zone_get_by_name(const char *name)
++{
++	struct thermal_zone_device *tz, *found = NULL;
++
++	if (!name)
++		return ERR_PTR(-EINVAL);
++	mutex_lock(&thermal_list_lock);
++	list_for_each_entry(tz, &thermal_tz_list, node) {
++		if (strncasecmp(name, tz->type, THERMAL_NAME_LENGTH))
++			continue;
++		if (found) {
++			mutex_unlock(&thermal_list_lock);
++			return ERR_PTR(-EEXIST);
++		}
++		found = tz;
++	}
++	if (found)
++		get_device(&found->device);
++	mutex_unlock(&thermal_list_lock);
++	return found ? found : ERR_PTR(-ENODEV);
++}
++EXPORT_SYMBOL_GPL(lunar_mihw_zone_get_by_name);
++
+ static void thermal_zone_device_resume(struct work_struct *work)
+ {
+ 	struct thermal_zone_device *tz;

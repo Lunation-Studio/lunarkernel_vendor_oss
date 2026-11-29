@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Guzebing <guzebing1612@gmail.com>
+Date: Sun, 21 Jun 2026 09:40:30 +0800
+Subject: [PATCH] block: Make WBT latency writes honor enable state
+
+queue/wbt_lat_usec controls both the stored WBT latency target and the
+effective WBT enable state.
+
+The old no-op check skipped updates whenever the converted latency
+matched the stored min_lat_nsec. That check ignored whether the current
+WBT state already matched the state requested by the write. For a queue
+disabled by default, attempting to enable WBT by writing the default
+value through sysfs could return success while the enable state was left
+unchanged.
+
+Treat a write as a no-op only when both the stored latency and the
+effective WBT enabled state already match the converted value.
+
+Signed-off-by: Guzebing <guzebing1612@gmail.com>
+Link: https://patch.msgid.link/20260621014030.1625306-1-guzebing1612@gmail.com
+Signed-off-by: Jens Axboe <axboe@kernel.dk>
+
+(cherry picked from commit 1e56f30a73f304fe26a272742c398aedd88a1a6c)
+[lunar: Apply the enabled-state comparison in ACK queue_wb_lat_store in block/blk-sysfs.c using existing wbt_disabled under sysfs serialization and the queue freeze, without adding a public mutex.]
+---
+ block/blk-sysfs.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/block/blk-sysfs.c b/block/blk-sysfs.c
+index fc6907e33..650a3055f 100644
+--- a/block/blk-sysfs.c
++++ b/block/blk-sysfs.c
+@@ -535,7 +535,7 @@ static ssize_t queue_wb_lat_store(struct gendisk *disk, const char *page,
+ 		val *= 1000ULL;
+ 
+ 	blk_mq_freeze_queue(q);
+-	if (wbt_get_min_lat(q) == val)
++	if (wbt_get_min_lat(q) == val && wbt_disabled(q) == !val)
+ 		goto out_unfreeze;
+ 
+ 	/*
+-- 
+2.43.0
+

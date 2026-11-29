@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cloud_Yun <yunfeng66645@gmail.com>
+Date: Sun, 15 Nov 2026 09:10:00 +0000
+Subject: [PATCH 4/4] module: report an already loaded name before the version
+ checks with LUNAR_MODULE_BATCH
+
+A boot-only install loads its own build of the vendor modules from the
+module layer. The stock second stage then runs vendor_modprobe.sh over
+the stock vendor_dlkm images of the same modules; those images fail
+the layout and version checks with -ENOEXEC, libmodprobe
+treats that as a failure (only -EEXIST counts as loaded), the script
+exits before setting vendor.all.modules.ready and init waits for that
+property forever in post-fs.
+
+(On 6.18 they already fail earlier, in elf_validity_cache_index_mod():
+the .gnu.linkonce.this_module size differs.)
+
+When lunar_module_dup_first() says so (lunar_module_batch.dup_first,
+default on), read the modinfo name as soon as the modinfo section is
+indexed, before the layout and version checks, and return what a
+duplicate load returns anyway: -EEXIST for a live module, -EBUSY for one
+that is going away. Images whose name is not loaded take the normal path
+and still fail the checks.
+
+No change without CONFIG_LUNAR_MODULE_BATCH.
+
+Signed-off-by: Cloud_Yun <yunfeng66645@gmail.com>
+---
+ kernel/module/main.c | 33 +++++++++++++++++++++++++++++++++
+ 1 file changed, 33 insertions(+)
+
+diff --git a/kernel/module/main.c b/kernel/module/main.c
+--- a/kernel/module/main.c
++++ b/kernel/module/main.c
+@@ -2276,6 +2276,34 @@
+ 	return 0;
+ }
+ 
++#ifdef CONFIG_LUNAR_MODULE_BATCH
++static int module_patient_check_exists(const char *name, enum fail_dup_mod_reason reason);
++
++/*
++ * A boot-only install has already loaded its own build of the vendor modules; the stock second
++ * stage then runs its loader script over the stock images of the same modules. Those images were
++ * built for another kernel and fail the layout and version checks with -ENOEXEC, which the script
++ * treats as fatal (only -EEXIST counts as loaded). When lunar_module_dup_first() says so, look up
++ * the modinfo name as soon as the modinfo section is known and return what a duplicate load
++ * returns anyway. Images whose name is not loaded go on to the normal checks.
++ */
++static int lunar_module_check_dup_first(const struct load_info *info)
++{
++	const char *name;
++	int err;
++
++	if (!lunar_module_dup_first())
++		return 0;
++	name = get_modinfo(info, "name");
++	if (!name || !*name)
++		return 0;
++	mutex_lock(&module_mutex);
++	err = module_patient_check_exists(name, FAIL_DUP_MOD_BECOMING);
++	mutex_unlock(&module_mutex);
++	return err;
++}
++#endif
++
+ /**
+  * elf_validity_cache_index() - Resolve, validate, cache section indices
+  * @info:  Load info to read from and update.
+@@ -2304,6 +2332,11 @@
+ 	err = elf_validity_cache_index_info(info);
+ 	if (err < 0)
+ 		return err;
++#ifdef CONFIG_LUNAR_MODULE_BATCH
++	err = lunar_module_check_dup_first(info);
++	if (err < 0)
++		return err;
++#endif
+ 	err = elf_validity_cache_index_mod(info);
+ 	if (err < 0)
+ 		return err;
+-- 
+2.43.0
+

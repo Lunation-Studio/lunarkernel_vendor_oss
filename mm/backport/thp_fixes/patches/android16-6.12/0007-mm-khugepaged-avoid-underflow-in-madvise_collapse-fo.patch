@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chen Wandun <chenwandun@lixiang.com>
+Date: Wed, 13 May 2026 13:54:28 +0800
+Subject: [PATCH 7/8] mm/khugepaged: avoid underflow in madvise_collapse for
+ sub-PMD MADV_COLLAPSE
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+madvise_collapse() computes the THP-aligned window:
+
+    hstart = ALIGN(start, HPAGE_PMD_SIZE); 	/* round up */
+    hend = ALIGN_DOWN(end, HPAGE_PMD_SIZE);	/* round down */
+
+The following case will cause hstart > hend, and result in underflow in
+the return statement, avoid it by returning zero early when hstart > hend.
+The return value is due to input is valid to madvise(), and there is
+nothing to collapse.
+
+    madvise(PMD-aligned + PAGE_SIZE, PAGE_SIZE, MADV_COLLAPSE);
+
+In addition, kmalloc_obj(), mmgrab() and lru_add_drain_all() are
+unnecessary when hstart == hend, so skip these operations by returning
+early too.
+
+Link: https://lore.kernel.org/20260513055428.1664898-1-chenwandun@lixiang.com
+Signed-off-by: Chen Wandun <chenwandun@lixiang.com>
+Acked-by: David Hildenbrand (Arm) <david@kernel.org>
+Reviewed-by: Lorenzo Stoakes <ljs@kernel.org>
+Cc: Baolin Wang <baolin.wang@linux.alibaba.com>
+Cc: Barry Song <baohua@kernel.org>
+Cc: Dev Jain <dev.jain@arm.com>
+Cc: Lance Yang <lance.yang@linux.dev>
+Cc: Liam R. Howlett <liam@infradead.org>
+Cc: Nico Pache <npache@redhat.com>
+Cc: Ryan Roberts <ryan.roberts@arm.com>
+Cc: Zi Yan <ziy@nvidia.com>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit b89a641056227403bf54847caf228b8a607c5fc4)
+[lunar: Keep ACK’s prev initialization, eligibility check and alignment expressions so the early return preserves its caller and vendor-hook contracts.]
+---
+ mm/khugepaged.c | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/mm/khugepaged.c b/mm/khugepaged.c
+index 8b46ddf66..9c3e31886 100644
+--- a/mm/khugepaged.c
++++ b/mm/khugepaged.c
+@@ -2763,6 +2763,12 @@ int madvise_collapse(struct vm_area_struct *vma, struct vm_area_struct **prev,
+ 	if (!thp_vma_allowable_order(vma, vma->vm_flags, 0, PMD_ORDER))
+ 		return -EINVAL;
+ 
++	hstart = (start + ~HPAGE_PMD_MASK) & HPAGE_PMD_MASK;
++	hend = end & HPAGE_PMD_MASK;
++
++	if (hstart >= hend)
++		return 0;
++
+ 	cc = kmalloc(sizeof(*cc), GFP_KERNEL);
+ 	if (!cc)
+ 		return -ENOMEM;
+@@ -2771,9 +2777,6 @@ int madvise_collapse(struct vm_area_struct *vma, struct vm_area_struct **prev,
+ 	mmgrab(mm);
+ 	lru_add_drain_all();
+ 
+-	hstart = (start + ~HPAGE_PMD_MASK) & HPAGE_PMD_MASK;
+-	hend = end & HPAGE_PMD_MASK;
+-
+ 	for (addr = hstart; addr < hend; addr += HPAGE_PMD_SIZE) {
+ 		int result = SCAN_FAIL;
+ 
+-- 
+2.43.0
+

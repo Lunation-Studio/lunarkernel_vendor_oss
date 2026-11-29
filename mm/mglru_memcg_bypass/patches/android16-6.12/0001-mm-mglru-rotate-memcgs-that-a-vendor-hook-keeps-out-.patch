@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LunarKernel <lunarkernel@localhost>
+Date: Sun, 22 Nov 2026 16:00:00 +0900
+Subject: [PATCH] mm: mglru: rotate memcgs that a vendor hook keeps out of
+ reclaim
+
+shrink_many() walks the memcgs of the oldest memcg LRU generation and
+asks android_vh_should_memcg_bypass() about each one. Two things go
+wrong when a vendor module bypasses a memcg:
+
+- bypass is initialised once, before the walk, and never cleared. After
+  the first bypassed memcg, every later memcg in the walk is skipped as
+  well, so one bypassed memcg can stop a whole pass.
+
+- A bypassed memcg is never passed to shrink_one(), so it is never
+  rotated. The oldest generation only advances (memcg_lru.seq + 1) once
+  it is empty, which now never happens. The other memcgs leave it one
+  by one as their aging finishes (MEMCG_LRU_YOUNG), and root reclaim,
+  which only walks the oldest generation, is left with the bypassed
+  memcgs alone. kswapd and direct reclaim then scan nothing, kswapd
+  gives up and marks the node all_unreclaimable, and allocations go to
+  the OOM killer while gigabytes of clean page cache sit in the young
+  generations.
+
+This matches a stall seen on a phone whose zram driver (Xiaomi's smart
+cache) bypasses its file cache memcgs here and trims them from
+android_vh_shrink_node() instead. About twelve minutes after MGLRU was
+turned on at run time, pgscan_kswapd and pgscan_direct stopped,
+allocstall kept climbing, and the OOM killer fired with 9.6 GB of file
+pages on the LRU and 16 GB of swap free. The classic LRU is not affected:
+shrink_node_memcgs() resets its skip flag for each memcg and walks all
+of them with mem_cgroup_iter().
+
+Clear bypass for each memcg, and rotate a bypassed memcg to the young
+generation, as shrink_one() does for a memcg below memory.min, so it
+no longer holds the oldest generation. The memcg is still not
+reclaimed here.
+
+No structure, exported symbol or vendor hook changes.
+
+---
+ mm/vmscan.c | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/mm/vmscan.c b/mm/vmscan.c
+index 65f5e4f97..c7dbe6f29 100644
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -5244,9 +5244,19 @@ static void shrink_many(struct pglist_data *pgdat, struct scan_control *sc)
+ 			continue;
+ 		}
+ 
++		bypass = false;
+ 		trace_android_vh_should_memcg_bypass(memcg, sc->priority, &bypass);
+-		if (bypass)
++		if (bypass) {
++			/*
++			 * shrink_one() never runs for a bypassed memcg, so nothing
++			 * else rotates it. Move it to the young generation, as for
++			 * a memcg below memory.min. Left in the old generation, it
++			 * keeps memcg_lru.seq from advancing, and once every other
++			 * memcg has been rotated, root reclaim finds nothing to scan.
++			 */
++			op = MEMCG_LRU_YOUNG;
+ 			continue;
++		}
+ 
+ 		rcu_read_unlock();
+ 

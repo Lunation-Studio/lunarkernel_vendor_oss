@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Qing Ming <a0yami@mailbox.org>
+Date: Sat, 16 May 2026 15:08:49 +0800
+Subject: [PATCH 06/16] cgroup/rstat: validate cpu before css_rstat_cpu()
+ access
+
+css_rstat_updated() is exposed as a BPF kfunc and accepts a
+caller-provided cpu argument. The function uses cpu for per-cpu rstat
+lookups without checking whether it refers to a valid possible CPU.
+
+A BPF iter/cgroup program with CAP_BPF and CAP_PERFMON can pass an
+invalid cpu value. On an unfixed UBSCAN_BOUNDS test kernel, cpu ==
+0x7fffffff triggers:
+
+  UBSAN: array-index-out-of-bounds in kernel/cgroup/rstat.c:31:9
+  index 2147483647 is out of range for type 'long unsigned int [64]'
+  Call Trace:
+    css_rstat_updated
+    bpf_iter_run_prog
+    cgroup_iter_seq_show
+    bpf_seq_read
+
+Add cpu validation to the BPF-facing css_rstat_updated() kfunc and
+move the common implementation to __css_rstat_updated() for in-kernel
+callers.
+
+Fixes: a319185be9f5 ("cgroup: bpf: enable bpf programs to integrate with rstat")
+Signed-off-by: Qing Ming <a0yami@mailbox.org>
+Signed-off-by: Tejun Heo <tj@kernel.org>
+
+(cherry picked from commit 8817005efbdfdf5d4e4814cb5dc52b53d12917d7)
+[lunar: Validate CPU arguments directly in ACK cgroup_rstat_updated() for all callers to preserve the existing API and locking without importing the newer css-rstat implementation.]
+---
+ kernel/cgroup/rstat.c | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/kernel/cgroup/rstat.c b/kernel/cgroup/rstat.c
+index c4ce2f5a9..0f397299e 100644
+--- a/kernel/cgroup/rstat.c
++++ b/kernel/cgroup/rstat.c
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ #include "cgroup-internal.h"
+ 
++#include <linux/cpumask.h>
+ #include <linux/sched/cputime.h>
+ 
+ #include <linux/bpf.h>
+@@ -84,9 +85,15 @@ void _cgroup_rstat_cpu_unlock(raw_spinlock_t *cpu_lock, int cpu,
+  */
+ __bpf_kfunc void cgroup_rstat_updated(struct cgroup *cgrp, int cpu)
+ {
+-	raw_spinlock_t *cpu_lock = per_cpu_ptr(&cgroup_rstat_cpu_lock, cpu);
++	raw_spinlock_t *cpu_lock;
+ 	unsigned long flags;
+ 
++	/* BPF callers can supply an invalid CPU. */
++	if (unlikely(cpu < 0 || cpu >= nr_cpu_ids || !cpu_possible(cpu)))
++		return;
++
++	cpu_lock = per_cpu_ptr(&cgroup_rstat_cpu_lock, cpu);
++
+ 	/*
+ 	 * Speculative already-on-list test. This may race leading to
+ 	 * temporary inaccuracies, which is fine.
+-- 
+2.43.0
+

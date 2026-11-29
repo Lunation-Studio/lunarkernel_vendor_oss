@@ -1,0 +1,5 @@
+description = """
+Xiaomi-specific features and their comparison fixtures.
+Laid out by kernel subsystem, like the rest of the repository.
+"""
+title = "Xiaomi"

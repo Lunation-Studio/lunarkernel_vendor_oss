@@ -1,0 +1,30 @@
+name = "MGLRU access-time promotion"
+authors = ["LunarKernel Developers"]
+description = """
+With MGLRU, a folio read or written through a file descriptor only
+gets its reference count raised and is protected later, at eviction.
+This feature adds an opt-in threshold: a folio whose count reaches it
+is promoted to the youngest generation at once, as mapped folios
+already are. Off at boot; the classic LRU is unaffected.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[support]
+branches = ["android16-6.12"]
+modes = ["builtin"]
+
+[integrate]
+patches = {
+  "android16-6.12" = [
+    "patches/android16-6.12/0001-mm-swap-promote-MGLRU-folios-at-a-reference-threshol.patch",
+  ],
+}
+
+[preset]
+enable = false

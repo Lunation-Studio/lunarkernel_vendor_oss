@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gao Xiang <hsiangkao@linux.alibaba.com>
+Date: Fri, 22 May 2026 16:27:16 +0800
+Subject: [PATCH] erofs: fix use-after-free on sbi->sync_decompress
+
+z_erofs_decompress_kickoff() can race with filesystem unmount, causing
+a use-after-free on sbi->sync_decompress.
+
+When I/O completes, z_erofs_endio() calls z_erofs_decompress_kickoff()
+to queue z_erofs_decompressqueue_work() asynchronously. Then, after all
+folios are unlocked, unmount workflow can proceed and sbi will be freed
+before accessing to sbi->sync_decompress.
+
+Thread (unmount)        I/O completion        kworker
+                        queue_work
+                                              z_erofs_decompressqueue_work
+                                               (all folios are unlocked)
+cleanup_mnt
+ ..
+ erofs_kill_sb
+  erofs_sb_free
+   kfree(sbi)
+                        access sbi->sync_decompress  // UAF!!
+
+Fixes: 40452ffca3c1 ("erofs: add sysfs node to control sync decompression strategy")
+Reported-by: syzbot+52bae5c495dbe261a0bc@syzkaller.appspotmail.com
+Closes: https://syzkaller.appspot.com/bug?extid=52bae5c495dbe261a0bc
+Reviewed-by: Chao Yu <chao@kernel.org>
+Reviewed-by: Jianan Huang <jnhuang95@gmail.com>
+Signed-off-by: Gao Xiang <hsiangkao@linux.alibaba.com>
+
+(cherry picked from commit 1aee05e814d292064bf5fa15733741040cdc48ba)
+[lunar: Use ACK's opt.sync_decompress field and keep the conditional worker declaration before statements.]
+---
+ fs/erofs/zdata.c | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/fs/erofs/zdata.c b/fs/erofs/zdata.c
+index c69229111..31cdb881a 100644
+--- a/fs/erofs/zdata.c
++++ b/fs/erofs/zdata.c
+@@ -1460,7 +1460,12 @@ static void z_erofs_decompress_kickoff(struct z_erofs_decompressqueue *io,
+ 	if (z_erofs_in_atomic()) {
+ #ifdef CONFIG_EROFS_FS_PCPU_KTHREAD
+ 		struct kthread_worker *worker;
++#endif
+ 
++		/* See `sync_decompress` in sysfs-fs-erofs for more details */
++		if (sbi->opt.sync_decompress == EROFS_SYNC_DECOMPRESS_AUTO)
++			sbi->opt.sync_decompress = EROFS_SYNC_DECOMPRESS_FORCE_ON;
++#ifdef CONFIG_EROFS_FS_PCPU_KTHREAD
+ 		rcu_read_lock();
+ 		worker = rcu_dereference(
+ 				z_erofs_pcpu_workers[raw_smp_processor_id()]);
+@@ -1474,9 +1479,6 @@ static void z_erofs_decompress_kickoff(struct z_erofs_decompressqueue *io,
+ #else
+ 		queue_work(z_erofs_workqueue, &io->u.work);
+ #endif
+-		/* enable sync decompression for readahead */
+-		if (sbi->opt.sync_decompress == EROFS_SYNC_DECOMPRESS_AUTO)
+-			sbi->opt.sync_decompress = EROFS_SYNC_DECOMPRESS_FORCE_ON;
+ 		return;
+ 	}
+ 	gfp_flag = memalloc_noio_save();
+-- 
+2.43.0
+

@@ -1,0 +1,9 @@
+object = [
+  {
+    name = "lunar_ext",
+    sources = [
+      "lunar_ext.c",
+    ],
+    when = "enable",
+  },
+]

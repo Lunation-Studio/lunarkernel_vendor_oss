@@ -1,0 +1,35 @@
+From 9b1ffe1825dd8cd9dcf4d75463b478bc96933fd4 Mon Sep 17 00:00:00 2001
+From: Cloud_Yun <yunfeng66645@gmail.com>
+Date: Sat, 24 Oct 2026 12:00:00 +0800
+Subject: [PATCH] module: force-ignore modversions and vermagic
+
+Add MODULE_INIT_IGNORE_MODVERSIONS and MODULE_INIT_IGNORE_VERMAGIC to
+the flags of every module load, so the symbol CRC and vermagic checks
+are skipped. This only has an effect together with CONFIG_MODULE_FORCE_LOAD=y,
+without which try_to_force_load() refuses the flags.
+
+This is the lunar unsafe option force_module_load. It is meant for
+devices whose vendor modules cannot be rebuilt against the exact KMI of
+this kernel. Modules loaded this way are no longer verified: a KMI
+mismatch turns from a load failure into a run-time crash, and the
+signature of a module loaded with these flags no longer counts.
+
+Signed-off-by: Cloud_Yun <yunfeng66645@gmail.com>
+---
+ kernel/module/main.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/kernel/module/main.c b/kernel/module/main.c
+index 8cc13c2adc11..6a7b3a58574a 100644
+--- a/kernel/module/main.c
++++ b/kernel/module/main.c
+@@ -2745,6 +2745,9 @@ static int load_module(struct load_info *info, const char __user *uargs,
+ 	long err = 0;
+ 	char *after_dashes;
+ 
++	flags |= MODULE_INIT_IGNORE_MODVERSIONS;
++	flags |= MODULE_INIT_IGNORE_VERMAGIC;
++
+ 	/*
+ 	 * Do the signature check (if any) first. All that
+ 	 * the signature check needs is info->len, it does

@@ -1,0 +1,795 @@
+object = [
+  # Source order of modules.bzl (link order).
+  {
+    name = "sched_walt",
+    glue = {
+      callback = [
+        {
+          prototype = "void walt_register_debugfs(void)",
+          target = "walt_register_debugfs_rust",
+        },
+      ],
+      data = [
+        "unsigned int debugfs_walt_features",
+      ],
+      fragments = [
+        {
+          name = "sched_avg",
+          before = "walt_halt.c",
+          c_inline = [
+            {
+              prototype = "void walt_avg_clock_backwards(int cpu, u64 now, u64 last, int last_cpu)",
+              target = "walt_avg_clock_warning",
+            },
+            {
+              prototype = "unsigned long walt_avg_spin_lock(spinlock_t *lock)",
+              target = "walt_avg_c_spin_lock",
+            },
+            {
+              prototype = "void walt_avg_spin_unlock(spinlock_t *lock, unsigned long flags)",
+              target = "spin_unlock_irqrestore",
+            },
+            {
+              prototype = "unsigned long walt_avg_raw_spin_lock(raw_spinlock_t *lock)",
+              target = "walt_avg_c_raw_spin_lock",
+            },
+            {
+              prototype = "void walt_avg_raw_spin_unlock(raw_spinlock_t *lock, unsigned long flags)",
+              target = "raw_spin_unlock_irqrestore",
+            },
+          ],
+          callback = [
+            {
+              prototype = "unsigned int sched_get_cluster_util_pct(struct walt_sched_cluster *cluster)",
+              target = "walt_avg_cluster_util_rust",
+            },
+            {
+              prototype = "unsigned int sched_get_cpu_util_pct(int cpu)",
+              target = "walt_avg_cpu_util_rust",
+            },
+            {
+              prototype = "void sched_update_hyst_times(void)",
+              target = "walt_avg_update_hyst_rust",
+            },
+            {
+              prototype = "int sched_busy_hyst_handler(const struct ctl_table *table, int write, void __user *buffer, size_t *lenp, loff_t *ppos)",
+              target = "walt_avg_busy_hyst_rust",
+            },
+            {
+              prototype = "void update_smart_freq_legacy_reason_hyst_time(struct walt_sched_cluster *cluster)",
+              target = "walt_avg_legacy_hyst_rust",
+            },
+          ],
+          data = [
+            "struct sched_avg_stats stats[8]",
+            "unsigned int cstats_util_pct[4]",
+            "u8 smart_freq_legacy_reason_hyst_ms[11][8]",
+            "u64 trailblazer_boost_state_ns",
+          ],
+          entries = [
+            {
+              name = "walt_avg_lock",
+              kind = "percpu_spinlock",
+            },
+          ],
+          export_gpl = [
+            "struct sched_avg_stats *sched_get_nr_running_avg(void)",
+            "int sched_lpm_disallowed_time(int cpu, u64 *timeout)",
+          ],
+          headers = [
+            "ffi/walt_avg.h",
+          ],
+          native = [
+            "void sched_update_nr_prod(int cpu, int enq)",
+          ],
+          trace = [
+            "sched_get_nr_running_avg(int cpu, int nr, int nr_misfit, int nr_max, int nr_scaled, int nr_giant, bool boost)",
+            "sched_busy_hyst_time(int cpu, u64 hyst, unsigned long nr, unsigned long util, u64 busy_hyst, u64 coloc_hyst, u64 util_hyst, u64 legacy_hyst)",
+          ],
+        },
+        {
+          name = "core_ctl",
+          before = "trace.c",
+          c_inline = [
+            {
+              prototype = "void walt_core_ctl_spin_init(spinlock_t *lock)",
+              target = "spin_lock_init",
+            },
+            {
+              prototype = "void walt_core_ctl_pending_init(spinlock_t *lock)",
+              target = "spin_lock_init",
+            },
+            {
+              prototype = "int walt_core_ctl_cpu_disabled(unsigned int cpu)",
+              target = "walt_core_ctl_c_cpu_disabled",
+            },
+            {
+              prototype = "void walt_core_ctl_task_state(long state)",
+              target = "set_current_state",
+            },
+            {
+              prototype = "void walt_core_ctl_debug_select(unsigned int cpu, bool pause)",
+              target = "walt_core_ctl_c_debug_select",
+            },
+            {
+              prototype = "void walt_core_ctl_debug_adjust(unsigned int cpu, unsigned int active, unsigned int need)",
+              target = "walt_core_ctl_c_debug_adjust",
+            },
+            {
+              prototype = "void walt_core_ctl_debug_halt(const struct cpumask *cpus, const struct cpumask *claims, bool pause, bool partial)",
+              target = "walt_core_ctl_c_debug_halt",
+            },
+          ],
+          data = [
+            "cpumask_t part_haltable_cpus",
+            "cpumask_t cpus_paused_by_us",
+            "cpumask_t cpus_part_paused_by_us",
+            "cpumask_t cpus_for_sbt_pause",
+            "spinlock_t core_ctl_pending_lock",
+            "bool core_ctl_pending",
+            "struct task_struct *core_ctl_thread",
+            "unsigned long temp_bitmap[1]",
+            "bool prev_is_sbt",
+            "bool now_is_sbt",
+          ],
+          entries = [
+            {
+              name = "core_ctl_notifier",
+              kind = "atomic_notifier_head",
+            },
+          ],
+          export_gpl = [
+            "int core_ctl_set_boost(bool boost)",
+            "void core_ctl_notifier_register(struct notifier_block *n)",
+            "void core_ctl_notifier_unregister(struct notifier_block *n)",
+          ],
+          headers = [
+            "ffi/walt_core_ctl.h",
+          ],
+          native = [
+            "void walt_core_ctl_set_busy(unsigned int flag, unsigned int value)",
+            "void core_ctl_check(u64 wallclock, u32 wakeup_ctr_sum)",
+            "int core_ctl_set_cluster_boost(int idx, bool boost)",
+            "void core_ctl_update(void)",
+            "void sbt_ctl_check(u32 wakeup_ctr_sum)",
+            "int core_ctl_init(void)",
+            "ssize_t walt_core_ctl_show(struct kobject *kobj, struct attribute *attr, char *buf)",
+            "ssize_t walt_core_ctl_store(struct kobject *kobj, struct attribute *attr, const char *buf, size_t count)",
+          ],
+          trace = [
+            "core_ctl_eval_need(unsigned int cpu, unsigned int last_need, unsigned int new_need, unsigned int active_cpus, unsigned int adj_now, unsigned int adj_possible, unsigned int updated, s64 need_ts)",
+            "core_ctl_notif_data(u32 nr_big, u32 ta_load, u32 *ta_util, u32 *cur_cap)",
+            "core_ctl_sbt(cpumask_t *sbt_cpus, bool prev_is_sbt, bool now_is_sbt, int prev_is_sbt_windows, int prime_big_tasks)",
+            "core_ctl_set_boost(u32 refcount, s32 ret)",
+            "core_ctl_update_nr_need(int cpu, int nr_need, int nr_misfit_need, int nrrun, unsigned int nrrun_cpu_min_misfit, int max_nr, int strict_nrrun, int nr_assist_need, int nr_misfit_assist_need, int nr_assist, int nr_busy, unsigned int assist_cpu_min_misfit)",
+          ],
+        },
+        {
+          name = "walt_cycles",
+          before = "debugfs.rs",
+          c_inline = [
+            {
+              args = [
+                "probe",
+                0,
+              ],
+              prototype = "int walt_register_transition(walt_transition_probe_t probe)",
+              target = "register_trace_android_rvh_cpufreq_transition",
+            },
+            {
+              prototype = "void walt_cycle_lock_init(rwlock_t *lock)",
+              target = "rwlock_init",
+            },
+            {
+              prototype = "unsigned long walt_cycle_read_lock(rwlock_t *lock)",
+              target = "walt_c_cycle_read_lock",
+            },
+            {
+              prototype = "void walt_cycle_read_unlock(rwlock_t *lock, unsigned long flags)",
+              target = "read_unlock_irqrestore",
+            },
+            {
+              prototype = "unsigned long walt_cycle_write_lock(rwlock_t *lock)",
+              target = "walt_c_cycle_write_lock",
+            },
+            {
+              prototype = "void walt_cycle_write_unlock(rwlock_t *lock, unsigned long flags)",
+              target = "write_unlock_irqrestore",
+            },
+          ],
+          callback = [
+            {
+              prototype = "void walt_cpufreq_transition(void *unused, struct cpufreq_policy *policy)",
+              target = "walt_cpufreq_transition_rust",
+            },
+          ],
+          entries = [
+            {
+              name = "walt_cycle_lock",
+              kind = "percpu_rwlock",
+            },
+          ],
+          headers = [
+            "ffi/walt_cycles.h",
+          ],
+          native = [
+            "u64 walt_cpu_cycle_counter(int cpu, u64 wc)",
+            "void walt_cycle_counter_init(void)",
+          ],
+        },
+        {
+          name = "midpoint",
+          c_inline = [
+            {
+              prototype = "void walt_init_qos_work(struct delayed_work *work, work_func_t run)",
+              target = "INIT_DELAYED_WORK",
+            },
+            {
+              prototype = "bool walt_schedule_qos_work(struct delayed_work *work, unsigned long delay)",
+              target = "schedule_delayed_work",
+            },
+          ],
+          callback = [
+            {
+              prototype = "void midpoint_qos_remove_work(struct work_struct *work)",
+              target = "walt_remove_midpoint_rust",
+            },
+          ],
+          entries = [
+            {
+              kind = "indirect",
+              prototype = "u32 walt_read_hw_project(walt_hw_read_t read_project)",
+            },
+            {
+              name = "midpoint_freq",
+              kind = "builtin_int_param",
+              perm = 256,
+              prefix = "sched_walt",
+            },
+            {
+              name = "qos_timeout_ms",
+              kind = "builtin_int_param",
+              perm = 256,
+              prefix = "sched_walt",
+            },
+          ],
+          headers = [
+            "ffi/walt_midpoint.h",
+          ],
+          native = [
+            "void midpoint_init(void)",
+          ],
+        },
+        {
+          name = "sysctl_rust",
+          before = "walt_lb.c",
+          c_inline = [
+            {
+              prototype = "void walt_sysctl_not_leak(struct ctl_table_header *header)",
+              target = "kmemleak_not_leak",
+            },
+            {
+              prototype = "void walt_sysctl_trace_task(struct task_struct *task, int param, int value)",
+              target = "walt_sysctl_c_trace_task",
+            },
+            {
+              prototype = "unsigned long walt_sysctl_lock_threshold_rq(void)",
+              target = "walt_sysctl_c_lock_threshold_rq",
+            },
+            {
+              prototype = "void walt_sysctl_unlock_threshold_rq(unsigned long flags)",
+              target = "walt_sysctl_c_unlock_threshold_rq",
+            },
+            {
+              prototype = "struct rq *walt_sysctl_task_rq_lock(struct task_struct *task, struct rq_flags *flags)",
+              target = "task_rq_lock",
+            },
+            {
+              prototype = "void walt_sysctl_task_rq_unlock(struct rq *rq, struct task_struct *task, struct rq_flags *flags)",
+              target = "task_rq_unlock",
+            },
+            {
+              prototype = "bool walt_sysctl_task_dead(struct task_struct *task)",
+              target = "walt_sysctl_c_task_dead",
+            },
+            {
+              prototype = "bool walt_sysctl_mask_intersects(const struct cpumask *first, const struct cpumask *second)",
+              target = "cpumask_intersects",
+            },
+            {
+              prototype = "void walt_sysctl_copy_mask(struct cpumask *dest, const struct cpumask *source)",
+              target = "cpumask_copy",
+            },
+            {
+              prototype = "void walt_sysctl_queue_migration(struct irq_work *work)",
+              target = "walt_irq_work_queue",
+            },
+          ],
+          data = [
+            "char *cgroup_names[4]",
+            "unsigned int sysctl_sched_topapp_updownmigrate_0[2]",
+            "unsigned int sysctl_sched_topapp_updownmigrate_1[2]",
+            "unsigned int sysctl_sched_topapp_updownmigrate_2[2]",
+            "unsigned int sysctl_sched_foreground_updownmigrate_0[2]",
+            "unsigned int sysctl_sched_foreground_updownmigrate_1[2]",
+            "unsigned int sysctl_sched_foreground_updownmigrate_2[2]",
+            "unsigned int sysctl_sched_background_updownmigrate_0[2]",
+            "unsigned int sysctl_sched_background_updownmigrate_1[2]",
+            "unsigned int sysctl_sched_background_updownmigrate_2[2]",
+            "unsigned int sysctl_sched_other_cgroup_updownmigrate_0[2]",
+            "unsigned int sysctl_sched_other_cgroup_updownmigrate_1[2]",
+            "unsigned int sysctl_sched_other_cgroup_updownmigrate_2[2]",
+            "unsigned int use_cgroup_margin",
+            "unsigned int sysctl_sched_capacity_margin_up_pct[3]",
+            "unsigned int sysctl_sched_capacity_margin_dn_pct[3]",
+            "unsigned int sysctl_sched_busy_hyst_enable_cpus",
+            "unsigned int sysctl_sched_busy_hyst",
+            "unsigned int sysctl_sched_coloc_busy_hyst_enable_cpus",
+            "unsigned int sysctl_sched_coloc_busy_hyst_cpu[8]",
+            "unsigned int sysctl_sched_coloc_busy_hyst_max_ms",
+            "unsigned int sysctl_sched_coloc_busy_hyst_cpu_busy_pct[8]",
+            "unsigned int sysctl_sched_util_busy_hyst_enable_cpus",
+            "unsigned int sysctl_sched_util_busy_hyst_cpu[8]",
+            "unsigned int sysctl_sched_util_busy_hyst_cpu_util[8]",
+            "unsigned int sysctl_sched_boost",
+            "unsigned int sysctl_sched_wake_up_idle[2]",
+            "int sysctl_sched_freq_cam_cpu02_pressure_enable",
+            "unsigned int sysctl_sched_early_up[3]",
+            "unsigned int sysctl_sched_early_down[3]",
+            "unsigned int sysctl_sched_coloc_downmigrate_ns __read_mostly",
+            "unsigned int sysctl_sched_group_downmigrate_pct __read_mostly",
+            "unsigned int sysctl_sched_group_upmigrate_pct __read_mostly",
+            "unsigned int sysctl_sched_window_stats_policy __read_mostly",
+            "unsigned int sysctl_sched_ravg_window_nr_ticks",
+            "unsigned int sysctl_sched_walt_rotate_big_tasks",
+            "unsigned int sysctl_sched_task_unfilter_period",
+            "unsigned int sysctl_walt_low_latency_task_threshold",
+            "unsigned int sysctl_sched_conservative_pl",
+            "unsigned int sysctl_sched_min_task_util_for_boost",
+            "unsigned int sysctl_sched_min_task_util_for_uclamp",
+            "unsigned int sysctl_sched_min_task_util_for_colocation",
+            "unsigned int sysctl_sched_many_wakeup_threshold",
+            "const int sched_user_hint_max",
+            "unsigned int sysctl_walt_rtg_cfs_boost_prio",
+            "unsigned int sysctl_sched_sync_hint_enable",
+            "unsigned int sysctl_panic_on_walt_bug",
+            "unsigned int sysctl_sched_suppress_region2",
+            "unsigned int sysctl_sched_skip_sp_newly_idle_lb",
+            "unsigned int sysctl_sched_hyst_min_coloc_ns",
+            "unsigned int sysctl_sched_asymcap_boost",
+            "unsigned int sysctl_sched_long_running_rt_task_ms",
+            "unsigned int sysctl_sched_idle_enough",
+            "unsigned int sysctl_sched_cluster_util_thres_pct",
+            "unsigned int sysctl_sched_idle_enough_clust[4]",
+            "unsigned int sysctl_sched_cluster_util_thres_pct_clust[4]",
+            "unsigned int sysctl_ed_boost_pct",
+            "unsigned int sysctl_em_inflate_pct",
+            "unsigned int sysctl_em_inflate_thres",
+            "unsigned int sysctl_sched_heavy_nr",
+            "unsigned int sysctl_max_freq_partial_halt",
+            "unsigned int sysctl_freq_cap[4]",
+            "unsigned int sysctl_sched_sbt_pause_cpus",
+            "unsigned int sysctl_sched_sbt_enable",
+            "unsigned int sysctl_sched_sbt_delay_windows",
+            "unsigned int high_perf_cluster_freq_cap[4]",
+            "unsigned int sysctl_sched_pipeline_cpus",
+            "unsigned int freq_cap[3][4]",
+            "unsigned int sysctl_sched_pipeline_special",
+            "unsigned int sysctl_sched_pipeline_util_thres",
+            "unsigned int sysctl_ipc_freq_levels_cluster0[5]",
+            "unsigned int sysctl_ipc_freq_levels_cluster1[5]",
+            "unsigned int sysctl_ipc_freq_levels_cluster2[5]",
+            "unsigned int sysctl_ipc_freq_levels_cluster3[5]",
+            "unsigned int sysctl_ipc_levels_cluster0[5]",
+            "unsigned int sysctl_ipc_levels_cluster1[5]",
+            "unsigned int sysctl_ipc_levels_cluster2[5]",
+            "unsigned int sysctl_ipc_levels_cluster3[5]",
+            "unsigned int sysctl_legacy_freq_levels_cluster0[22]",
+            "unsigned int sysctl_legacy_freq_levels_cluster1[22]",
+            "unsigned int sysctl_legacy_freq_levels_cluster2[22]",
+            "unsigned int sysctl_legacy_freq_levels_cluster3[22]",
+            "unsigned int sysctl_sched_walt_core_util[8]",
+            "unsigned int sysctl_pipeline_busy_boost_pct",
+            "unsigned int sysctl_sched_lrpb_active_ms[3]",
+            "unsigned int sysctl_cluster01_load_sync[3]",
+            "unsigned int sysctl_cluster01_load_sync_60fps[3]",
+            "unsigned int sysctl_cluster02_load_sync[3]",
+            "unsigned int sysctl_cluster03_load_sync[3]",
+            "unsigned int sysctl_cluster10_load_sync[3]",
+            "unsigned int sysctl_cluster10_load_sync_60fps[3]",
+            "unsigned int sysctl_cluster12_load_sync[3]",
+            "unsigned int sysctl_cluster13_load_sync[3]",
+            "unsigned int sysctl_cluster20_load_sync[3]",
+            "unsigned int sysctl_cluster21_load_sync[3]",
+            "unsigned int sysctl_cluster23_load_sync[3]",
+            "unsigned int sysctl_cluster30_load_sync[3]",
+            "unsigned int sysctl_cluster31_load_sync[3]",
+            "unsigned int sysctl_cluster32_load_sync[3]",
+            "unsigned int load_sync_util_thres[4][4]",
+            "unsigned int load_sync_util_thres_60fps[4][4]",
+            "unsigned int load_sync_low_pct[4][4]",
+            "unsigned int load_sync_low_pct_60fps[4][4]",
+            "unsigned int load_sync_high_pct[4][4]",
+            "unsigned int load_sync_high_pct_60fps[4][4]",
+            "unsigned int sysctl_force_frequent_yielder",
+            "unsigned int sysctl_pipeline_special_task_util_thres",
+            "unsigned int sysctl_pipeline_non_special_task_util_thres",
+            "unsigned int sysctl_pipeline_pin_thres_low_pct",
+            "unsigned int sysctl_pipeline_pin_thres_high_pct",
+            "unsigned int sysctl_pipeline_rearrange_delay_ms[2]",
+            "unsigned int sysctl_single_thread_pipeline",
+            "unsigned int sysctl_walt_features",
+            "unsigned int sysctl_pipeline_force_config",
+            "unsigned int sysctl_topapp_weight_pct",
+            "u8 lib_update_cnt",
+            "struct task_struct *pipeline_special_task",
+            "unsigned long sysctl_frame_boundary_us",
+            "unsigned long sysctl_bitmap[1]",
+          ],
+          headers = [
+            "ffi/walt_sysctl.h",
+          ],
+          native = [
+            "void walt_register_sysctl(void)",
+            "int walt_proc_group_thresholds_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int walt_lib_name_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int walt_proc_user_hint_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int walt_proc_sbt_pause_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int walt_proc_pipeline_cpus_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int walt_features_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int sched_pipeline_special_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int walt_single_thread_pipeline_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int sched_ravg_window_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int sched_task_read_pid_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int sched_task_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int sched_updown_migrate_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int sched_cgroup_updown_migrate_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int sched_updown_early_migrate_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int sched_freq_cap_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int sched_idle_enough_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int sched_idle_enough_clust_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int sched_cluster_util_thres_pct_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int sched_cluster_util_thres_pct_clust_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int sched_load_sync_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int sched_sibling_cluster_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int walt_frame_rate_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+            "int walt_frame_boundary_handler(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)",
+          ],
+          trace = [
+            "sched_update_updown_migrate_values(unsigned int cluster, unsigned int cgroup)",
+          ],
+        },
+        {
+          name = "governor",
+          before = "walt_lb.c",
+          c_inline = [
+            {
+              prototype = "struct module *walt_gov_owner(void)",
+              target = "walt_gov_c_owner",
+            },
+            {
+              prototype = "void walt_gov_init_locks(raw_spinlock_t *update, spinlock_t *targets, struct mutex *work)",
+              target = "walt_gov_c_init_locks",
+            },
+            {
+              prototype = "void walt_gov_destroy_mutex(struct mutex *lock)",
+              target = "mutex_destroy",
+            },
+            {
+              prototype = "bool walt_gov_uclamp_used(void)",
+              target = "walt_gov_c_uclamp_used",
+            },
+            {
+              prototype = "unsigned long walt_gov_uclamp_min(int cpu)",
+              target = "walt_gov_c_uclamp_min",
+            },
+            {
+              prototype = "unsigned long walt_gov_uclamp_max(int cpu)",
+              target = "walt_gov_c_uclamp_max",
+            },
+            {
+              prototype = "bool walt_gov_partly_halted(int cpu)",
+              target = "walt_gov_c_partly_halted",
+            },
+            {
+              prototype = "bool walt_gov_cluster_partial(struct walt_sched_cluster *cluster)",
+              target = "walt_gov_c_cluster_partial",
+            },
+            {
+              prototype = "bool walt_gov_state_one(void)",
+              target = "is_state1",
+            },
+            {
+              prototype = "bool walt_gov_thermal(struct cpufreq_policy *policy)",
+              target = "walt_gov_c_thermal",
+            },
+            {
+              prototype = "bool walt_gov_first_cluster(int cpu)",
+              target = "is_min_possible_cluster_cpu",
+            },
+            {
+              prototype = "bool walt_gov_last_cluster(int cpu)",
+              target = "is_max_possible_cluster_cpu",
+            },
+            {
+              prototype = "void walt_gov_queue_irq(struct irq_work *work)",
+              target = "walt_irq_work_queue",
+            },
+            {
+              prototype = "void walt_gov_install(int cpu, struct waltgov_callback *cb)",
+              target = "walt_gov_c_install",
+            },
+            {
+              prototype = "void walt_gov_remove(int cpu)",
+              target = "waltgov_remove_callback",
+            },
+            {
+              prototype = "bool walt_gov_in_lrpb(struct walt_sched_cluster *cluster)",
+              target = "cluster_in_smart_lrpb",
+            },
+            {
+              prototype = "void walt_gov_rerun(int cpu)",
+              target = "walt_gov_c_rerun",
+            },
+            {
+              prototype = "void walt_gov_platform(unsigned long util, unsigned long max_freq, unsigned long max, unsigned long *next, struct cpufreq_policy *policy, bool *update, unsigned int low, unsigned int high, unsigned int reasons)",
+              target = "walt_gov_c_platform",
+            },
+            {
+              prototype = "void walt_gov_bad_fast_switch(void)",
+              target = "walt_gov_c_bad_fast_switch",
+            },
+            {
+              prototype = "void walt_gov_init_error(int error)",
+              target = "walt_gov_c_init_error",
+            },
+            {
+              prototype = "void walt_gov_thread_error(long error)",
+              target = "walt_gov_c_thread_error",
+            },
+            {
+              prototype = "void walt_gov_priority_error(void)",
+              target = "walt_gov_c_priority_error",
+            },
+            {
+              prototype = "void walt_gov_dump_header(void)",
+              target = "walt_gov_c_dump_header",
+            },
+            {
+              prototype = "void walt_gov_dump_cpu(int cpu, u64 load_ws, u64 policy_ws)",
+              target = "walt_gov_c_dump_cpu",
+            },
+            {
+              prototype = "void walt_gov_dump_end(unsigned long cpus, u64 current_ws, u64 last_ws)",
+              target = "walt_gov_c_dump_end",
+            },
+            {
+              prototype = "void walt_gov_count_reasons(struct waltgov_policy *state)",
+              target = "assign_reasons_counter",
+            },
+            {
+              prototype = "void walt_gov_count_limits(struct cpufreq_policy *policy)",
+              target = "update_min_max_freq_ns",
+            },
+          ],
+          data = [
+            "DEFINE_PER_CPU(struct waltgov_callback *, waltgov_cb_data)",
+            "DEFINE_PER_CPU(struct waltgov_cpu, waltgov_cpu)",
+            "DEFINE_PER_CPU(struct waltgov_tunables *, cached_tunables)",
+            "int cluster_zones_initialized[4]",
+            "bool waltgov_disabled",
+          ],
+          export_gpl = [
+            "int cpufreq_walt_set_adaptive_freq(unsigned int cpu, unsigned int adaptive_level_1, unsigned int adaptive_low_freq, unsigned int adaptive_high_freq)",
+            "int cpufreq_walt_get_adaptive_freq(unsigned int cpu, unsigned int *adaptive_level_1, unsigned int *adaptive_low_freq, unsigned int *adaptive_high_freq)",
+            "int cpufreq_walt_reset_adaptive_freq(unsigned int cpu)",
+          ],
+          headers = [
+            "ffi/walt_governor.h",
+          ],
+          native = [
+            "int waltgov_register(void)",
+            "void waltgov_update_freq(struct waltgov_callback *cb, u64 time, unsigned int flags)",
+            "unsigned long walt_map_util_freq(unsigned long util, struct waltgov_policy *state, unsigned long cap, int cpu)",
+          ],
+          trace = [
+            "waltgov_util_update(int cpu, unsigned long util, unsigned long avg_cap, unsigned long max_cap, unsigned long nl, unsigned long pl, unsigned int rtgb, unsigned int flags, int boost, bool pl_on)",
+            "waltgov_next_freq(struct cpufreq_policy *policy, unsigned long util, unsigned long max, unsigned int raw, unsigned int freq, unsigned int cached_raw, bool need_update, bool thermal, unsigned int driving_cpu, unsigned int reason, unsigned int ipc_freq, unsigned int final_freq)",
+          ],
+        },
+        {
+          name = "fixup",
+          before = "walt_lb.c",
+          c_inline = [
+            {
+              args = [
+                "probe",
+                0,
+              ],
+              prototype = "int walt_register_max_freq(walt_max_freq_probe_t probe)",
+              target = "register_trace_android_rvh_show_max_freq",
+            },
+            {
+              args = [
+                "probe",
+                0,
+              ],
+              prototype = "int walt_register_capacity(walt_capacity_probe_t probe)",
+              target = "register_trace_android_rvh_cpu_capacity_show",
+            },
+            {
+              args = [
+                "probe",
+                0,
+              ],
+              prototype = "int walt_register_before_yield(walt_yield_probe_t probe)",
+              target = "register_trace_android_rvh_before_do_sched_yield",
+            },
+            {
+              prototype = "void *walt_vendor_task(struct task_struct *task)",
+              target = "android_task_vendor_data",
+            },
+            {
+              prototype = "bool walt_task_is_fair(struct task_struct *task)",
+              target = "walt_fair_task",
+            },
+            {
+              prototype = "struct rq *walt_rq_of(struct task_struct *task)",
+              target = "task_rq",
+            },
+            {
+              prototype = "void walt_lock_yield_rq(struct rq *rq, struct rq_flags *flags)",
+              target = "rq_lock_irqsave",
+            },
+            {
+              prototype = "void walt_unlock_yield_rq(struct rq *rq, struct rq_flags *flags)",
+              target = "rq_unlock_irqrestore",
+            },
+            {
+              prototype = "bool walt_high_util(unsigned long threshold)",
+              target = "any_large_above_util_threshold",
+            },
+            {
+              prototype = "bool walt_pipeline_cpu(int cpu)",
+              target = "walt_c_pipeline_cpu",
+            },
+            {
+              prototype = "int walt_yield_cpu(void)",
+              target = "raw_smp_processor_id",
+            },
+          ],
+          callback = [
+            {
+              prototype = "void android_rvh_show_max_freq(void *unused, struct cpufreq_policy *policy, unsigned int *max_freq)",
+              target = "walt_show_max_freq_rust",
+            },
+            {
+              prototype = "void android_rvh_cpu_capacity_show(void *unused, unsigned long *capacity, int cpu)",
+              target = "walt_cpu_capacity_show_rust",
+            },
+          ],
+          data = [
+            "unsigned int cpuinfo_max_freq_cached",
+            "char sched_lib_name[512]",
+            "char sched_lib_task[512]",
+            "unsigned int sched_lib_mask_force",
+            "u8 contiguous_yielding_windows",
+            "unsigned int total_yield_cnt",
+            "unsigned int total_sleep_cnt",
+            "u64 frame_size_ns",
+            "DEFINE_PER_CPU(unsigned int, walt_yield_to_sleep)",
+          ],
+          headers = [
+            "ffi/walt_fixup.h",
+          ],
+          native = [
+            "void account_yields(u64 wallclock)",
+            "bool is_sched_lib_task(void)",
+            "void walt_fixup_init(void)",
+            "void walt_do_sched_yield_before(void *unused, long *skip)",
+          ],
+          trace = [
+            "walt_account_yields(u64 wc, u64 start_ts, u8 window_cnt, unsigned int yields, unsigned int wake, unsigned int sleeps, unsigned int sleep)",
+          ],
+        },
+      ],
+      headers = [
+        "ffi/walt_debugfs.h",
+      ],
+      rust_leaf = "debugfs.rs",
+    },
+    modinfo = "none",
+    sources = [
+      "walt.c",
+      "boost.c",
+      "walt_halt.c",
+      "trace.c",
+      "input-boost.c",
+      "walt_lb.c",
+      "walt_rt.c",
+      "walt_cfs.c",
+      "walt_tp.c",
+      "walt_config.c",
+      "voter.c",
+      "walt_cpufreq_cycle_cntr_driver.c",
+      "walt_gclk_cycle_counter_driver.c",
+      "debugfs.rs",
+      "pipeline.c",
+      "smart_freq.c",
+      "walt_storage_lb.c",
+      "mvp_locking.c",
+    ],
+    when = "enable",
+  },
+]
+
+[flags]
+# CONFIG_SCHED_WALT=1 supplies the legacy feature guard in both modes.
+# MODULE selects module-only code; do not advertise CONFIG_SCHED_WALT_MODULE
+# for a builtin. No source needs that redundant legacy module flag.
+cflags = [
+  "-DCONFIG_SCHED_WALT=1",
+  "-DWALT_INTERNAL",
+]
+include_dirs = [
+  "kernel/sched",
+  ".",
+]
+# Upstream builds with the WALT directory on the include path (#include <walt.h>, and
+# TRACE_INCLUDE_PATH "." in the trace headers; upstream: ../../kernel/sched/walt).
+# include/linux/sched/walt.h is not in ACK; upstream keeps it in the vendor kernel tree.
+# Here it is installed as <lunar/walt/api.h>, the name walt.h includes.
+local_include_dirs = [
+  "include",
+  ".",
+]
+module_kconfig = true
+not_built = [
+  "walt_debug.c",
+  "preemptirq_long.c",
+  "sysctl_walt_stats.c",
+]
+
+[rust]
+extern = ["lunar"]
+ffi = ["ffi/"]
+
+bindgen = {
+  allowlist_file = [
+    "ffi/*.h",
+    "include/linux/sched/walt.h",
+    "walt.h",
+  ],
+  functions = [
+    "walt_oem_publish_core_ctl",
+    "walt_oem_trace_floor_frequency",
+    "walt_oem_adaptive_on_partial_halt",
+    "walt_oem_trace_boost_cpu_load",
+    "walt_oem_adjust_frequency",
+    "walt_oem_register_sysctls",
+    "cpufreq_cpu_get",
+    "cpufreq_cpu_put",
+    "cpufreq_quick_get",
+    "freq_qos_add_request",
+    "freq_qos_remove_request",
+    "walt_oem_boot_midpoint_frequency",
+    "update_rq_clock",
+    "sched_clock",
+  ],
+  header = "ffi/walt_bindings.h",
+  types = [
+    "freq_qos_req_type",
+    "freq_qos_request",
+    "rq_flags",
+    "load_subtraction",
+  ],
+  vars = [
+    "__cpu_halt_mask",
+    "__cpu_partial_halt_mask",
+    "sched_uclamp_used",
+    "jiffies",
+    "pipeline_lower_cluster_id",
+    "CPUFREQ_NAME_LEN",
+    "runqueues",
+  ],
+}

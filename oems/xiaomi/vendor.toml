@@ -1,0 +1,15 @@
+name = "LunarKernel Xiaomi features"
+branches = [
+  "android14-6.1",
+  "android16-6.12",
+  "android17-6.18",
+]
+description = "Xiaomi-specific features, and the fixtures that test them"
+id = "lunar-xiaomi"
+namespace = "oems/xiaomi"
+requires = ["lunar"]
+schema = 1
+visibility = "private"
+
+[license]
+spdx = "GPL-2.0-only"

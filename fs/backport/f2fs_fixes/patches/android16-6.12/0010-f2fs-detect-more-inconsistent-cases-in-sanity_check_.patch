@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chao Yu <chao@kernel.org>
+Date: Mon, 12 Jan 2026 15:49:17 +0800
+Subject: [PATCH] f2fs: detect more inconsistent cases in
+ sanity_check_node_footer()
+
+Let's enhance sanity_check_node_footer() to detect more inconsistent
+cases as below:
+
+Node Type			Node Footer Info
+===================		=============================
+NODE_TYPE_REGULAR		inode = true and xnode = true
+NODE_TYPE_INODE			inode = false or xnode = true
+NODE_TYPE_XATTR			inode = true or xnode = false
+NODE_TYPE_NON_INODE		inode = false
+
+Signed-off-by: Chao Yu <chao@kernel.org>
+Signed-off-by: Jaegeuk Kim <jaegeuk@kernel.org>
+
+(cherry picked from commit 93ffb6c28ff180560d2d7313ac106efcd9e012b8)
+[lunar: Enhance the existing page-based condition for ACK node types without adding the absent NODE_TYPE_NON_INODE enum value.]
+---
+ fs/f2fs/node.c | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/fs/f2fs/node.c b/fs/f2fs/node.c
+index 32aa94b30..19003f7c1 100644
+--- a/fs/f2fs/node.c
++++ b/fs/f2fs/node.c
+@@ -1500,10 +1500,13 @@ static int sanity_check_node_footer(struct f2fs_sb_info *sbi,
+ 					struct page *page, pgoff_t nid,
+ 					enum node_type ntype)
+ {
++	bool is_inode = IS_INODE(page);
++	bool is_xnode = f2fs_has_xattr_block(ofs_of_node(page));
++
+ 	if (unlikely(nid != nid_of_node(page) ||
+-		(ntype == NODE_TYPE_INODE && !IS_INODE(page)) ||
+-		(ntype == NODE_TYPE_XATTR &&
+-		!f2fs_has_xattr_block(ofs_of_node(page))) ||
++		(ntype == NODE_TYPE_REGULAR && is_inode && is_xnode) ||
++		(ntype == NODE_TYPE_INODE && (!is_inode || is_xnode)) ||
++		(ntype == NODE_TYPE_XATTR && (is_inode || !is_xnode)) ||
+ 		time_to_inject(sbi, FAULT_INCONSISTENT_FOOTER))) {
+ 		f2fs_warn(sbi, "inconsistent node block, node_type:%d, nid:%lu, "
+ 			  "node_footer[nid:%u,ino:%u,ofs:%u,cpver:%llu,blkaddr:%u]",
+-- 
+2.43.0
+

@@ -1,0 +1,22 @@
+object = [
+  {
+    name = "lunar_state",
+    sources = [
+      "lunar_state.c",
+    ],
+    when = "enable",
+  },
+  {
+    name = "lunar_state_supply",
+    sources = [
+      "lunar_state_supply.c",
+    ],
+    when = "enable",
+  },
+]
+
+[flags]
+# lunar_state_trace.h is included through TRACE_INCLUDE_PATH ".".
+kbuild_extra = """
+CFLAGS_lunar_state.o += -I$(src)
+"""

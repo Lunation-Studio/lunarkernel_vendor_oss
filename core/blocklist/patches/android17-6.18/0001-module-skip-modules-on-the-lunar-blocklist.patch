@@ -1,0 +1,87 @@
+From 5a1f3c0d2e7b4a9c8d6e1f203a4b5c6d7e8f9012 Mon Sep 17 00:00:00 2001
+From: Cloud_Yun <yunfeng66645@gmail.com>
+Date: Sat, 24 Oct 2026 12:00:00 +0800
+Subject: [PATCH] module: skip modules on the lunar blocklist
+
+Ask lunar_module_blocked() right after the module_blacklist= check in
+early_mod_check(). A module on the lunar blocklist is not an error: the
+load call returns 0 and nothing is loaded, so user space that loads
+every vendor module keeps working. The module_blacklist= boot parameter
+keeps returning -EPERM and is still asked first.
+
+early_mod_check() returns a negative errno or 0 to continue, so the
+blocked case gets the private positive result LUNAR_MODULE_BLOCKED,
+which load_module() turns into err = 0 before it jumps to free_copy.
+That path only releases the temporary copy of the module image and
+bumps the "becoming" statistics, as for any other early failure: no
+struct module exists yet, nothing was linked into module lists, sysfs
+or notifier chains, and the signature and ELF checks before it have
+already run.
+
+lunar_module_blocked() is provided by the lunar_module_blocklist
+feature; without it the header gives a stub that returns false.
+The callback runs synchronously before returning success, with neither
+module_mutex nor a spinlock held; it may sleep. Concurrent loads of the same
+name wait for the one callback to finish, including on failure. Only
+static code in kernel/module/main.c changes, no structure, exported
+symbol or vendor hook.
+
+Signed-off-by: Cloud_Yun <yunfeng66645@gmail.com>
+---
+ kernel/module/main.c | 19 +++++++++++++++++--
+ 1 file changed, 17 insertions(+), 2 deletions(-)
+
+diff --git a/kernel/module/main.c b/kernel/module/main.c
+index 8a36876..ed30d20 100644
+--- a/kernel/module/main.c
++++ b/kernel/module/main.c
+@@ -56,6 +56,7 @@
+ #include <linux/bsearch.h>
+ #include <linux/dynamic_debug.h>
+ #include <linux/audit.h>
++#include <linux/lunar_module_blocklist.h>
+ #include <linux/cfi.h>
+ #include <linux/codetag.h>
+ #include <linux/debugfs.h>
+@@ -3357,7 +3358,10 @@ static int unknown_module_param_cb(char *param, char *val, const char *modname,
+ 	return 0;
+ }
+ 
+-/* Module within temporary copy, this doesn't do any allocation  */
++/* early_mod_check() result: the module is on the lunar blocklist. */
++#define LUNAR_MODULE_BLOCKED	1
++
++/* Check the temporary module copy before allocating its final layout. */
+ static int early_mod_check(struct load_info *info, int flags)
+ {
+ 	int err;
+@@ -3371,6 +3375,14 @@ static int early_mod_check(struct load_info *info, int flags)
+ 		return -EPERM;
+ 	}
+ 
++	/* Blocked by the lunar blocklist: not an error, but nothing is loaded. */
++	if (lunar_module_blocked(info->name)) {
++		lunar_module_blocklist_run_init(info->name);
++		pr_info("lunar: module %s is blocked by the kernel blocklist\n",
++			info->name);
++		return LUNAR_MODULE_BLOCKED;
++	}
++
+ 	err = rewrite_section_headers(info, flags);
+ 	if (err)
+ 		return err;
+@@ -3428,8 +3440,11 @@ static int load_module(struct load_info *info, const char __user *uargs,
+ 		goto free_copy;
+ 
+ 	err = early_mod_check(info, flags);
+-	if (err)
++	if (err) {
++		if (err == LUNAR_MODULE_BLOCKED)
++			err = 0;
+ 		goto free_copy;
++	}
+ 
+ 	/* Figure out module layout, and allocate all the memory. */
+ 	mod = layout_and_allocate(info, flags);
+-- 
+2.56.0

@@ -1,0 +1,185 @@
+name = "Xiaomi millet and Binder monitor (Rust)"
+authors = ["LunarKernel Developers"]
+description = """
+Rust replacement of the seven Xiaomi millet modules: the HyperOS 4 ones
+(popsicle OS4.0.0.44) on android16-6.12 and the HyperOS 3 ones (aurora
+OS3.0.305.0.WNACNXM) on android17-6.18.
+Native little-endian netlink protocol 31 uses the stock 80-byte
+request and 144-byte event, including task pointers. Rust owns the state
+and policy. Lunar supplies kernel I/O. The generated C glue provides the
+shared native exports, callback ABI and static SRCU domains.
+
+build.toml orders built-in device initcalls: core, binder_gki, pkg,
+millet_binder, hs, sig, oem_cgroup. All seven share one tristate, preventing
+built-in consumers of modular providers. Module mode is for QEMU parity.
+
+Intentional safety deviations from stock: copy nonlinear netlink input
+safely and reject truncated messages; guard NULL/short receiver payloads
+and nested task pointers; return -1 for NULL/invalid outgoing objects instead
+of crashing; free skbs on unready monitors; serialize callback publication
+and drain SRCU readers on removal; recheck duplicate UID insertions;
+terminate the one-byte proc parser (failed get_user still means zero);
+initialize stats locks once rather than resetting live locks; serialize
+blacklist updates and signal deduplication; acquire live task
+references with inc_not_zero; publish OEM callbacks after core slots are
+ready; roll back failed initialization and support complete module unload.
+Binder preset publication is synchronized and incomplete presets may be
+completed later; OEM sets are copied consistently and removal drains SRCU;
+NULL allocator inputs are ignored; stack transactions are captured under
+the caller-held proc.inner_lock and accessed/unlocked using the same pointer; bounds-check
+IPv4 headers, use retained TCP request listeners on 6.18, and refuse
+atomic-context busy queries. Debug user copies are
+nonfaulting in atomic context (nonresident Parcels can omit the debug log).
+Never lower preempt_count to hide an atomic context. The internal GPL API
+millet_reset_isfrozen_pinned uses the transaction caller's target tmp_ref
+and target.inner_lock without a sleeping global mutex, preserving native
+unfreeze and pri=4. Extra atomic counts retain stock's guards/logs;
+IRQ-disabled reset calls are refused. See README.md.
+
+Efficiency deviations: binder events for an unfrozen destination skip the
+slot 2 dispatch, whose receiver ignores them; the package hooks register only
+at LOCAL_IN, because the stock LOCAL_OUT hooks accept every packet unchanged;
+and the one-shot UID lookup skips its lock while the table is empty.
+
+Observable quirks deliberately retained: header nlmsg_pid is the reply
+port; stock monitor routing, partial registration failure, zero-return
+statistics (except binder events for an unfrozen destination, which are not
+dispatched and so add no slot 2 runtime), 128-key display cap, zero blacklist slots, one-shot consumption
+before a failed send, TGID deduplication before sending, and the unsigned
+UID boundaries. On 6.18 the persistent and one-shot UID tables have 74 and 64
+slots. Command 3 resets both tables, the blacklists and the enable flag.
+The 6.18 allocator emits the HyperOS 3 low async space warning. OEM cgroup
+policy remains private. The kept r66 kernel has no pre-attach freezer hook
+available to modules.
+
+The native exports, including binder_warn_ahead_space, core_uid_hash_clear,
+core_uid_hash_show, uid_rec_hash_find and millet_sig, retain the main symbol
+set on both branches. Shared glue uses the UID functions to access the
+HyperOS 3 persistent array in place of the stock core_uid_rec data export.
+oem_unregister_binder_hook is a new GPL teardown API for millet_binder;
+millet_remove_hooks removes only a failed registrant's own partial writes.
+Rust printk macros add the object name, as in the accepted MM rewrites;
+message bodies retain stock spelling, whitespace and missing newlines.
+"""
+schema = 2
+visibility = "public"
+
+[license]
+spdx = "GPL-2.0"
+
+[origin]
+kind = "reverse"
+basis = [
+  "popsicle OS4.0.0.44 vendor_boot millet_*.ko and binder_gki.ko",
+  "aurora OS3.0.305.0.WNACNXM vendor_dlkm millet_*.ko and binder_gki.ko",
+]
+vendor = "xiaomi"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = [
+  "builtin",
+  "module",
+]
+
+[relations]
+replaces_modules = [
+  "millet_core",
+  "millet_binder",
+  "millet_hs",
+  "millet_oem_cgroup",
+  "millet_pkg",
+  "millet_sig",
+  "binder_gki",
+]
+requires = ["rust/lunar"]
+
+[preset]
+enable = "y"
+
+[abi]
+exports = [
+  "binder_warn_ahead_space",
+  "core_black_pid_rec",
+  "core_black_uid_rec",
+  "core_uid_hash_add",
+  "core_uid_hash_clear",
+  "core_uid_hash_del",
+  "core_uid_hash_find",
+  "core_uid_hash_show",
+  "find_and_clear_piduid",
+  "freezebinder_enable",
+  "frozen_uid_min",
+  "init_millet_subsystem",
+  "millet_binder_switch",
+  "millet_debug",
+  "millet_remove_hooks",
+  "millet_reset_isfrozen_pinned",
+  "millet_sendmsg",
+  "millet_sendto_user",
+  "millet_sig",
+  "oem_register_binder_hook",
+  "oem_unregister_binder_hook",
+  "query_binder_app_stat",
+  "register_millet_hook",
+  "reset_isfrozen",
+  "uid_rec_hash_add",
+  "uid_rec_hash_clear",
+  "uid_rec_hash_del",
+  "uid_rec_hash_find",
+  "uid_rec_hash_find_and_clear",
+  "uid_rec_hash_show",
+  "unregister_millet_hook",
+]
+netlink = ["NETLINK_MILLET (31)"]
+proc = [
+  "/proc/millet/millet_stat",
+  "/proc/millet/version",
+]
+sysfs = [
+  "/sys/module/millet_core/parameters/millet_debug",
+  "/sys/module/millet_core/parameters/frozen_uid_min",
+  "/sys/module/millet_core/parameters/binder_warn_ahead_space",
+  "/sys/module/millet_core/parameters/millet_freeze_switch",
+  "/sys/module/millet_core/parameters/millet_binder_switch",
+]
+
+[params]
+binder_warn_ahead_space = {
+  default = 131072,
+  description = "Free binder buffer space in bytes below which a warning is sent ahead.",
+  object = "millet_core",
+  perm = 0o644,
+  type = "uint",
+}
+frozen_uid_min = {
+  default = 10000,
+  description = "Lowest UID that the freezer records.",
+  object = "millet_core",
+  perm = 0o644,
+  type = "uint",
+}
+millet_binder_switch = {
+  default = true,
+  description = "Binder message switch.",
+  object = "millet_core",
+  perm = 0o644,
+  type = "bool",
+}
+millet_debug = {
+  default = 0,
+  description = "Debug level.",
+  object = "millet_core",
+  perm = 0o644,
+  type = "uint",
+}
+millet_freeze_switch = {
+  default = 0,
+  description = "Freeze switch.",
+  object = "millet_core",
+  perm = 0o660,
+  type = "int",
+}

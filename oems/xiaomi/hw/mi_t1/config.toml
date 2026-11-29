@@ -1,0 +1,16 @@
+[enable]
+symbol = "LUNAR_XIAOMI_GPIO_MI_T1"
+type = "tristate"
+title = "Xiaomi T1 GPIO control"
+description = "Expose the Xiaomi T1 GPIO controls through procfs, sysfs and ioctls."
+depends = {
+  all = [
+    "OF_GPIO",
+    "GPIOLIB_LEGACY",
+    "PM_SLEEP",
+    "PROC_FS",
+  ],
+}
+select = {
+  force = ["LUNAR_RUST_DEVICE_IO"],
+}

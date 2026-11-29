@@ -1,0 +1,147 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chao Yu <chao@kernel.org>
+Date: Wed, 12 Aug 2026 12:20:43 +0000
+Subject: [PATCH] f2fs: fix to propagate error from f2fs_sync_fs()
+
+So that caller can detect any failure from f2fs_sync_fs().
+
+Signed-off-by: Chao Yu <chao@kernel.org>
+Signed-off-by: Jaegeuk Kim <jaegeuk@kernel.org>
+
+(cherry picked from commit dafb84f092a6387748b2df4c8f647d46873bc1a0)
+[lunar: Clear SBI_IS_CLOSE before remount error rollback so a failed sync cannot leave ACK in close mode.]
+---
+ fs/f2fs/namei.c | 51 ++++++++++++++++++++++++++++++++++---------------
+ fs/f2fs/super.c |  4 +++-
+ 2 files changed, 39 insertions(+), 16 deletions(-)
+
+diff --git a/fs/f2fs/namei.c b/fs/f2fs/namei.c
+index 1a4852199..e6384c26c 100644
+--- a/fs/f2fs/namei.c
++++ b/fs/f2fs/namei.c
+@@ -406,8 +406,11 @@ static int f2fs_create(struct mnt_idmap *idmap, struct inode *dir,
+ 
+ 	d_instantiate_new(dentry, inode);
+ 
+-	if (IS_DIRSYNC(dir))
+-		f2fs_sync_fs(sbi->sb, 1);
++	if (IS_DIRSYNC(dir)) {
++		err = f2fs_sync_fs(sbi->sb, 1);
++		if (err)
++			return err;
++	}
+ 
+ 	f2fs_balance_fs(sbi, true);
+ 	return 0;
+@@ -456,8 +459,11 @@ static int f2fs_link(struct dentry *old_dentry, struct inode *dir,
+ 
+ 	d_instantiate(dentry, inode);
+ 
+-	if (IS_DIRSYNC(dir))
+-		f2fs_sync_fs(sbi->sb, 1);
++	if (IS_DIRSYNC(dir)) {
++		err = f2fs_sync_fs(sbi->sb, 1);
++		if (err)
++			return err;
++	}
+ 	return 0;
+ out:
+ 	clear_inode_flag(inode, FI_INC_LINK);
+@@ -622,8 +628,11 @@ static int f2fs_unlink(struct inode *dir, struct dentry *dentry)
+ 	if (IS_ENABLED(CONFIG_UNICODE) && IS_CASEFOLDED(dir))
+ 		d_invalidate(dentry);
+ 
+-	if (IS_DIRSYNC(dir))
+-		f2fs_sync_fs(sbi->sb, 1);
++	if (IS_DIRSYNC(dir)) {
++		err = f2fs_sync_fs(sbi->sb, 1);
++		if (err)
++			goto out;
++	}
+ 
+ 	goto out;
+ corrupted:
+@@ -715,7 +724,7 @@ static int f2fs_symlink(struct mnt_idmap *idmap, struct inode *dir,
+ 						   disk_link.len - 1);
+ 
+ 		if (!err && IS_DIRSYNC(dir))
+-			f2fs_sync_fs(sbi->sb, 1);
++			err = f2fs_sync_fs(sbi->sb, 1);
+ 	}
+ 
+ 	if (err)
+@@ -767,8 +776,11 @@ static struct dentry *f2fs_mkdir(struct mnt_idmap *idmap, struct inode *dir,
+ 
+ 	d_instantiate_new(dentry, inode);
+ 
+-	if (IS_DIRSYNC(dir))
+-		f2fs_sync_fs(sbi->sb, 1);
++	if (IS_DIRSYNC(dir)) {
++		err = f2fs_sync_fs(sbi->sb, 1);
++		if (err)
++			return ERR_PTR(err);
++	}
+ 
+ 	f2fs_balance_fs(sbi, true);
+ 	return NULL;
+@@ -822,8 +834,11 @@ static int f2fs_mknod(struct mnt_idmap *idmap, struct inode *dir,
+ 
+ 	d_instantiate_new(dentry, inode);
+ 
+-	if (IS_DIRSYNC(dir))
+-		f2fs_sync_fs(sbi->sb, 1);
++	if (IS_DIRSYNC(dir)) {
++		err = f2fs_sync_fs(sbi->sb, 1);
++		if (err)
++			return err;
++	}
+ 
+ 	f2fs_balance_fs(sbi, true);
+ 	return 0;
+@@ -1115,8 +1130,11 @@ static int f2fs_rename(struct mnt_idmap *idmap, struct inode *old_dir,
+ 
+ 	f2fs_unlock_op(sbi, &lc);
+ 
+-	if (IS_DIRSYNC(old_dir) || IS_DIRSYNC(new_dir))
+-		f2fs_sync_fs(sbi->sb, 1);
++	if (IS_DIRSYNC(old_dir) || IS_DIRSYNC(new_dir)) {
++		err = f2fs_sync_fs(sbi->sb, 1);
++		if (err)
++			return err;
++	}
+ 
+ 	f2fs_update_time(sbi, REQ_TIME);
+ 	return 0;
+@@ -1279,8 +1297,11 @@ static int f2fs_cross_rename(struct inode *old_dir, struct dentry *old_dentry,
+ 
+ 	f2fs_unlock_op(sbi, &lc);
+ 
+-	if (IS_DIRSYNC(old_dir) || IS_DIRSYNC(new_dir))
+-		f2fs_sync_fs(sbi->sb, 1);
++	if (IS_DIRSYNC(old_dir) || IS_DIRSYNC(new_dir)) {
++		err = f2fs_sync_fs(sbi->sb, 1);
++		if (err)
++			return err;
++	}
+ 
+ 	f2fs_update_time(sbi, REQ_TIME);
+ 	return 0;
+diff --git a/fs/f2fs/super.c b/fs/f2fs/super.c
+index 4aa843214..047848d93 100644
+--- a/fs/f2fs/super.c
++++ b/fs/f2fs/super.c
+@@ -2956,8 +2956,10 @@ static int __f2fs_remount(struct fs_context *fc, struct super_block *sb)
+ 
+ 		set_sbi_flag(sbi, SBI_IS_DIRTY);
+ 		set_sbi_flag(sbi, SBI_IS_CLOSE);
+-		f2fs_sync_fs(sb, 1);
++		err = f2fs_sync_fs(sb, 1);
+ 		clear_sbi_flag(sbi, SBI_IS_CLOSE);
++		if (err)
++			goto restore_gc;
+ 	}
+ 
+ 	/*
+-- 
+2.43.0
+

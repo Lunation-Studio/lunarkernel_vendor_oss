@@ -1,0 +1,12 @@
+name = "LunarKernel"
+branches = ["*"]
+description = "LunarKernel's own features, hooks and Rust crate"
+id = "lunar"
+members = ["oems/xiaomi"]
+namespace = ""
+schema = 1
+skip = ["scripts"]
+visibility = "public"
+
+[license]
+spdx = "GPL-2.0-only"

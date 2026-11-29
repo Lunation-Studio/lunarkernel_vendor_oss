@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hao Jia <jiahao1@lixiang.com>
+Date: Thu, 17 Jul 2025 16:28:45 +0800
+Subject: [PATCH 03/16] mm/mglru: update MG-LRU proactive reclaim statistics
+ only to memcg
+
+Users can use /sys/kernel/debug/lru_gen to trigger proactive memory
+reclaim of a specified memcg.  Currently, statistics such as pgrefill,
+pgscan and pgsteal will be updated to the /proc/vmstat system memory
+statistics.
+
+This will confuse some system memory pressure monitoring tools, making it
+difficult to determine whether pgscan and pgsteal are caused by
+system-level pressure or by proactive memory reclaim of some specific
+memory cgroup.
+
+Therefore, make this interface behave similarly to memory.reclaim.  Update
+proactive memory reclaim statistics only to its memory cgroup.
+
+Link: https://lkml.kernel.org/r/20250717082845.34673-1-jiahao.kernel@gmail.com
+Signed-off-by: Hao Jia <jiahao1@lixiang.com>
+Cc: Axel Rasmussen <axelrasmussen@google.com>
+Cc: David Hildenbrand <david@redhat.com>
+Cc: Greg Thelen <gthelen@google.com>
+Cc: Johannes Weiner <hannes@cmpxchg.org>
+Cc: Kinsey Ho <kinseyho@google.com>
+Cc: Lorenzo Stoakes <lorenzo.stoakes@oracle.com>
+Cc: Michal Hocko <mhocko@kernel.org>
+Cc: Qi Zheng <zhengqi.arch@bytedance.com>
+Cc: Shakeel Butt <shakeel.butt@linux.dev>
+Cc: Yuanchu Xie <yuanchu@google.com>
+Cc: Yu Zhao <yuzhao@google.com>
+Cc: Roman Gushchin <roman.gushchin@linux.dev>
+Cc: Muchun Song <songmuchun@bytedance.com>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit 915a4022b591d5476f72a4d2ca688212a0f983a4)
+---
+ mm/vmscan.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/mm/vmscan.c b/mm/vmscan.c
+index 62d55b035..d20ebef2a 100644
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -5789,6 +5789,7 @@ static int run_cmd(char cmd, int memcg_id, int nid, unsigned long seq,
+ 	if (memcg_id != mem_cgroup_id(memcg))
+ 		goto done;
+ 
++	sc->target_mem_cgroup = memcg;
+ 	lruvec = get_lruvec(memcg, nid);
+ 
+ 	if (swappiness < MIN_SWAPPINESS)
+@@ -5825,6 +5826,7 @@ static ssize_t lru_gen_seq_write(struct file *file, const char __user *src,
+ 		.may_swap = true,
+ 		.reclaim_idx = MAX_NR_ZONES - 1,
+ 		.gfp_mask = GFP_KERNEL,
++		.proactive = true,
+ 	};
+ 
+ 	buf = kvmalloc(len + 1, GFP_KERNEL);
+-- 
+2.43.0
+

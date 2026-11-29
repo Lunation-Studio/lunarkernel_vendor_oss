@@ -1,0 +1,5 @@
+[enable]
+symbol = "LUNAR_SAMPLE_RUST_PWM"
+type = "tristate"
+title = "Lunar Rust PWM sample"
+description = "Rust PWM chip on the lunar crate: a platform driver registers a 2-channel lunar::pwm chip that records and reports the states it is given, driven through sysfs"

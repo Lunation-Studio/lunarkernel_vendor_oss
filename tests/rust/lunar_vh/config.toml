@@ -1,0 +1,5 @@
+[enable]
+symbol = "LUNAR_SAMPLE_RUST_VH"
+type = "tristate"
+title = "Lunar Rust vendor hook samples"
+description = "Rust vendor hook samples on the lunar crate: lunar_vh.ko (normal meminfo hook, unloads) and lunar_rvh.ko (restricted cpuinfo hook, stays loaded)"

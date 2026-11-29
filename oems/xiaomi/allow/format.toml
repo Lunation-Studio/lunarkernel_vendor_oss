@@ -1,0 +1,63 @@
+# Format exemptions of the Xiaomi features (scripts/fmt.sh, scripts/format/check.py; rules in
+# STYLE.md). Entry format: docs/spec/allow.md in the build repository. The scope "**" names every
+# file of this vendor: every file under oems/xiaomi/. Remove an entry when what it exempts is gone;
+# adding an entry or moving a date later needs a maintainer first.
+
+allow = [
+  {
+    check = "imported",
+    expires = "never",
+    permanent_reason = "imported from upstream and the SoC vendor; the code keeps the upstream layout and headers",
+    reason = "imported upstream zram and zsmalloc, X-Ring source and lz4, kept as written so that upstream fixes still apply",
+    reviewed = "2026-11-21",
+    scope = "oems/xiaomi/drivers/block/zram/**/*.c",
+  },
+
+  {
+    check = "imported",
+    expires = "never",
+    permanent_reason = "imported from upstream and the SoC vendor; the code keeps the upstream layout and headers",
+    reason = "imported upstream zram and zsmalloc, X-Ring source and lz4, kept as written so that upstream fixes still apply",
+    reviewed = "2026-11-21",
+    scope = "oems/xiaomi/drivers/block/zram/**/*.h",
+  },
+
+  {
+    check = "fmt:checkpatch",
+    expires = "never",
+    item = "LINUX_VERSION_CODE",
+    permanent_reason = "one source serves every supported KMI branch, whose kernel interfaces differ",
+    reason = "the same source builds on several GKI branches, so it branches on the kernel version by design",
+    reviewed = "2026-11-21",
+    scope = "**",
+  },
+
+  {
+    check = "fmt:checkpatch",
+    expires = "never",
+    item = "LONG_LINE_STRING",
+    permanent_reason = "the kernel coding style asks for user-visible strings that are not split",
+    reason = "human-readable strings stay on one line so that grep finds them (coding-style section 2)",
+    reviewed = "2026-11-21",
+    scope = "**",
+  },
+
+  {
+    check = "fmt:checkpatch",
+    expires = "never",
+    item = "OPEN_ENDED_LINE",
+    permanent_reason = "clang-format, which owns the layout, wraps lines this way",
+    reason = "checkpatch reports the trailing ( that clang-format leaves when it wraps a line; the layout follows clang-format",
+    reviewed = "2026-11-21",
+    scope = "**",
+  },
+
+  {
+    check = "fmt:doc-lang",
+    expires = "never",
+    permanent_reason = "the directory is not part of the public package (see oems/xiaomi/README.md)",
+    reason = "the Xiaomi features are never published, so their documents may be written in Chinese only",
+    reviewed = "2026-11-21",
+    scope = "oems/xiaomi/**",
+  },
+]

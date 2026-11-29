@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kairui Song <kasong@tencent.com>
+Date: Mon, 28 Jul 2025 15:53:06 +0800
+Subject: [PATCH 2/6] mm/shmem, swap: fix major fault counting
+
+If the swapin failed, don't update the major fault count.  There is a long
+existing comment for doing it this way, now with previous cleanups, we can
+finally fix it.
+
+Link: https://lkml.kernel.org/r/20250728075306.12704-9-ryncsn@gmail.com
+Signed-off-by: Kairui Song <kasong@tencent.com>
+Reviewed-by: Baolin Wang <baolin.wang@linux.alibaba.com>
+Cc: Baoquan He <bhe@redhat.com>
+Cc: Barry Song <baohua@kernel.org>
+Cc: Chris Li <chrisl@kernel.org>
+Cc: Dev Jain <dev.jain@arm.com>
+Cc: Hugh Dickins <hughd@google.com>
+Cc: Kemeng Shi <shikemeng@huaweicloud.com>
+Cc: Matthew Wilcox (Oracle) <willy@infradead.org>
+Cc: Nhat Pham <nphamcs@gmail.com>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit de55be42379cc0561aadfd9e1459239dea70be32)
+[lunar: Move accounting after ACK large-entry splitting and shmem_swapin_cluster succeed, retaining the existing swapin path and vendor hooks.]
+---
+ mm/shmem.c | 12 +++++-------
+ 1 file changed, 5 insertions(+), 7 deletions(-)
+
+diff --git a/mm/shmem.c b/mm/shmem.c
+index ed7e937a1..8f9d3e9d1 100644
+--- a/mm/shmem.c
++++ b/mm/shmem.c
+@@ -2167,13 +2167,6 @@ static int shmem_swapin_folio(struct inode *inode, pgoff_t index,
+ 	if (!folio) {
+ 		int split_order;
+ 
+-		/* Or update major stats only when swapin succeeds?? */
+-		if (fault_type) {
+-			*fault_type |= VM_FAULT_MAJOR;
+-			count_vm_event(PGMAJFAULT);
+-			count_memcg_event_mm(fault_mm, PGMAJFAULT);
+-		}
+-
+ 		/*
+ 		 * Now swap device can only swap in order 0 folio, then we
+ 		 * should split the large swap entry stored in the pagecache
+@@ -2202,6 +2195,11 @@ static int shmem_swapin_folio(struct inode *inode, pgoff_t index,
+ 			error = -ENOMEM;
+ 			goto failed;
+ 		}
++		if (fault_type) {
++			*fault_type |= VM_FAULT_MAJOR;
++			count_vm_event(PGMAJFAULT);
++			count_memcg_event_mm(fault_mm, PGMAJFAULT);
++		}
+ 	}
+ 
+ 	/* We have to do this with folio locked to prevent races */
+-- 
+2.43.0
+

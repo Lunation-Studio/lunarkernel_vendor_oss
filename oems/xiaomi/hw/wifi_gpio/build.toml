@@ -1,0 +1,13 @@
+object = [
+  {
+    name = "xiaomi_wifi_gpio",
+    sources = [
+      "xiaomi_wifi_gpio_main.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]
+ffi = ["ffi/"]

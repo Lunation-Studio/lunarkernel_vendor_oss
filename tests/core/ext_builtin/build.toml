@@ -1,0 +1,12 @@
+object = [
+  {
+    name = "lunar_ext_builtin",
+    sources = [
+      "lunar_ext_builtin.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]

@@ -1,0 +1,104 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kairui Song <kasong@tencent.com>
+Date: Wed, 17 Sep 2025 00:00:49 +0800
+Subject: [PATCH 3/6] mm, swap: check page poison flag after locking it
+
+Instead of checking the poison flag only in the fast swap cache lookup
+path, always check the poison flags after locking a swap cache folio.
+
+There are two reasons to do so.
+
+The folio is unstable and could be removed from the swap cache anytime, so
+it's totally possible that the folio is no longer the backing folio of a
+swap entry, and could be an irrelevant poisoned folio.  We might
+mistakenly kill a faulting process.
+
+And it's totally possible or even common for the slow swap in path
+(swapin_readahead) to bring in a cached folio.  The cache folio could be
+poisoned, too.  Only checking the poison flag in the fast path will miss
+such folios.
+
+The race window is tiny, so it's very unlikely to happen, though.  While
+at it, also add a unlikely prefix.
+
+Link: https://lkml.kernel.org/r/20250916160100.31545-5-ryncsn@gmail.com
+Signed-off-by: Kairui Song <kasong@tencent.com>
+Acked-by: Chris Li <chrisl@kernel.org>
+Acked-by: David Hildenbrand <david@redhat.com>
+Acked-by: Nhat Pham <nphamcs@gmail.com>
+Suggested-by: Chris Li <chrisl@kernel.org>
+Cc: Baolin Wang <baolin.wang@linux.alibaba.com>
+Cc: Baoquan He <bhe@redhat.com>
+Cc: Barry Song <baohua@kernel.org>
+Cc: "Huang, Ying" <ying.huang@linux.alibaba.com>
+Cc: Hugh Dickins <hughd@google.com>
+Cc: Johannes Weiner <hannes@cmpxchg.org>
+Cc: Kemeng Shi <shikemeng@huaweicloud.com>
+Cc: kernel test robot <oliver.sang@intel.com>
+Cc: Lorenzo Stoakes <lorenzo.stoakes@oracle.com>
+Cc: Matthew Wilcox (Oracle) <willy@infradead.org>
+Cc: Yosry Ahmed <yosryahmed@google.com>
+Cc: Zi Yan <ziy@nvidia.com>
+Cc: SeongJae Park <sj@kernel.org>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit 3518b931df0cc57b1b97e5c3a307ad7d5fe17650)
+[lunar: Retain ACK swap_cache_get_folio with its integrated readahead accounting and direct-swapin vendor branches while moving page selection and poison validation under the folio lock.]
+---
+ mm/memory.c | 20 ++++++++++----------
+ 1 file changed, 10 insertions(+), 10 deletions(-)
+
+diff --git a/mm/memory.c b/mm/memory.c
+index 3a55d7126..0a4237fef 100644
+--- a/mm/memory.c
++++ b/mm/memory.c
+@@ -4305,8 +4305,6 @@ vm_fault_t do_swap_page(struct vm_fault *vmf)
+ 		goto out;
+ 
+ 	folio = swap_cache_get_folio(entry, vma, vmf->address);
+-	if (folio)
+-		page = folio_file_page(folio, swp_offset(entry));
+ 	swapcache = folio;
+ 
+ 	if (!folio) {
+@@ -4382,20 +4380,13 @@ vm_fault_t do_swap_page(struct vm_fault *vmf)
+ 		ret = VM_FAULT_MAJOR;
+ 		count_vm_event(PGMAJFAULT);
+ 		count_memcg_event_mm(vma->vm_mm, PGMAJFAULT);
+-		page = folio_file_page(folio, swp_offset(entry));
+-	} else if (PageHWPoison(page)) {
+-		/*
+-		 * hwpoisoned dirty swapcache pages are kept for killing
+-		 * owner processes (which may be unknown at hwpoison time)
+-		 */
+-		ret = VM_FAULT_HWPOISON;
+-		goto out_release;
+ 	}
+ 
+ 	ret |= folio_lock_or_retry(folio, vmf);
+ 	if (ret & VM_FAULT_RETRY)
+ 		goto out_release;
+ 
++	page = folio_file_page(folio, swp_offset(entry));
+ 	if (swapcache) {
+ 		/*
+ 		 * Make sure folio_free_swap() or swapoff did not release the
+@@ -4408,6 +4399,15 @@ vm_fault_t do_swap_page(struct vm_fault *vmf)
+ 			     page_swap_entry(page).val != entry.val))
+ 			goto out_page;
+ 
++		if (unlikely(PageHWPoison(page))) {
++			/*
++			 * hwpoisoned dirty swapcache pages are kept for killing
++			 * owner processes (which may be unknown at hwpoison time)
++			 */
++			ret = VM_FAULT_HWPOISON;
++			goto out_page;
++		}
++
+ 		/*
+ 		 * KSM sometimes has to copy on read faults, for example, if
+ 		 * page->index of !PageKSM() pages would be nonlinear inside the
+-- 
+2.43.0
+

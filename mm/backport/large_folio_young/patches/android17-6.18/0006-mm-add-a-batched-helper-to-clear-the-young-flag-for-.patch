@@ -1,0 +1,142 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Baolin Wang <baolin.wang@linux.alibaba.com>
+Date: Fri, 6 Mar 2026 14:43:40 +0800
+Subject: [PATCH 6/9] mm: add a batched helper to clear the young flag for
+ large folios
+
+Currently, MGLRU will call ptep_test_and_clear_young_notify() to check and
+clear the young flag for each PTE sequentially, which is inefficient for
+large folios reclamation.
+
+Moreover, on Arm64 architecture, which supports contiguous PTEs, the
+Arm64- specific ptep_test_and_clear_young() already implements an
+optimization to clear the young flags for PTEs within a contiguous range.
+However, this is not sufficient.  Similar to the Arm64 specific
+clear_flush_young_ptes(), we can extend this to perform batched operations
+for the entire large folio (which might exceed the contiguous range:
+CONT_PTE_SIZE).
+
+Thus, we can introduce a new batched helper: test_and_clear_young_ptes()
+and its wrapper test_and_clear_young_ptes_notify() which are consistent
+with the existing functions, to perform batched checking of the young
+flags for large folios, which can help improve performance during large
+folio reclamation when MGLRU is enabled.  And it will be overridden by the
+architecture that implements a more efficient batch operation in the
+following patches.
+
+Link: https://lkml.kernel.org/r/23ec671bfcc06cd24ee0fbff8e329402742274a0.1772778858.git.baolin.wang@linux.alibaba.com
+Signed-off-by: Baolin Wang <baolin.wang@linux.alibaba.com>
+Reviewed-by: Andrew Morton <akpm@linux-foundation.org>
+Cc: Alistair Popple <apopple@nvidia.com>
+Cc: Axel Rasmussen <axelrasmussen@google.com>
+Cc: Barry Song <baohua@kernel.org>
+Cc: Catalin Marinas <catalin.marinas@arm.com>
+Cc: David Hildenbrand (Arm) <david@kernel.org>
+Cc: Dev Jain <dev.jain@arm.com>
+Cc: Jann Horn <jannh@google.com>
+Cc: Johannes Weiner <hannes@cmpxchg.org>
+Cc: Liam Howlett <liam.howlett@oracle.com>
+Cc: Lorenzo Stoakes (Oracle) <ljs@kernel.org>
+Cc: Matthew Wilcox (Oracle) <willy@infradead.org>
+Cc: Michal Hocko <mhocko@suse.com>
+Cc: Mike Rapoport <rppt@kernel.org>
+Cc: Qi Zheng <zhengqi.arch@bytedance.com>
+Cc: Rik van Riel <riel@surriel.com>
+Cc: Ryan Roberts <ryan.roberts@arm.com>
+Cc: Shakeel Butt <shakeel.butt@linux.dev>
+Cc: Suren Baghdasaryan <surenb@google.com>
+Cc: Vlastimil Babka <vbabka@suse.cz>
+Cc: Wei Xu <weixugc@google.com>
+Cc: Will Deacon <will@kernel.org>
+Cc: Yuanchu Xie <yuanchu@google.com>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit 6d7237dda44f24bb0dec5dbd2a0ed6be77bf6ef6)
+[lunar: Add the batched notifier helper privately in mm/internal.h with its required include, retaining ACK single-PTE notifier macros without pulling in the upstream notifier refactor.]
+---
+ include/linux/pgtable.h | 37 +++++++++++++++++++++++++++++++++++++
+ mm/internal.h           | 15 +++++++++++++++
+ 2 files changed, 52 insertions(+)
+
+diff --git a/include/linux/pgtable.h b/include/linux/pgtable.h
+index 63e1afddc..a9b39fc94 100644
+--- a/include/linux/pgtable.h
++++ b/include/linux/pgtable.h
+@@ -982,6 +982,43 @@ static inline int clear_flush_young_ptes(struct vm_area_struct *vma,
+ }
+ #endif
+ 
++#ifndef test_and_clear_young_ptes
++/**
++ * test_and_clear_young_ptes - Mark PTEs that map consecutive pages of the same
++ *			       folio as old
++ * @vma: The virtual memory area the pages are mapped into.
++ * @addr: Address the first page is mapped at.
++ * @ptep: Page table pointer for the first entry.
++ * @nr: Number of entries to clear access bit.
++ *
++ * May be overridden by the architecture; otherwise, implemented as a simple
++ * loop over ptep_test_and_clear_young().
++ *
++ * Note that PTE bits in the PTE range besides the PFN can differ. For example,
++ * some PTEs might be write-protected.
++ *
++ * Context: The caller holds the page table lock.  The PTEs map consecutive
++ * pages that belong to the same folio.  The PTEs are all in the same PMD.
++ *
++ * Returns: whether any PTE was young.
++ */
++static inline int test_and_clear_young_ptes(struct vm_area_struct *vma,
++		unsigned long addr, pte_t *ptep, unsigned int nr)
++{
++	int young = 0;
++
++	for (;;) {
++		young |= ptep_test_and_clear_young(vma, addr, ptep);
++		if (--nr == 0)
++			break;
++		ptep++;
++		addr += PAGE_SIZE;
++	}
++
++	return young;
++}
++#endif
++
+ /*
+  * On some architectures hardware does not set page access bit when accessing
+  * memory page, it is responsibility of software setting this bit. It brings
+diff --git a/mm/internal.h b/mm/internal.h
+index b995ea4f2..30e023996 100644
+--- a/mm/internal.h
++++ b/mm/internal.h
+@@ -11,6 +11,7 @@
+ #include <linux/khugepaged.h>
+ #include <linux/mm.h>
+ #include <linux/mm_inline.h>
++#include <linux/mmu_notifier.h>
+ #include <linux/pagemap.h>
+ #include <linux/pagewalk.h>
+ #include <linux/rmap.h>
+@@ -1663,4 +1664,18 @@ static inline bool reclaim_pt_is_enabled(unsigned long start, unsigned long end,
+ void dup_mm_exe_file(struct mm_struct *mm, struct mm_struct *oldmm);
+ int dup_mmap(struct mm_struct *mm, struct mm_struct *oldmm);
+ 
++#ifdef CONFIG_MMU_NOTIFIER
++static inline int test_and_clear_young_ptes_notify(struct vm_area_struct *vma,
++		unsigned long addr, pte_t *ptep, unsigned int nr)
++{
++	int young;
++
++	young = test_and_clear_young_ptes(vma, addr, ptep, nr);
++	young |= mmu_notifier_clear_young(vma->vm_mm, addr, addr + nr * PAGE_SIZE);
++	return young;
++}
++#else
++#define test_and_clear_young_ptes_notify test_and_clear_young_ptes
++#endif /* CONFIG_MMU_NOTIFIER */
++
+ #endif	/* __MM_INTERNAL_H */
+-- 
+2.43.0
+

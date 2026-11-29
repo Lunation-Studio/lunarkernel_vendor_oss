@@ -1,0 +1,43 @@
+name = "Xiaomi Binder priority policy (Rust)"
+authors = ["LunarKernel Developers"]
+description = "Xiaomi Binder transaction tagging and priority policy on the five ACK Binder hook sites."
+schema = 2
+visibility = "public"
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "reverse"
+basis = [
+  "aurora OS3.0.305.0 vendor_boot binder_prio.ko (sha256 9105b9f7…24c9)",
+  "MiCode bixi-v-oss and warsaw-w-oss binder_prio",
+]
+vendor = "xiaomi"
+
+[support]
+branches = ["android17-6.18"]
+modes = [
+  "builtin",
+  "module",
+]
+
+[relations]
+replaces_modules = ["binder_prio"]
+requires = ["rust/lunar"]
+
+[abi]
+# Hooks: android_vh_binder_set_priority, android_vh_binder_trans,
+# android_vh_binder_transaction_init, android_vh_binder_proc_transaction,
+# and android_vh_binder_proc_transaction_finish.
+
+[params]
+prio_debug = {
+  default = 0,
+  description = "Log the priority decisions.",
+  perm = 0o644,
+  type = "uint",
+}
+
+[preset]
+enable = "y"

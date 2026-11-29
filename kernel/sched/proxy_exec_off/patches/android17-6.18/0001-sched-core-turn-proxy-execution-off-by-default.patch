@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LunarKernel <lunarkernel@localhost>
+Date: Tue, 17 Nov 2026 21:00:00 +0900
+Subject: [PATCH] sched/core: turn proxy execution off by default
+
+android17-6.18 r66 defaults the __sched_proxy_exec static key on. On
+aurora (sm8650) it livelocked a CPU during shutdown: the idle task kept
+rescheduling into itself (__schedule's prev == next path) while a
+runnable kworker was never picked, which stalled the SRCU callbacks
+queued on that CPU and with them the whole reboot (device runs 27, 31
+and 32). With sched_proxy_exec=0 the same image rebooted in 29 s
+(run 33).
+
+When CONFIG_LUNAR_SCHED_PROXY_EXEC_OFF is set, turn the key off at the
+top of sched_init(), after the boot arguments are parsed and before any
+task can block on a lock -- where sched_proxy_exec=0 acts as well --
+unless a sched_proxy_exec= boot argument was given. The sysfs toggle
+can still turn it on. The key and its type stay as they are (it is
+exported), so the KMI does not change.
+
+---
+diff --git a/kernel/sched/core.c b/kernel/sched/core.c
+index 7ac4a26..fe62e3c 100644
+--- a/kernel/sched/core.c
++++ b/kernel/sched/core.c
+@@ -143,6 +143,7 @@ DEFINE_PER_CPU(struct rnd_state, sched_rnd_state);
+ 
+ #ifdef CONFIG_SCHED_PROXY_EXEC
+ DEFINE_STATIC_KEY_TRUE(__sched_proxy_exec);
++static bool sched_proxy_exec_boot_arg __initdata;
+ static int __init setup_proxy_exec(char *str)
+ {
+ 	bool proxy_enable = true;
+@@ -152,6 +153,7 @@ static int __init setup_proxy_exec(char *str)
+ 		return 0;
+ 	}
+ 
++	sched_proxy_exec_boot_arg = true;
+ 	if (proxy_enable) {
+ 		pr_info("sched_proxy_exec enabled via boot arg\n");
+ 		static_branch_enable(&__sched_proxy_exec);
+@@ -211,6 +213,25 @@ static int __init setup_proxy_exec_toggle(void)
+ }
+ late_initcall(setup_proxy_exec_toggle);
+ 
++#ifdef CONFIG_LUNAR_SCHED_PROXY_EXEC_OFF
++/*
++ * LunarKernel: proxy execution off by default. Called at the top of
++ * sched_init(), after the boot arguments are parsed and before any task
++ * can block on a lock, which is where sched_proxy_exec=0 takes effect
++ * too. An explicit sched_proxy_exec= boot argument still wins, and the
++ * sysfs toggle can still turn it on.
++ */
++static void __init lunar_proxy_exec_default_off(void)
++{
++	if (!sched_proxy_exec_boot_arg && sched_proxy_exec()) {
++		pr_info("sched_proxy_exec disabled by default\n");
++		static_branch_disable(&__sched_proxy_exec);
++	}
++}
++#else
++static inline void lunar_proxy_exec_default_off(void) { }
++#endif
++
+ static inline struct task_struct *__blocked_on_owner(struct blocked_on_lock *bo)
+ {
+ 	if (bo->lock == PROXY_WAKING)
+@@ -238,6 +259,8 @@ static int __init setup_proxy_exec(char *str)
+ 	pr_warn("CONFIG_SCHED_PROXY_EXEC=n, so it cannot be enabled or disabled at boot time\n");
+ 	return 0;
+ }
++
++static inline void lunar_proxy_exec_default_off(void) { }
+ #endif
+ __setup("sched_proxy_exec", setup_proxy_exec);
+ 
+@@ -9644,6 +9667,8 @@ void __init sched_init(void)
+ 	unsigned long ptr = 0;
+ 	int i;
+ 
++	lunar_proxy_exec_default_off();
++
+ 	/* Make sure the linker didn't screw up */
+ 	BUG_ON(!sched_class_above(&stop_sched_class, &dl_sched_class));
+ 	BUG_ON(!sched_class_above(&dl_sched_class, &rt_sched_class));
+-- 
+2.43.0

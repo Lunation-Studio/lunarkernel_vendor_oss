@@ -1,0 +1,172 @@
+name = "Xiaomi thermal interface (Rust)"
+authors = ["LunarKernel Developers"]
+description = """
+All 37 popsicle thermal_message and two power_save attributes keep stock modes,
+formats, defaults, C-string semantics, CPU index selection, XPU substring
+matching, panel event numbers and USB notification behavior. Duplicate
+policy requests, cache-before-QoS-update, reused get_max_state output,
+upper below lower and the stock panel retry rules remain intentional
+compatibility quirks; changing them alters observable behavior.
+
+Panel and MCA symbols are resolved at the stock call sites: built in with the
+listed legacy lookup of rust/lunar, as a module (QEMU) with symbol_get.
+Both MCA functions return void: absent providers cannot report a stock
+error, so mailbox state is saved and the call is skipped with a once-only
+log. Missing panel providers produce ENODEV and take the stock registration
+failure path. A live panel registration holds both provider symbols through
+unregister; MCA references cover each synchronous call. Stock panel unregister
+does not quiesce callbacks already copied by trigger, so a non-error panel
+registration (including NULL) permanently pins this module too; absent-provider
+and ERR_PTR failure paths still unload.
+Builtin production code has permanent lifetime. The provider kCFI
+hashes are listed in vendor_api.h.
+These four stock exports are not GPL-only, which symbol_get requires, so the
+built-in form lists their exact names with their stock modules for
+lunar_symbol_get_legacy() (build_abi.h; a provider of another module, a
+proprietary one or one not yet live is refused); module references, the
+provider prototypes and kCFI stay enforced. The QEMU fixture exports its
+stand-ins GPL-only for the module form.
+
+Safety deviations: literal string copies remove format-string corruption;
+overlong XPU tokens return EINVAL; device ERR_PTRs are rejected and failed
+groups are rolled back; USB notifier/work and cpufreq
+references, DT references, requests and exact device pointers are cleaned
+up. Mutexes protect mailboxes/CPU commands and serialize
+screen notifications and a missing thermal device is checked. XPU iteration
+holds zone/cdev locks and a zone reference acquired under the thermal list
+lock by one new GPL accessor (own patch; existing KMI is unchanged). Builtin
+CPU/device readiness is retried at 1250 jiffies, up to 120 times (about
+10 minutes, where stock retries forever); if it is still not ready, an error
+is logged and the two sysfs nodes and the pending CPU limits stay inactive.
+Built in, the screen check
+also retries a missing panel DT node and an absent panel notifier provider,
+up to 120 times (the display stack loads as vendor modules later); module
+initialization keeps
+the stock partial-availability behavior.
+
+With core/state, the primary-panel events also report the display state
+(provider mi_thermal, OEM priority): 1 off, 2 on, 3 low power (doze); invalid,
+early and other-tag events report nothing. The report is made under the screen
+lock, in event order; the stock nodes and notifications are unchanged. The
+subscribed panel is the first resolvable panel of the thermal-screen node,
+not necessarily the main one. A failed provider registration only logs.
+
+The stock_os3 option (HyperOS 3, as on aurora; android17-6.18,
+module only) keeps the 29 stock thermal_message attributes in stock order
+and the two power_save ones, with the same modes, defaults and formats;
+there is no XPU control. The panel callback registers as client 15 with up
+to 10 requeues, as stock. The module imports
+panel_event_notifier_register/unregister and
+charger_notifier_call_chain directly (CRCs pinned in external-imports.symvers,
+modinfo depends as stock): sconfig sends event 1 with the saved scene and
+board_sensor_temp event 0 with the input divided by 100 toward zero, after
+the mailbox lock is dropped; a nonzero board-temperature result is logged.
+The charger sends the MCA_SMARTCHG_SCENE uevent itself, so this module sends
+none. The thermal class comes from the first thermal zone that the core
+registered for an available child of the device-tree node thermal-zones
+(stock follows kernfs into the private class); the lookup returns the zone
+unreferenced and only its class pointer, which the built-in core never
+frees, is read at once. If no zone is registered yet, the two devices are
+retried at 1250 jiffies, up to 120 times, logging once while no zone is
+registered; stock has no retry.
+"""
+schema = 2
+visibility = "public"
+
+[license]
+spdx = "GPL-2.0"
+
+[origin]
+kind = "reverse"
+basis = [
+  "popsicle OS4.0.0.44 vendor_boot mi_thermal_interface.ko (sha256 beddf16075b5c103870d31cc3f36a40a9269180a1e976ca45656d469aa5c8890)",
+  "popsicle OS4.0.6.0 vendor_boot mi_thermal_interface.ko (sha256 10d8d107bca725ab7a24bbcba99de8a081e09b92b7d5a3aa78c7a13fbd8e6315)",
+  "aurora OS3.0.305.0.WNACNXM vendor_boot and vendor_dlkm mi_thermal_interface.ko (sha256 42da01eb57ee2df6c7a6653e145de7b08b76d5df7d6c08c38cbdb929cf5b5bd2)",
+]
+vendor = "xiaomi"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = [
+  "builtin",
+  "module",
+]
+
+[relations]
+optional = ["core/state"]
+replaces_modules = ["mi_thermal_interface"]
+requires = ["rust/lunar"]
+
+[preset]
+enable = "y"
+
+[abi]
+# The panel callback's type must be the one the stock provider checks (kCFI), in every form.
+kcfi_typeid = {
+  ti_panel_event = "0x40116f97",
+}
+# Reviewed exceptions for the built-in form: the stock modules export these with
+# EXPORT_SYMBOL (build_abi.h lists them).
+legacy_symbol_get = [
+  "mca_event:mca_event_block_notify",
+  "mca_smart_charge:mca_smartchg_set_scene",
+  "panel_event_notifier:panel_event_notifier_register",
+  "panel_event_notifier:panel_event_notifier_unregister",
+]
+proc = []
+sysfs = [
+  "/sys/class/thermal/thermal_message/temp_state",
+  "/sys/class/thermal/thermal_message/cpu_limits",
+  "/sys/class/thermal/thermal_message/xpu_upper_level_limit",
+  "/sys/class/thermal/thermal_message/sconfig",
+  "/sys/class/thermal/thermal_message/screen_state",
+  "/sys/class/thermal/thermal_message/boost",
+  "/sys/class/thermal/thermal_message/board_sensor",
+  "/sys/class/thermal/thermal_message/board_sensor_temp",
+  "/sys/class/thermal/thermal_message/board_sensor_second_temp",
+  "/sys/class/thermal/thermal_message/board_sensor_other_temp",
+  "/sys/class/thermal/thermal_message/balance_mode",
+  "/sys/class/thermal/thermal_message/modem_limit",
+  "/sys/class/thermal/thermal_message/wifi_limit",
+  "/sys/class/thermal/thermal_message/flash_state",
+  "/sys/class/thermal/thermal_message/torch_level",
+  "/sys/class/thermal/thermal_message/torch_real_level",
+  "/sys/class/thermal/thermal_message/thermal_max_brightness",
+  "/sys/class/thermal/thermal_message/display_therm_temp",
+  "/sys/class/thermal/thermal_message/voice_limit",
+  "/sys/class/thermal/thermal_message/super_hdr",
+  "/sys/class/thermal/thermal_message/cloud_game",
+  "/sys/class/thermal/thermal_message/dynamic_tj",
+  "/sys/class/thermal/thermal_message/market_download_limit",
+  "/sys/class/thermal/thermal_message/board_sensor_temp_comp",
+  "/sys/class/thermal/thermal_message/poor_modem_limit",
+  "/sys/class/thermal/thermal_message/cpu_nolimit_temp",
+  "/sys/class/thermal/thermal_message/ntn_limit",
+  "/sys/class/thermal/thermal_message/modem_level",
+  "/sys/class/thermal/thermal_message/special_cpu_limit",
+  "/sys/class/thermal/thermal_message/temp_aware",
+  "/sys/class/thermal/thermal_message/ambient_sensor",
+  "/sys/class/thermal/thermal_message/ambient_sensor_temp",
+  "/sys/class/thermal/thermal_message/boot_complete",
+  "/sys/class/thermal/thermal_message/board_sensor_charge_temp",
+  "/sys/class/thermal/thermal_message/charger_temp",
+  "/sys/class/thermal/thermal_message/usb_online",
+  "/sys/class/thermal/thermal_message/mi_thermal_qos_level",
+  "/sys/class/thermal/power_save/powersave_mode",
+  "/sys/class/thermal/power_save/power_level",
+]
+
+[integrate]
+headers = {
+  "include/linux/lunar_optional_abi.h" = "build_abi.h",
+  "include/lunar/xiaomi/mi_thermal_providers.h" = "vendor_api.h",
+}
+
+# The HyperOS 3 form, the only one on android17-6.18, needs no kernel patch.
+patches = {
+  "android16-6.12" = ["patches/android16-6.12/0001-thermal-reference-lookup.patch"],
+  "android17-6.18" = [],
+}

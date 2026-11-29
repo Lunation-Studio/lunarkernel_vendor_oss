@@ -1,0 +1,12 @@
+object = [
+  {
+    name = "gpio_mi_t1",
+    sources = [
+      "gpio_mi_t1_main.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]

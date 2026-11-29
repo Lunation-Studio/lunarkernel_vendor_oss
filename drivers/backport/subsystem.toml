@@ -1,0 +1,5 @@
+description = """
+Mainline driver and ALSA fixes carried as built-in patches that leave
+the KMI unchanged.
+"""
+title = "Mainline backports"

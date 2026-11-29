@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergey Senozhatsky <senozhatsky@chromium.org>
+Date: Tue, 5 Aug 2025 19:19:29 +0900
+Subject: [PATCH 1/2] zram: protect recomp_algorithm_show() with ->init_lock
+
+sysfs handlers should be called under ->init_lock and are not supposed to
+unlock it until return, otherwise e.g.  a concurrent reset() can occur.
+There is one handler that breaks that rule: recomp_algorithm_show().
+
+Move ->init_lock handling outside of __comp_algorithm_show() (also drop it
+and call zcomp_available_show() directly) so that the entire
+recomp_algorithm_show() loop is protected by the lock, as opposed to
+protecting individual iterations.
+
+The patch does not need to go to -stable, as it does not fix any
+runtime errors (at least I can't think of any).  It makes
+recomp_algorithm_show() "atomic" w.r.t.  zram reset() (just like the
+rest of zram sysfs show() handlers), that's a pretty minor change.
+
+Link: https://lkml.kernel.org/r/20250805101946.1774112-1-senozhatsky@chromium.org
+Signed-off-by: Sergey Senozhatsky <senozhatsky@chromium.org>
+Reported-by: Seyediman Seyedarab <imandevel@gmail.com>
+Suggested-by: Seyediman Seyedarab <imandevel@gmail.com>
+Cc: Jens Axboe <axboe@kernel.dk>
+Cc: Minchan Kim <minchan@kernel.org>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit 7cbce1eaeb783af9e88fc5cebe9b18d46d9030bd)
+[lunar: Retain ACK two-argument zcomp_available_show and existing buffer offsets and formatting while widening init_lock coverage.]
+---
+ drivers/block/zram/zram_drv.c | 22 ++++++++--------------
+ 1 file changed, 8 insertions(+), 14 deletions(-)
+
+diff --git a/drivers/block/zram/zram_drv.c b/drivers/block/zram/zram_drv.c
+index 55f52f917..d8cb07b8c 100644
+--- a/drivers/block/zram/zram_drv.c
++++ b/drivers/block/zram/zram_drv.c
+@@ -1955,17 +1955,6 @@ static void comp_algorithm_set(struct zram *zram, u32 prio, const char *alg)
+ 	zram->comp_algs[prio] = alg;
+ }
+ 
+-static ssize_t __comp_algorithm_show(struct zram *zram, u32 prio, char *buf)
+-{
+-	ssize_t sz;
+-
+-	down_read(&zram->init_lock);
+-	sz = zcomp_available_show(zram->comp_algs[prio], buf);
+-	up_read(&zram->init_lock);
+-
+-	return sz;
+-}
+-
+ static int __comp_algorithm_store(struct zram *zram, u32 prio, const char *buf)
+ {
+ 	char *compressor;
+@@ -2099,8 +2088,12 @@ static ssize_t comp_algorithm_show(struct device *dev,
+ 				   char *buf)
+ {
+ 	struct zram *zram = dev_to_zram(dev);
++	ssize_t sz;
+ 
+-	return __comp_algorithm_show(zram, ZRAM_PRIMARY_COMP, buf);
++	down_read(&zram->init_lock);
++	sz = zcomp_available_show(zram->comp_algs[ZRAM_PRIMARY_COMP], buf);
++	up_read(&zram->init_lock);
++	return sz;
+ }
+ 
+ static ssize_t comp_algorithm_store(struct device *dev,
+@@ -2124,14 +2117,15 @@ static ssize_t recomp_algorithm_show(struct device *dev,
+ 	ssize_t sz = 0;
+ 	u32 prio;
+ 
++	down_read(&zram->init_lock);
+ 	for (prio = ZRAM_SECONDARY_COMP; prio < ZRAM_MAX_COMPS; prio++) {
+ 		if (!zram->comp_algs[prio])
+ 			continue;
+ 
+ 		sz += scnprintf(buf + sz, PAGE_SIZE - sz - 2, "#%d: ", prio);
+-		sz += __comp_algorithm_show(zram, prio, buf + sz);
++		sz += zcomp_available_show(zram->comp_algs[prio], buf + sz);
+ 	}
+-
++	up_read(&zram->init_lock);
+ 	return sz;
+ }
+ 
+-- 
+2.43.0
+

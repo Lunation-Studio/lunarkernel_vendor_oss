@@ -1,0 +1,3 @@
+# vendor: security/selinux/legacy_firmware_load/build.toml
+
+# No object: the feature is the option and the patch to security/selinux.

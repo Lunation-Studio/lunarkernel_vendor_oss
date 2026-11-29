@@ -1,0 +1,354 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cloud_Yun <yunfeng66645@gmail.com>
+Date: Sat, 14 Nov 2026 12:00:00 +0900
+Subject: [PATCH] block: add the xiaomi sfi tag limit
+
+The Xiaomi stock 6.12 kernel can keep tasks of the "background" cpuset
+from taking the last free tags of a queue (lunar/block/sfi_tag_limit):
+
+- blk_alloc_queue() hangs a box with the limit state (a flag and a
+  threshold, both 0) off q->android_oem_data1; a failed allocation leaves
+  only the limit off, blk_free_queue() frees it
+- /sys/block/<dev>/queue/sfi_tag_limit (0 or 1) and
+  sfi_tag_limit_threshold (clamped to nr_requests when written), on all
+  queues, with the stock messages, formats and errors
+- blk_mq_get_tag() hands out no tag to a task whose cpuset name starts
+  with "background" while at most threshold of nr_requests tags are free;
+  blocking callers retry after msleep(3) in __blk_mq_alloc_requests().
+  Unlike the stock kernel, an idle bitmap always hands out a tag, so that
+  a threshold of nr_requests cannot keep those tasks retrying forever, and
+  the cpuset name is copied with cgroup_name() (kernfs frees a renamed
+  node's old name without waiting for RCU), only once the tag counts call
+  for the limit, in lunar_sfi_background_task() (lunar/block/sfi_tag_limit/
+  sfi.c): the cgroup types it needs would change the CRCs of the symbols
+  exported from blk-mq-tag.c
+- max_discard_segments becomes writable as in the stock kernel: only 1 is
+  accepted, and only a limit of at least 16 is lowered to 1; it goes
+  through the queue limits update instead of writing q->limits directly
+
+No exported symbol or KMI type changes.
+
+Signed-off-by: Cloud_Yun <yunfeng66645@gmail.com>
+---
+ block/blk-core.c   |  35 ++++++++++++++++
+ block/blk-mq-tag.c |  35 ++++++++++++++++
+ block/blk-sysfs.c  | 121 +++++++++++++++++++++++++++++++++++++++++++++++++++++
+ block/blk.h        |  32 ++++++++++++++
+ 4 files changed, 223 insertions(+)
+
+diff --git a/block/blk-core.c b/block/blk-core.c
+index c410e0f..8713c73 100644
+--- a/block/blk-core.c
++++ b/block/blk-core.c
+@@ -262,9 +262,39 @@ static void blk_free_queue_rcu(struct rcu_head *rcu_head)
+ 	kmem_cache_free(blk_requestq_cachep, q);
+ }
+ 
++#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++static struct blk_sfi_box *blk_sfi_alloc(void)
++{
++	struct blk_sfi_box *box = kzalloc(sizeof(*box), GFP_KERNEL);
++
++	if (!box)
++		return NULL;
++	box->sfi = kzalloc(sizeof(*box->sfi), GFP_KERNEL);
++	if (!box->sfi) {
++		kfree(box);
++		return NULL;
++	}
++	return box;
++}
++
++static void blk_sfi_free(struct request_queue *q)
++{
++	struct blk_sfi_box *box =
++		(struct blk_sfi_box *)(unsigned long)q->android_oem_data1;
++
++	if (box) {
++		kfree(box->sfi);
++		kfree(box);
++	}
++}
++#endif
++
+ static void blk_free_queue(struct request_queue *q)
+ {
+ 	blk_free_queue_stats(q->stats);
++#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++	blk_sfi_free(q);
++#endif
+ 	if (queue_is_mq(q))
+ 		blk_mq_release(q);
+ 
+@@ -464,6 +494,11 @@ struct request_queue *blk_alloc_queue(struct queue_limits *lim, int node_id)
+ 	lockdep_init_map(&q->q_lockdep_map, "&q->q_usage_counter(queue)",
+ 			 &q->q_lock_cls_key, 0);
+ 
++#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++	/* as in the Xiaomi stock kernel, failing leaves only the limit off */
++	q->android_oem_data1 = (unsigned long)blk_sfi_alloc();
++#endif
++
+ 	q->nr_requests = BLKDEV_DEFAULT_RQ;
+ 
+ 	return q;
+diff --git a/block/blk-mq-tag.c b/block/blk-mq-tag.c
+index 72f1bda..9703bd6 100644
+--- a/block/blk-mq-tag.c
++++ b/block/blk-mq-tag.c
+@@ -133,6 +133,36 @@ unsigned long blk_mq_get_tags(struct blk_mq_alloc_data *data, int nr_tags,
+ 	return ret;
+ }
+ 
++#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++/*
++ * Xiaomi SFI tag limit: while it is on, tasks in a cpuset whose name starts
++ * with "background" get no tag from @bt once at most threshold of its
++ * nr_requests are free. Blocking callers then retry after msleep(3) in
++ * __blk_mq_alloc_requests(). Unlike the stock kernel, an idle @bt always
++ * hands out a tag, so a threshold of nr_requests (which the node accepts)
++ * slows those tasks down to one request at a time instead of retrying
++ * forever.
++ */
++static bool blk_sfi_tag_limited(struct blk_mq_alloc_data *data,
++				struct sbitmap_queue *bt)
++{
++	struct request_queue *q = data->q;
++	struct blk_sfi *sfi = blk_sfi(q);
++	unsigned int used;
++
++	if (!sfi || !test_bit(BLK_SFI_TAG_LIMIT, &sfi->flags))
++		return false;
++
++	used = sbitmap_weight(&bt->sb);
++	/* unsigned, as in the stock kernel */
++	if (!used ||
++	    (unsigned int)q->nr_requests - used > READ_ONCE(sfi->threshold))
++		return false;
++
++	return lunar_sfi_background_task();
++}
++#endif
++
+ unsigned int blk_mq_get_tag(struct blk_mq_alloc_data *data)
+ {
+ 	struct blk_mq_tags *tags = blk_mq_tags_from_data(data);
+@@ -154,6 +184,11 @@ unsigned int blk_mq_get_tag(struct blk_mq_alloc_data *data)
+ 		tag_offset = tags->nr_reserved_tags;
+ 	}
+ 
++#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++	if (blk_sfi_tag_limited(data, bt))
++		return BLK_MQ_NO_TAG;
++#endif
++
+ 	tag = __blk_mq_get_tag(data, bt);
+ 	if (tag != BLK_MQ_NO_TAG)
+ 		goto found_tag;
+diff --git a/block/blk-sysfs.c b/block/blk-sysfs.c
+index a5b6bcd..50bf8cd 100644
+--- a/block/blk-sysfs.c
++++ b/block/blk-sysfs.c
+@@ -78,6 +78,89 @@ queue_requests_store(struct gendisk *disk, const char *page, size_t count)
+ 	return ret;
+ }
+ 
++#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++/*
++ * Xiaomi SFI tag limit nodes: messages (KERN_INFO, one ratelimit state per
++ * call site, function names included), formats and errors as in the Xiaomi
++ * stock kernel.
++ */
++#define sfi_info(fmt, ...)						\
++	printk_ratelimited(KERN_INFO "%s %d " fmt, __func__, __LINE__,	\
++			   ##__VA_ARGS__)
++
++static ssize_t sfi_tag_limit_show(struct gendisk *disk, char *page)
++{
++	struct blk_sfi *sfi = blk_sfi(disk->queue);
++
++	if (!sfi) {
++		sfi_info("[error] xiaomi_extra_limit null\n");
++		return -EINVAL;
++	}
++	return sprintf(page, "%lu\n", sfi->flags & BIT(BLK_SFI_TAG_LIMIT));
++}
++
++static ssize_t
++sfi_tag_limit_store(struct gendisk *disk, const char *page, size_t count)
++{
++	struct blk_sfi *sfi = blk_sfi(disk->queue);
++	unsigned long nr = 0;
++	ssize_t ret;
++
++	if (!sfi) {
++		sfi_info("[error] xiaomi_extra_limit null\n");
++		return -EINVAL;
++	}
++
++	ret = queue_var_store(&nr, page, count);
++	if (ret < 0) {
++		sfi_info("[error] nr : %lu\n", nr);
++		return ret;
++	}
++	sfi_info("nr : %lu\n", nr);
++
++	if (nr) {
++		set_bit(BLK_SFI_TAG_LIMIT, &sfi->flags);
++		sfi_info("set_bit sfi_queue_flags : %lx\n", sfi->flags);
++	} else {
++		clear_bit(BLK_SFI_TAG_LIMIT, &sfi->flags);
++		sfi_info("clear_bit sfi_queue_flags : %lx\n", sfi->flags);
++	}
++	return count;
++}
++
++static ssize_t sfi_tag_limit_threshold_show(struct gendisk *disk, char *page)
++{
++	struct blk_sfi *sfi = blk_sfi(disk->queue);
++
++	if (!sfi) {
++		sfi_info("[error] xiaomi_extra_limit null\n");
++		return -EINVAL;
++	}
++	return sprintf(page, "%u\n", READ_ONCE(sfi->threshold));
++}
++
++/* clamped to nr_requests when written, not when nr_requests changes */
++static ssize_t sfi_tag_limit_threshold_store(struct gendisk *disk,
++		const char *page, size_t count)
++{
++	struct blk_sfi *sfi = blk_sfi(disk->queue);
++	unsigned long v;
++	ssize_t ret;
++
++	ret = queue_var_store(&v, page, count);
++	if (!sfi) {
++		sfi_info("[error] xiaomi_extra_limit null\n");
++		return -EINVAL;
++	}
++	if (ret < 0)
++		return ret;
++
++	WRITE_ONCE(sfi->threshold,
++		   min_t(unsigned long, v, disk->queue->nr_requests));
++	return count;
++}
++#endif
++
+ static ssize_t queue_ra_show(struct gendisk *disk, char *page)
+ {
+ 	return queue_var_show(disk->bdi->ra_pages << (PAGE_SHIFT - 10), page);
+@@ -154,6 +237,31 @@ QUEUE_SYSFS_SHOW_CONST(discard_zeroes_data, 0)
+ QUEUE_SYSFS_SHOW_CONST(write_same_max, 0)
+ QUEUE_SYSFS_SHOW_CONST(poll_delay, -1)
+ 
++#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++/*
++ * As in the Xiaomi stock kernel, user space may turn multi-range discards
++ * off: only 1 is accepted, and it takes effect only on a limit of at least
++ * 16 (anything lower is left alone, still returning success). sd and nvme
++ * set the limit again when they revalidate.
++ */
++static int queue_max_discard_segments_store(struct gendisk *disk,
++		const char *page, size_t count, struct queue_limits *lim)
++{
++	unsigned long v;
++	ssize_t ret;
++
++	ret = queue_var_store(&v, page, count);
++	if (ret < 0)
++		return ret;
++	if (v != 1)
++		return -EINVAL;
++
++	if (lim->max_discard_segments >= 16)
++		lim->max_discard_segments = 1;
++	return 0;
++}
++#endif
++
+ static int queue_max_discard_sectors_store(struct gendisk *disk,
+ 		const char *page, size_t count, struct queue_limits *lim)
+ {
+@@ -431,7 +539,11 @@ QUEUE_RO_ENTRY(queue_chunk_sectors, "chunk_sectors");
+ QUEUE_RO_ENTRY(queue_io_min, "minimum_io_size");
+ QUEUE_RO_ENTRY(queue_io_opt, "optimal_io_size");
+ 
++#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++QUEUE_LIM_RW_ENTRY(queue_max_discard_segments, "max_discard_segments");
++#else
+ QUEUE_RO_ENTRY(queue_max_discard_segments, "max_discard_segments");
++#endif
+ QUEUE_RO_ENTRY(queue_discard_granularity, "discard_granularity");
+ QUEUE_RO_ENTRY(queue_max_hw_discard_sectors, "discard_max_hw_bytes");
+ QUEUE_LIM_RW_ENTRY(queue_max_discard_sectors, "discard_max_bytes");
+@@ -448,6 +560,11 @@ QUEUE_RO_ENTRY(queue_max_write_zeroes_sectors, "write_zeroes_max_bytes");
+ QUEUE_RO_ENTRY(queue_zone_append_max, "zone_append_max_bytes");
+ QUEUE_RO_ENTRY(queue_zone_write_granularity, "zone_write_granularity");
+ 
++#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++QUEUE_RW_ENTRY(sfi_tag_limit, "sfi_tag_limit");
++QUEUE_RW_ENTRY(sfi_tag_limit_threshold, "sfi_tag_limit_threshold");
++#endif
++
+ QUEUE_RO_ENTRY(queue_zoned, "zoned");
+ QUEUE_RO_ENTRY(queue_nr_zones, "nr_zones");
+ QUEUE_RO_ENTRY(queue_max_open_zones, "max_open_zones");
+@@ -590,6 +707,10 @@ static struct attribute *queue_attrs[] = {
+ 	&queue_poll_delay_entry.attr,
+ 	&queue_virt_boundary_mask_entry.attr,
+ 	&queue_dma_alignment_entry.attr,
++#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++	&sfi_tag_limit_entry.attr,
++	&sfi_tag_limit_threshold_entry.attr,
++#endif
+ 	NULL,
+ };
+ 
+diff --git a/block/blk.h b/block/blk.h
+index 0913678..1d89df5 100644
+--- a/block/blk.h
++++ b/block/blk.h
+@@ -18,6 +18,38 @@ struct elevator_type;
+ /* Max future timer expiry for timeouts */
+ #define BLK_MAX_TIMEOUT		(5 * HZ)
+ 
++#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++/*
++ * Xiaomi SFI tag limit (block/sfi_tag_limit). As in the Xiaomi stock kernel,
++ * q->android_oem_data1 points to a box that points to the state; either
++ * allocation may have failed, which leaves the limit off.
++ */
++#define BLK_SFI_TAG_LIMIT	0	/* bit in blk_sfi::flags */
++
++struct blk_sfi {
++	unsigned long	flags;
++	unsigned int	threshold;
++};
++
++struct blk_sfi_box {
++	struct blk_sfi	*sfi;
++};
++
++static inline struct blk_sfi *blk_sfi(struct request_queue *q)
++{
++	struct blk_sfi_box *box =
++		(struct blk_sfi_box *)(unsigned long)q->android_oem_data1;
++
++	return box ? box->sfi : NULL;
++}
++
++/*
++ * In lunar/block/sfi_tag_limit/sfi.c, so that the cgroup types it needs do
++ * not change the CRCs of the symbols exported next to blk_mq_get_tag().
++ */
++bool lunar_sfi_background_task(void);	/* keep in sync with sfi.c */
++#endif
++
+ extern struct dentry *blk_debugfs_root;
+ 
+ struct blk_flush_queue {
+-- 
+2.56.0
+

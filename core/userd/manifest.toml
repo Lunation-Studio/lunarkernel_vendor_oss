@@ -1,0 +1,75 @@
+name = "User-space node of the lunar core"
+authors = ["LunarKernel Developers"]
+description = """
+Creates /dev/lunar, the single node of the LunarKernel daemon (one root
+process with CAP_SYS_ADMIN), with fixed-size ioctls grouped by number
+range. Its STATE commands report the category and the thermal level into
+core/state as the provider userd, at priority 5 (generic class), and hand
+in the visible tasks of every display and the system apps, which it keeps
+and, with core/ctx, compares with the visible processes and the top app
+in its counters. Closing the file removes both providers, so every item
+falls back to the next provider or to unknown, and empties both tables.
+Publishes its counters in /sys/kernel/lunar/core/userd/stats.
+"""
+schema = 2
+
+[license]
+# The user-space header carries the syscall note, as the kernel UAPI headers do.
+files = {
+  "uapi/lunar.h" = "GPL-2.0-only WITH Linux-syscall-note",
+}
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[relations]
+# core/ctx, when selected, gives the visible processes and the top app
+# that the visible-task tables are compared with.
+optional = ["core/ctx"]
+requires = [
+  "core/state",
+  "core/stats",
+  "rust/lunar",
+]
+
+[abi]
+dev = ["/dev/lunar (misc, dynamic minor, 0600 root:root)"]
+ioctl = [
+  {
+    name = "LUNAR_HELLO",
+    on = "/dev/lunar",
+    value = "0xc0185901",
+  },
+  {
+    name = "LUNAR_STATE_SET_CATEGORY",
+    on = "/dev/lunar",
+    value = "0x40045910",
+  },
+  {
+    name = "LUNAR_STATE_SET_THERMAL",
+    on = "/dev/lunar",
+    value = "0x40045911",
+  },
+  {
+    name = "LUNAR_STATE_SET_VISIBLE",
+    on = "/dev/lunar",
+    value = "0x42885912",
+  },
+  {
+    name = "LUNAR_STATE_SET_SYSAPP",
+    on = "/dev/lunar",
+    value = "0x44e85913",
+  },
+]
+sysfs = ["/sys/kernel/lunar/core/userd/stats"]
+
+[preset]
+enable = false

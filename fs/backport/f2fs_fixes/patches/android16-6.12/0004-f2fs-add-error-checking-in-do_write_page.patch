@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "mason.zhang" <masonzhang.linuxer@gmail.com>
+Date: Thu, 31 Jul 2025 23:19:17 +0800
+Subject: [PATCH] f2fs: add error checking in do_write_page()
+
+Otherwise, the filesystem may unaware of potential file corruption.
+
+Signed-off-by: mason.zhang <masonzhang.linuxer@gmail.com>
+Reviewed-by: Chao Yu <chao@kernel.org>
+Signed-off-by: Jaegeuk Kim <jaegeuk@kernel.org>
+
+(cherry picked from commit 76bb6a72bc1daa3d973395349f366231768f8877)
+[lunar: Keep the page argument required by ACK f2fs_allocate_data_block while adding the upstream diagnostic.]
+---
+ fs/f2fs/segment.c | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/fs/f2fs/segment.c b/fs/f2fs/segment.c
+index cc5ce8c1a..b068e23ba 100644
+--- a/fs/f2fs/segment.c
++++ b/fs/f2fs/segment.c
+@@ -3964,12 +3964,18 @@ static void do_write_page(struct f2fs_summary *sum, struct f2fs_io_info *fio)
+ 	int seg_type = log_type_to_seg_type(type);
+ 	bool keep_order = (f2fs_lfs_mode(fio->sbi) &&
+ 				seg_type == CURSEG_COLD_DATA);
++	int err;
+ 
+ 	if (keep_order)
+ 		f2fs_down_read(&fio->sbi->io_order_lock);
+ 
+-	if (f2fs_allocate_data_block(fio->sbi, fio->page, fio->old_blkaddr,
+-			&fio->new_blkaddr, sum, type, fio)) {
++	err = f2fs_allocate_data_block(fio->sbi, fio->page, fio->old_blkaddr,
++			&fio->new_blkaddr, sum, type, fio);
++	if (unlikely(err)) {
++		f2fs_err_ratelimited(fio->sbi,
++			"%s Failed to allocate data block, ino:%u, index:%lu, type:%d, old_blkaddr:0x%x, new_blkaddr:0x%x, err:%d",
++			__func__, fio->ino, folio->index, type,
++			fio->old_blkaddr, fio->new_blkaddr, err);
+ 		if (fscrypt_inode_uses_fs_layer_crypto(folio->mapping->host))
+ 			fscrypt_finalize_bounce_page(&fio->encrypted_page);
+ 		folio_end_writeback(folio);
+-- 
+2.43.0
+

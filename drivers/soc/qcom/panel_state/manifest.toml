@@ -1,0 +1,78 @@
+name = "Display state from the Qualcomm panel notifier"
+authors = ["LunarKernel Developers"]
+description = """
+Reports the display state (on, doze, off) to core/state as a SoC-priority
+provider named qcom_panel. It binds the register and unregister functions
+of the stock Qualcomm panel_event_notifier module late, through listed
+legacy slots of rust/lunar, finds the panels of the device tree that the
+display driver registered, and registers a callback for them. The lookup
+runs at init, when the provider module goes live and when a
+qcom,dsi-display device binds or unbinds; there is no timer. Read-only:
+removing it changes no behavior, only the display data goes away.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[relations]
+requires = [
+  "core/state",
+  "core/stats",
+  "rust/lunar",
+]
+
+[integrate]
+headers = {
+  "include/lunar/panel_state.h" = "include/panel_state.h",
+  "include/lunar/panel_state_test.h" = "include/panel_state_test.h",
+}
+
+[abi]
+# The callback's type must be the one the stock trigger calls.
+kcfi_typeid = {
+  lunar_panel_state_event = "0x40116f97",
+}
+# Reviewed exceptions: the stock module exports both with EXPORT_SYMBOL.
+legacy_symbol_get = [
+  "panel_event_notifier:panel_event_notifier_register",
+  "panel_event_notifier:panel_event_notifier_unregister",
+]
+sysfs = ["/sys/kernel/lunar/display/panel_state/stats"]
+
+[params]
+primary_client = {
+  default = 7,
+  description = "Client slot of the primary panel, 0 to 8",
+  perm = 0,
+  type = "uint",
+}
+primary_panel = {
+  description = "DT node name of the primary panel; empty: the only one",
+  perm = 0,
+  type = "string",
+}
+secondary_client = {
+  default = -1,
+  description = "Client slot of the secondary panel, 0 to 8; -1: off",
+  perm = 0,
+  type = "int",
+}
+secondary_panel = {
+  description = "DT node name of the secondary panel",
+  perm = 0,
+  type = "string",
+}
+
+[preset]
+enable = false

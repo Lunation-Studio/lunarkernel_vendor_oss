@@ -1,0 +1,4 @@
+description = """
+Vendor-specific features, one directory per vendor.
+"""
+title = "Vendor features"

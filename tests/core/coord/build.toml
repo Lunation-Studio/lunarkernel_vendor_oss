@@ -1,0 +1,18 @@
+object = [
+  {
+    name = "lunar_coord_test",
+    sources = [
+      "coord_main.rs",
+      "coord_soft.c",
+      "coord_c.c",
+      "coord_boost.c",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]
+
+[flags]
+not_built = ["qemu/coord_client.c"]

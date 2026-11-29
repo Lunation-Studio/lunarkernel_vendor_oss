@@ -1,0 +1,5 @@
+# Verified android16-6.12 r73 exports. Module path is intentionally neutral.
+0x0f1072e9	register_perf_actuator	-	EXPORT_SYMBOL_GPL	
+0x502d188e	register_xr_fbt	-	EXPORT_SYMBOL_GPL	
+0x5f629521	unregister_perf_actuator	-	EXPORT_SYMBOL_GPL	
+0x5f629521	unregister_xr_fbt	-	EXPORT_SYMBOL_GPL	

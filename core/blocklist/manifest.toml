@@ -1,0 +1,55 @@
+# The build fills the names option declared by module_blocklist when the
+# computed blocklist is nonempty, so the preset does not set names.
+
+name = "Kernel-side module blocklist"
+aliases = ["lunar_module_blocklist"]
+authors = ["LunarKernel Developers"]
+description = """
+load_module() skips the modules on the list and returns 0, so user space
+that loads every vendor module keeps working.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[provides]
+module_blocklist = {
+  log = "lunar: module {name} is blocked by the kernel blocklist",
+  option = "names",
+}
+
+[support]
+branches = [
+  "android14-6.1",
+  "android15-6.6",
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[integrate]
+headers = {
+  "include/linux/lunar_module_blocklist.h" = "include/lunar_module_blocklist.h",
+}
+
+patches = {
+  "android14-6.1" = ["patches/android14-6.1/0001-module-skip-modules-on-the-lunar-blocklist.patch"],
+  "android15-6.6" = ["patches/android15-6.6/0001-module-skip-modules-on-the-lunar-blocklist.patch"],
+  "android16-6.12" = [
+    "patches/android16-6.12/0001-module-skip-modules-on-the-lunar-blocklist.patch",
+  ],
+  "android17-6.18" = [
+    "patches/android17-6.18/0001-module-skip-modules-on-the-lunar-blocklist.patch",
+  ],
+}
+
+[preset]
+enable = true
+
+[abi]
+# The list is read from /sys/kernel/lunar/module_blocklist; the node belongs to core/info
+sysfs = []

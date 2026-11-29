@@ -1,0 +1,14 @@
+object = [
+  {
+    name = "mi_memory",
+    sources = [
+      "mi_memory_main.rs",
+      "ffi/native.c",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]
+ffi = ["ffi/"]

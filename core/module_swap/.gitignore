@@ -1,0 +1,4 @@
+# Written by the build tool into the staged copy, never committed.
+/generated_table.h
+/generated_blobs.S
+/blobs/

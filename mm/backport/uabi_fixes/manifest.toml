@@ -1,0 +1,55 @@
+name = "User-visible mm and zram fixes"
+authors = ["LunarKernel Developers"]
+description = """
+Mainline fixes that change what user space sees for bad input:
+memcg v1 cgroup.event_control is no longer world-writable,
+fadvise rejects a negative offset, and the stock zram driver
+rejects algorithm_params after init, rejects an unknown
+recompress type= and resets per-priority params when the
+algorithm changes. Off by default.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = [
+  "Mainline v6.18 72797d218b43 mm/memcg: v1: account event registrations and drop world-writable cgro",
+  "Mainline v7.1 0fd66c343ce7 mm/fadvise: validate offset in generic_fadvise",
+  "Mainline v7.1 241f9005b1c8 zram: do not permit params change after init",
+  "Mainline v7.1 2f529e73d720 zram: reject unrecognized type= values in recompress_store()",
+  "Mainline v7.3 702c5a799db2 zram: reset per-priority params when changing algorithm before init",
+]
+vendor = "mainline"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[relations]
+requires = ["mm/backport/zram_fixes"]
+
+[integrate]
+patches = {
+  "android16-6.12" = [
+    "patches/android16-6.12/0001-mm-memcg-v1-account-event-registrations-and-drop-wor.patch",
+    "patches/android16-6.12/0002-mm-fadvise-validate-offset-in-generic_fadvise.patch",
+    "patches/android16-6.12/0003-zram-do-not-permit-params-change-after-init.patch",
+    "patches/android16-6.12/0004-zram-reject-unrecognized-type-values-in-recompress_s.patch",
+    "patches/android16-6.12/0005-zram-reset-per-priority-params-when-changing-algorit.patch",
+  ],
+  "android17-6.18" = [
+    "patches/android17-6.18/0001-mm-fadvise-validate-offset-in-generic_fadvise.patch",
+    "patches/android17-6.18/0002-zram-do-not-permit-params-change-after-init.patch",
+    "patches/android17-6.18/0003-zram-reject-unrecognized-type-values-in-recompress_s.patch",
+    "patches/android17-6.18/0004-zram-reset-per-priority-params-when-changing-algorit.patch",
+  ],
+}
+
+[preset]
+enable = false

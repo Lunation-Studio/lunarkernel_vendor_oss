@@ -1,0 +1,168 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "JP Kobryn (Meta)" <jp.kobryn@linux.dev>
+Date: Fri, 24 Apr 2026 22:34:17 -0700
+Subject: [PATCH] mm/lruvec: preemptively free dead folios during lru_add drain
+
+Of all observable lruvec lock contention in our fleet, we find that ~24%
+occurs when dead folios are present in lru_add batches at drain time.
+This is wasteful in the sense that the folio is added to the LRU just to
+be immediately removed via folios_put_refs(), incurring two unnecessary
+lock acquisitions.
+
+Eliminate this overhead by preemptively cleaning up dead folios before
+they make it into the LRU.  Use folio_ref_freeze() to filter folios whose
+only remaining refcount is the batch ref.  When dead folios are found,
+move them off the add batch and onto a temporary batch to be freed.
+
+PG_active may be set on a batched folio as well as PG_unevictable (via
+migration path).  Since filtered folios bypass the normal lru_add()
+cleanup, both flags must be cleared before freeing.
+
+During A/B testing on one of our prod instagram workloads (high-frequency
+short-lived requests), the patch intercepted almost all dead folios before
+they entered the LRU.  Data collected using the mm_lru_insertion
+tracepoint shows the effectiveness of the patch:
+
+Per-host LRU add averages at 95% CPU load
+(60 hosts each side, 3 x 60s intervals)
+
+            dead folios/min  total folios/min   dead %
+unpatched:        1,297,785        19,341,986  6.7097%
+patched:                 14        19,039,996  0.0001%
+
+Within this workload, we save ~2.6M lock acquisitions per minute per host
+as a result.
+
+System-wide memory stats improved on the patched side also at 95% CPU load:
+ - direct reclaim scanning reduced 7%
+ - allocation stalls reduced 5.2%
+ - compaction stalls reduced 12.3%
+ - page frees reduced 4.9%
+
+No regressions were observed in requests served per second or request tail
+latency (p99).  Both metrics showed directional improvement at higher CPU
+utilization (comparing 85% to 95%).
+
+Note that tests were performed using classic LRU.
+
+Link: https://lore.kernel.org/20260425053417.351146-1-jp.kobryn@linux.dev
+Signed-off-by: JP Kobryn (Meta) <jp.kobryn@linux.dev>
+Reviewed-by: Matthew Wilcox (Oracle) <willy@infradead.org>
+Acked-by: Shakeel Butt <shakeel.butt@linux.dev>
+Acked-by: Michal Hocko <mhocko@suse.com>
+Cc: Axel Rasmussen <axelrasmussen@google.com>
+Cc: Baoquan He <bhe@redhat.com>
+Cc: Barry Song <baohua@kernel.org>
+Cc: Chris Li <chrisl@kernel.org>
+Cc: Johannes Weiner <hannes@cmpxchg.org>
+Cc: Kairui Song <kasong@tencent.com>
+Cc: Kemeng Shi <shikemeng@huaweicloud.com>
+Cc: Nhat Pham <nphamcs@gmail.com>
+Cc: Rik van Riel <riel@surriel.com>
+Cc: Wei Xu <weixugc@google.com>
+Cc: Yuanchu Xie <yuanchu@google.com>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit 9669b87065a6fe96198f3df2c3d125c5f5c1f210)
+[lunar: ACK names the unlock unlock_page_lruvec_irqrestore(); free a dead folio only while the folios_put_refs free hooks and the lru add and del hooks have no probe (checked per folio), so vendor modules hooked there still see every folio]
+---
+ mm/swap.c | 58 ++++++++++++++++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 57 insertions(+), 1 deletion(-)
+
+diff --git a/mm/swap.c b/mm/swap.c
+index c39d67a3e..22c9aeabe 100644
+--- a/mm/swap.c
++++ b/mm/swap.c
+@@ -158,18 +158,63 @@ static void lru_add(struct lruvec *lruvec, struct folio *folio)
+ 	trace_mm_lru_insertion(folio);
+ }
+ 
++/*
++ * [lunar] Dead folios freed during lru_add drain bypass lru_add(),
++ * folios_put_refs() and the LRU removal in __page_cache_release(), so the
++ * vendor hooks there never see them. Keep them on the normal path while any
++ * of those hooks has a probe. Checked per folio, so a probe registered during
++ * a drain sees the folios after it, as with any tracepoint.
++ */
++static inline bool lru_add_can_free_dead(void)
++{
++	return !trace_android_vh_folios_put_direct_free_enabled() &&
++	       !trace_android_vh_lru_gen_add_folio_skip_enabled() &&
++	       !trace_android_vh_lruvec_add_folio_enabled() &&
++	       !trace_android_vh_lru_gen_del_folio_skip_enabled() &&
++	       !trace_android_vh_lruvec_del_folio_enabled();
++}
++
+ static void folio_batch_move_lru(struct folio_batch *fbatch, move_fn_t move_fn)
+ {
+ 	int i;
+ 	struct lruvec *lruvec = NULL;
+ 	unsigned long flags = 0;
++	struct folio_batch free_fbatch;
++	bool is_lru_add = (move_fn == lru_add);
++
++	/*
++	 * If we're adding to the LRU, preemptively filter dead folios. Use
++	 * this dedicated folio batch for temp storage and deferred cleanup.
++	 */
++	if (is_lru_add)
++		folio_batch_init(&free_fbatch);
+ 
+ 	for (i = 0; i < folio_batch_count(fbatch); i++) {
+ 		struct folio *folio = fbatch->folios[i];
+ 
+ 		/* block memcg migration while the folio moves between lru */
+-		if (move_fn != lru_add && !folio_test_clear_lru(folio))
++		if (!is_lru_add && !folio_test_clear_lru(folio))
++			continue;
++
++		/*
++		 * Filter dead folios by moving them from the add batch to the temp
++		 * batch for freeing after this loop.
++		 *
++		 * We're bypassing normal cleanup. Clear flags that are not
++		 * applicable to dead folios.
++		 *
++		 * Since the folio may be part of a huge page, unqueue from
++		 * deferred split list to avoid a dangling list entry.
++		 */
++		if (is_lru_add && lru_add_can_free_dead() &&
++		    folio_ref_freeze(folio, 1)) {
++			__folio_clear_active(folio);
++			__folio_clear_unevictable(folio);
++			folio_unqueue_deferred_split(folio);
++			fbatch->folios[i] = NULL;
++			folio_batch_add(&free_fbatch, folio);
+ 			continue;
++		}
+ 
+ 		folio_lruvec_relock_irqsave(folio, &lruvec, &flags);
+ 		move_fn(lruvec, folio);
+@@ -179,6 +224,13 @@ static void folio_batch_move_lru(struct folio_batch *fbatch, move_fn_t move_fn)
+ 
+ 	if (lruvec)
+ 		unlock_page_lruvec_irqrestore(lruvec, flags);
++
++	/* Cleanup filtered dead folios. */
++	if (is_lru_add && folio_batch_count(&free_fbatch)) {
++		mem_cgroup_uncharge_folios(&free_fbatch);
++		free_unref_folios(&free_fbatch);
++	}
++
+ 	folios_put(fbatch);
+ }
+ 
+@@ -980,6 +1032,10 @@ void folios_put_refs(struct folio_batch *folios, unsigned int *refs)
+ 		unsigned int nr_refs = refs ? refs[i] : 1;
+ 		bool direct_free = false;
+ 
++		/* Folio batch entry may have been preemptively removed during drain. */
++		if (!folio)
++			continue;
++
+ 		if (is_huge_zero_folio(folio))
+ 			continue;
+ 
+-- 
+2.43.0
+

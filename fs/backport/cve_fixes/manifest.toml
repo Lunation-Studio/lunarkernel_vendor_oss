@@ -1,0 +1,44 @@
+name = "VFS security fixes"
+authors = ["LunarKernel Developers"]
+description = """
+Mainline and stable fixes for high-severity CVEs in pipe, exec and coredump
+that the r73 and r66 bases do not carry.
+No struct, export, syscall or sysctl change. On by default.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = [
+  "CVE-2026-98260: Mainline v7.3 acb03d388181 exec: Cleanup POSIX timers right after de_thread() (6.12 hand port, 6.18 hand port)",
+  "CVE-2026-99203: Mainline v7.3 40bb03d3ea6f pipe: preserve existing fasync readers on writer setup failure (6.12 9b0aa2a1d8df, 6.18 4c42ce499ce4)",
+  "CVE-2026-99218: Mainline v7.4-rc1 61d58591aa01 coredump: hold RCU while releasing parked threads (6.12 0fce73efee40, 6.18 16e94ed90b1b)",
+]
+vendor = "mainline"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[integrate]
+patches = {
+  "android16-6.12" = [
+    "patches/android16-6.12/0001-pipe-preserve-existing-fasync-readers-on-writer-setu.patch",
+    "patches/android16-6.12/0002-coredump-hold-RCU-while-releasing-parked-threads.patch",
+    "patches/android16-6.12/0003-exec-Cleanup-POSIX-timers-right-after-de_thread.patch",
+  ],
+  "android17-6.18" = [
+    "patches/android17-6.18/0001-pipe-preserve-existing-fasync-readers-on-writer-setu.patch",
+    "patches/android17-6.18/0002-coredump-hold-RCU-while-releasing-parked-threads.patch",
+    "patches/android17-6.18/0003-exec-Cleanup-POSIX-timers-right-after-de_thread.patch",
+  ],
+}
+
+[preset]
+enable = true

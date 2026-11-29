@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chao Yu <chao@kernel.org>
+Date: Fri, 19 Dec 2025 10:51:04 +0800
+Subject: [PATCH] f2fs: fix to do sanity check on nat entry of quota inode
+
+As Zhiguo reported, nat entry of quota inode could be corrupted:
+
+"ino/block_addr=NULL_ADDR in nid=4 entry"
+
+We'd better to do sanity check on quota inode to detect and record
+nat.blk_addr inconsistency, so that we can have a chance to repair
+it w/ later fsck.
+
+Reported-by: Zhiguo Niu <zhiguo.niu@unisoc.com>
+Signed-off-by: Chao Yu <chao@kernel.org>
+Reviewed-by: Zhiguo Niu <zhiguo.niu@unisoc.com>
+Signed-off-by: Jaegeuk Kim <jaegeuk@kernel.org>
+
+(cherry picked from commit 3cb396a2c7905c3daed0b6b2c5806a95386f4581)
+[lunar: Update the quota-file call in ACK f2fs_mapping_set_large_folio to match the private helper signature.]
+---
+ fs/f2fs/f2fs.h  |  6 +++---
+ fs/f2fs/inode.c |  2 +-
+ fs/f2fs/node.c  | 11 +++++++++++
+ 3 files changed, 15 insertions(+), 4 deletions(-)
+
+diff --git a/fs/f2fs/f2fs.h b/fs/f2fs/f2fs.h
+index f26e19a08..c4867116f 100644
+--- a/fs/f2fs/f2fs.h
++++ b/fs/f2fs/f2fs.h
+@@ -4923,16 +4923,16 @@ static inline bool is_journalled_quota(struct f2fs_sb_info *sbi)
+ 	return false;
+ }
+ 
+-static inline bool f2fs_quota_file(struct inode *inode)
++static inline bool f2fs_quota_file(struct f2fs_sb_info *sbi, nid_t ino)
+ {
+ #ifdef CONFIG_QUOTA
+ 	int i;
+ 
+-	if (!f2fs_sb_has_quota_ino(F2FS_I_SB(inode)))
++	if (!f2fs_sb_has_quota_ino(sbi))
+ 		return false;
+ 
+ 	for (i = 0; i < MAXQUOTAS; i++) {
+-		if (f2fs_qf_ino(F2FS_I_SB(inode)->sb, i) == inode->i_ino)
++		if (f2fs_qf_ino(sbi->sb, i) == ino)
+ 			return true;
+ 	}
+ #endif
+diff --git a/fs/f2fs/inode.c b/fs/f2fs/inode.c
+index 93b76b524..4b2aea6e6 100644
+--- a/fs/f2fs/inode.c
++++ b/fs/f2fs/inode.c
+@@ -571,7 +571,7 @@ static void f2fs_mapping_set_large_folio(struct inode *inode)
+ 
+ 	if (f2fs_compressed_file(inode))
+ 		return;
+-	if (f2fs_quota_file(inode))
++	if (f2fs_quota_file(sbi, inode->i_ino))
+ 		return;
+ 	if (IS_IMMUTABLE(inode) ||
+ 	    (f2fs_exist_written_data(sbi, inode->i_ino, LARGE_FOLIO_INO) &&
+diff --git a/fs/f2fs/node.c b/fs/f2fs/node.c
+index ee93dc489..219738f4a 100644
+--- a/fs/f2fs/node.c
++++ b/fs/f2fs/node.c
+@@ -632,6 +632,17 @@ int f2fs_get_node_info(struct f2fs_sb_info *sbi, nid_t nid,
+ 		return -EFSCORRUPTED;
+ 	}
+ 
++	if (unlikely(f2fs_quota_file(sbi, ni->nid) &&
++		!__is_valid_data_blkaddr(ni->blk_addr))) {
++		set_sbi_flag(sbi, SBI_NEED_FSCK);
++		f2fs_err_ratelimited(sbi,
++			"f2fs_get_node_info of %pS: inconsistent nat entry from qf_ino, "
++			"ino:%u, nid:%u, blkaddr:%u, ver:%u, flag:%u",
++			__builtin_return_address(0),
++			ni->ino, ni->nid, ni->blk_addr, ni->version, ni->flag);
++		f2fs_handle_error(sbi, ERROR_INCONSISTENT_NAT);
++	}
++
+ 	/* cache nat entry */
+ 	if (need_cache)
+ 		cache_nat_entry(sbi, nid, &ne);
+-- 
+2.43.0
+

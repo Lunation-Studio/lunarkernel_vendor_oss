@@ -1,0 +1,59 @@
+# core/info, formerly lunar_info. Built in or as a module; the module name comes from the
+# object name, so it is still lunar_info.ko.
+# lunar_info.c has no hand-written MODULE_* lines; build.toml uses modinfo = "full", so they come from this manifest.
+
+name = "LunarKernel version information in sysfs"
+aliases = ["lunar_info"]
+authors = ["LunarKernel Developers"]
+description = """
+Read-only files under /sys/kernel/lunar/ that tell which LunarKernel
+release is running.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[provides]
+build_info = {}
+
+[support]
+branches = ["*"]
+modes = [
+  "builtin",
+  "module",
+]
+
+[integrate]
+headers = {
+  "include/lunar/info.h" = "include/info.h",
+}
+
+[preset]
+# A tristate takes "y", "m" or "n"; in module mode the build tool makes it m.
+enable = "y"
+
+[abi]
+sysfs = [
+  "/sys/kernel/lunar/version",
+  "/sys/kernel/lunar/flavor",
+  "/sys/kernel/lunar/kmi",
+  "/sys/kernel/lunar/source",
+  "/sys/kernel/lunar/module_blocklist",
+]
+
+[test]
+exists = [
+  "/sys/kernel/lunar/version",
+  "/sys/kernel/lunar/kmi",
+]
+expect = {
+  "/sys/kernel/lunar/flavor" = "flavor",
+  "/sys/kernel/lunar/kmi" = "kmi",
+  "/sys/kernel/lunar/module_blocklist" = "blocklist",
+  "/sys/kernel/lunar/source" = "source",
+  "/sys/kernel/lunar/version" = "version",
+}

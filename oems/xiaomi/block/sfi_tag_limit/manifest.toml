@@ -1,0 +1,42 @@
+name = "Xiaomi SFI tag limit"
+# The old name expands to every feature split out of it.
+aliases = ["lunar_xiaomi_blk"]
+authors = ["LunarKernel Developers"]
+description = """
+SFI tag limit of the Xiaomi stock 6.12 kernel (popsicle OS4.0.0.44):
+background cpusets do not take the last free tags of a request queue.
+"""
+schema = 2
+visibility = "public"
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "reverse"
+basis = ["popsicle OS4.0.0.44 Image"]
+vendor = "xiaomi"
+
+[support]
+branches = ["android16-6.12"]
+modes = ["builtin"]
+
+[relations]
+conflicts = ["block/backport/sysfs_limits_lock"]
+optional = [
+  "core/ctx",
+  "core/stats",
+]
+requires = ["rust/lunar"]
+
+[integrate]
+patches = {
+  "android16-6.12" = ["patches/android16-6.12/0001-block-add-the-xiaomi-sfi-tag-limit.patch"],
+}
+
+[preset]
+enable = true
+
+[abi]
+proc = ["/proc/sys/lunar/block/sfi_tag_limit/bg_source"]
+sysfs = ["/sys/kernel/lunar/block/sfi_tag_limit/stats"]

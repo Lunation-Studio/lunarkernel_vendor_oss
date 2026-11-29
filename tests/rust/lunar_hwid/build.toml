@@ -1,0 +1,23 @@
+object = [
+  {
+    name = "hwid",
+    glue = {
+      entries = [
+        {
+          kind = "export",
+          prototype = "u32 get_hw_country_version(void)",
+        },
+      ],
+      headers = [
+        "linux/lunar_rust_export.h",
+      ],
+    },
+    sources = [
+      "hwid_main.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]

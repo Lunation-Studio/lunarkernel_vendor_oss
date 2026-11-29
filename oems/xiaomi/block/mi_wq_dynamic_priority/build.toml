@@ -1,0 +1,13 @@
+object = [
+  {
+    name = "mi_wq_dynamic_priority",
+    sources = [
+      "main.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]
+ffi = ["ffi/"]

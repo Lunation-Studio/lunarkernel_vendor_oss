@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Yu Kuai <yukuai@fnnas.com>
+Date: Mon, 2 Feb 2026 16:05:17 +0800
+Subject: [PATCH] blk-wbt: fix possible deadlock to nest pcpu_alloc_mutex under
+ q_usage_counter
+
+If wbt is disabled by default and user configures wbt by sysfs, queue
+will be frozen first and then pcpu_alloc_mutex will be held in
+blk_stat_alloc_callback().
+
+Fix this problem by allocating memory first before queue frozen.
+
+Signed-off-by: Yu Kuai <yukuai@fnnas.com>
+Reviewed-by: Nilay Shroff <nilay@linux.ibm.com>
+Reviewed-by: Ming Lei <ming.lei@redhat.com>
+Signed-off-by: Jens Axboe <axboe@kernel.dk>
+
+(cherry picked from commit 41afaeeda5099d9cd07eaa7dc6c3d20c6f1dd9e9)
+[lunar: Keep ACK WBT interfaces and allocate through wbt_init before the outer sysfs freeze, moving that freeze into queue_wb_lat_store around the latency update in block/blk-sysfs.c.]
+---
+ block/blk-sysfs.c | 14 ++++++++++++--
+ 1 file changed, 12 insertions(+), 2 deletions(-)
+
+diff --git a/block/blk-sysfs.c b/block/blk-sysfs.c
+index 17a5f83c6..9a9c7ce5a 100644
+--- a/block/blk-sysfs.c
++++ b/block/blk-sysfs.c
+@@ -534,8 +534,9 @@ static ssize_t queue_wb_lat_store(struct gendisk *disk, const char *page,
+ 	else if (val >= 0)
+ 		val *= 1000ULL;
+ 
++	blk_mq_freeze_queue(q);
+ 	if (wbt_get_min_lat(q) == val)
+-		return count;
++		goto out_unfreeze;
+ 
+ 	/*
+ 	 * Ensure that the queue is idled, in case the latency update
+@@ -547,7 +548,8 @@ static ssize_t queue_wb_lat_store(struct gendisk *disk, const char *page,
+ 	wbt_set_min_lat(q, val);
+ 
+ 	blk_mq_unquiesce_queue(q);
+-
++out_unfreeze:
++	blk_mq_unfreeze_queue(q);
+ 	return count;
+ }
+ 
+@@ -715,6 +717,14 @@ queue_attr_store(struct kobject *kobj, struct attribute *attr,
+ 	}
+ 
+ 	mutex_lock(&q->sysfs_lock);
++#ifdef CONFIG_BLK_WBT
++	/* WBT allocates its per-CPU state before freezing the queue itself. */
++	if (entry == &queue_wb_lat_entry) {
++		res = entry->store(disk, page, length);
++		mutex_unlock(&q->sysfs_lock);
++		return res;
++	}
++#endif
+ 	blk_mq_freeze_queue(q);
+ 	res = entry->store(disk, page, length);
+ 	blk_mq_unfreeze_queue(q);
+-- 
+2.43.0
+

@@ -1,0 +1,12 @@
+object = [
+  {
+    name = "lunar_sync",
+    sources = [
+      "lunar_sync.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]

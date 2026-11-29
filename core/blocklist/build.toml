@@ -1,0 +1,11 @@
+# vendor: core/blocklist/build.toml (draft of the spec section)
+
+object = [
+  {
+    name = "lunar_module_blocklist",
+    sources = [
+      "lunar_module_blocklist.c",
+    ],
+    when = "enable",
+  },
+]

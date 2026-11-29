@@ -1,0 +1,54 @@
+object = [
+  {
+    name = "mpam_arch",
+    sources = [
+      "mpam_arch_main.rs",
+      "ffi/scmi.c",
+    ],
+    when = "enable",
+  },
+
+  {
+    name = "mpam_policy",
+    sources = [
+      "mpam_policy_main.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+bindgen = {
+  functions = [
+    "xiaomi_mpam_lock",
+    "xiaomi_mpam_register_scmi",
+    "xiaomi_mpam_unlock",
+    "xiaomi_mpam_unregister_scmi",
+    "xiaomi_mpam_xfer",
+  ],
+  header = "ffi/mpam.h",
+  vars = [
+    "ARM64_MPAM",
+    "system_cpucaps",
+  ],
+}
+export_c_data = [
+  {
+    name = "mpam_arch_initd",
+    size = 4,
+    source = "ffi/scmi.c",
+  },
+]
+# The headers of the former C arch.c: the types they complete in the export wrappers give the
+# task exports the CRCs that expected-exports.symvers pins.
+export_headers = [
+  "linux/cpu.h",
+  "linux/irqflags.h",
+  "linux/module.h",
+  "linux/sched.h",
+  "linux/smp.h",
+  "asm/cpufeature.h",
+  "asm/sysreg.h",
+]
+extern = ["lunar"]
+ffi = ["ffi/"]

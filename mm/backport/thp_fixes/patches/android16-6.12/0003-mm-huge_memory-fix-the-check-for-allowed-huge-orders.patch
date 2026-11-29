@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Baolin Wang <baolin.wang@linux.alibaba.com>
+Date: Fri, 13 Jun 2025 17:12:19 +0800
+Subject: [PATCH 3/8] mm: huge_memory: fix the check for allowed huge orders in
+ shmem
+
+Shmem already supports mTHP, and shmem_allowable_huge_orders() will return
+the huge orders allowed by shmem.  However, there is no check against the
+'orders' parameter passed by __thp_vma_allowable_orders(), which can lead
+to incorrect check results for __thp_vma_allowable_orders().
+
+For example, when a user wants to check if shmem supports PMD-sized THP by
+thp_vma_allowable_order(), if shmem only enables 64K mTHP, the current
+logic would cause thp_vma_allowable_order() to return true, implying that
+shmem allows PMD-sized THP allocation, which it actually does not.
+
+I don't think this will cause a significant impact on users, and this will
+only have some impact on the shmem THP collapse.  That is to say, even
+though the shmem sysfs setting does not enable the PMD-sized THP, the
+thp_vma_allowable_order() still indicates that shmem allows PMD-sized
+collapse, meaning it might successfully collapse into THP, or it might not
+(for example, thp_vma_suitable_order() check failed in the collapse
+process).  However, this still does not align with the shmem sysfs
+configuration, fix it.
+
+Link: https://lkml.kernel.org/r/529affb3220153d0d5a542960b535cdfc33f51d7.1749804835.git.baolin.wang@linux.alibaba.com
+Fixes: 26c7d8413aaf ("mm: thp: support "THPeligible" semantics for mTHP with anonymous shmem")
+Signed-off-by: Baolin Wang <baolin.wang@linux.alibaba.com>
+Reviewed-by: Lorenzo Stoakes <lorenzo.stoakes@oracle.com>
+Acked-by: Zi Yan <ziy@nvidia.com>
+Acked-by: David Hildenbrand <david@redhat.com>
+Cc: Barry Song <baohua@kernel.org>
+Cc: Dev Jain <dev.jain@arm.com>
+Cc: Liam Howlett <liam.howlett@oracle.com>
+Cc: Mariano Pache <npache@redhat.com>
+Cc: Ryan Roberts <ryan.roberts@arm.com>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit fa493f50df3adaddf9707d14b2f972ddd388f452)
+---
+ mm/huge_memory.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/mm/huge_memory.c b/mm/huge_memory.c
+index cfcb24921..f582b96b9 100644
+--- a/mm/huge_memory.c
++++ b/mm/huge_memory.c
+@@ -156,7 +156,7 @@ unsigned long __thp_vma_allowable_orders(struct vm_area_struct *vma,
+ 	 * own flags.
+ 	 */
+ 	if (!in_pf && shmem_file(vma->vm_file))
+-		return shmem_allowable_huge_orders(file_inode(vma->vm_file),
++		return orders & shmem_allowable_huge_orders(file_inode(vma->vm_file),
+ 						   vma, vma->vm_pgoff, 0,
+ 						   !enforce_sysfs);
+ 
+-- 
+2.43.0
+

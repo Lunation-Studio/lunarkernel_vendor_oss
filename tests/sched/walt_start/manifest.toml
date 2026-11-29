@@ -1,0 +1,38 @@
+name = "Start of the built-in WALT"
+authors = ["LunarKernel Developers"]
+description = """
+Test fixture for the built-in form of kernel/sched/walt in QEMU. On a phone
+the first load of the stock sched-walt.ko, which the kernel blocklist stops,
+starts the built-in WALT. QEMU has no stock modules and the build refuses a
+module of ours with a blocked name, so a write to
+/proc/lunar_test_walt_start (CAP_SYS_MODULE, as for a module load) runs
+the same start through the blocklist: once, with every later write waiting
+for that one. Only the QEMU test profiles that have no package select it.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[relations]
+requires = [
+  "core/blocklist",
+  "kernel/sched/walt",
+]
+
+[abi]
+# Test interface only: no product profile selects this fixture.
+proc = ["/proc/lunar_test_walt_start"]
+
+[preset]
+enable = true

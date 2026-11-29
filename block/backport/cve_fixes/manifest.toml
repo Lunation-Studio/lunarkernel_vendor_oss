@@ -1,0 +1,32 @@
+name = "Block layer security fix"
+authors = ["LunarKernel Developers"]
+description = """
+Mainline and stable fixes for high-severity CVEs in user space vector validation in bio page extraction
+that the r73 and r66 bases do not carry.
+No struct, export, syscall or sysctl change. Off by default; turn it on in a profile.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = [
+  "CVE-2026-89584: Mainline v7.3 14b007e17881 block: validate user space vectors during extraction (6.18 hand port)",
+]
+vendor = "mainline"
+
+[support]
+branches = ["android17-6.18"]
+modes = ["builtin"]
+
+[integrate]
+patches = {
+  "android17-6.18" = [
+    "patches/android17-6.18/0001-block-validate-user-space-vectors-during-extraction.patch",
+  ],
+}
+
+[preset]
+enable = false

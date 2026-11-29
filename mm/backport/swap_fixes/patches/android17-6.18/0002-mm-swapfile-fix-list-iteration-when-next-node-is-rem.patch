@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Youngjun Park <youngjun.park@lge.com>
+Date: Thu, 27 Nov 2025 19:03:02 +0900
+Subject: [PATCH 2/4] mm/swapfile: fix list iteration when next node is removed
+ during discard
+
+Patch series "mm/swapfile: fix and cleanup swap list iterations", v2.
+
+This series fixes a potential list iteration issue in swap_sync_discard()
+when devices are removed, and includes a cleanup for
+__folio_throttle_swaprate().
+
+This patch (of 2):
+
+When the next node is removed from the plist (e.g.  by swapoff),
+plist_del() makes the node point to itself, causing the iteration to loop
+on the same entry indefinitely.
+
+Add a plist_node_empty() check to detect this case and restart iteration,
+allowing swap_sync_discard() to continue processing remaining swap devices
+that still have pending discard entries.
+
+Additionally, switch from swap_avail_lock/swap_avail_head to
+swap_lock/swap_active_head so that iteration is only affected by swapoff
+operations rather than frequent availability changes, reducing exceptional
+condition checks and lock contention.
+
+Link: https://lkml.kernel.org/r/20251127100303.783198-1-youngjun.park@lge.com
+Link: https://lkml.kernel.org/r/20251127100303.783198-2-youngjun.park@lge.com
+Fixes: 686ea517f471 ("mm, swap: do not perform synchronous discard during allocation")
+Signed-off-by: Youngjun Park <youngjun.park@lge.com>
+Suggested-by: Kairui Song <kasong@tencent.com>
+Acked-by: Kairui Song <kasong@tencent.com>
+Reviewed-by: Baoquan He <bhe@redhat.com>
+Cc: Barry Song <baohua@kernel.org>
+Cc: Chris Li <chrisl@kernel.org>
+Cc: Kemeng Shi <shikemeng@huaweicloud.com>
+Cc: Nhat Pham <nphamcs@gmail.com>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit f9e82f99b3771eef396dbf97e0f3c76e20af60dd)
+[lunar: Replace ACK NUMA availability-list iteration with the existing global active list and remove the unused nid variable to preserve upstream discard restart semantics.]
+---
+ mm/swapfile.c | 15 +++++++++------
+ 1 file changed, 9 insertions(+), 6 deletions(-)
+
+diff --git a/mm/swapfile.c b/mm/swapfile.c
+index 5aa54a355..d1b98057d 100644
+--- a/mm/swapfile.c
++++ b/mm/swapfile.c
+@@ -1407,12 +1407,12 @@ static bool swap_alloc_slow(swp_entry_t *entry,
+ static bool swap_sync_discard(void)
+ {
+ 	bool ret = false;
+-	int nid = numa_node_id();
+ 	struct swap_info_struct *si, *next;
+ 
+-	spin_lock(&swap_avail_lock);
+-	plist_for_each_entry_safe(si, next, &swap_avail_heads[nid], avail_lists[nid]) {
+-		spin_unlock(&swap_avail_lock);
++	spin_lock(&swap_lock);
++start_over:
++	plist_for_each_entry_safe(si, next, &swap_active_head, list) {
++		spin_unlock(&swap_lock);
+ 		if (get_swap_device_info(si)) {
+ 			if (si->flags & SWP_PAGE_DISCARD)
+ 				ret = swap_do_scheduled_discard(si);
+@@ -1420,9 +1420,12 @@ static bool swap_sync_discard(void)
+ 		}
+ 		if (ret)
+ 			return true;
+-		spin_lock(&swap_avail_lock);
++
++		spin_lock(&swap_lock);
++		if (plist_node_empty(&next->list))
++			goto start_over;
+ 	}
+-	spin_unlock(&swap_avail_lock);
++	spin_unlock(&swap_lock);
+ 
+ 	return false;
+ }
+-- 
+2.43.0
+

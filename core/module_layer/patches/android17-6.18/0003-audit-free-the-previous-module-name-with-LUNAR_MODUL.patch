@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cloud_Yun <yunfeng66645@gmail.com>
+Date: Sat, 14 Nov 2026 17:13:50 +0000
+Subject: [PATCH 3/3] audit: free the previous module name with LUNAR_MODULE_BATCH
+
+The batch loader of lunar/core/module_layer loads modules from the init
+of another module, so load_module() runs several times inside one
+finit_module() syscall and __audit_log_kern_module() overwrites
+context->module.name each time, leaking the earlier copies. Free the
+previous name first when the context already holds a KERN_MODULE
+record. The syscall record keeps the last name; the batch loader logs
+one standalone KERN_MODULE record per module it loads.
+
+No change without CONFIG_LUNAR_MODULE_BATCH.
+
+Signed-off-by: Cloud_Yun <yunfeng66645@gmail.com>
+---
+ kernel/auditsc.c | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/kernel/auditsc.c b/kernel/auditsc.c
+index d196614..71ca0c6 100644
+--- a/kernel/auditsc.c
++++ b/kernel/auditsc.c
+@@ -2843,6 +2843,17 @@ void __audit_log_kern_module(const char *name)
+ {
+ 	struct audit_context *context = audit_context();
+ 
++#ifdef CONFIG_LUNAR_MODULE_BATCH
++	/*
++	 * The batch loader of lunar/core/module_layer loads modules from the
++	 * init of another module, inside one finit_module() syscall: free the
++	 * name of the previous load instead of leaking it. The batch loader
++	 * logs one standalone record per module. module shares a union with
++	 * the other record types, so only free it when it holds a name.
++	 */
++	if (context->type == AUDIT_KERN_MODULE)
++		kfree(context->module.name);
++#endif
+ 	context->module.name = kstrdup(name, GFP_KERNEL);
+ 	if (!context->module.name)
+ 		audit_log_lost("out of memory in __audit_log_kern_module");
+-- 
+2.43.0
+

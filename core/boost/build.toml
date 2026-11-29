@@ -1,0 +1,15 @@
+object = [
+  {
+    name = "lunar_boost",
+    sources = [
+      "lunar_boost.c",
+    ],
+    when = "enable",
+  },
+]
+
+[flags]
+# lunar_boost_trace.h is included through TRACE_INCLUDE_PATH ".".
+kbuild_extra = """
+CFLAGS_lunar_boost.o += -I$(src)
+"""

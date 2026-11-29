@@ -1,0 +1,320 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Yu Kuai <yukuai@fnnas.com>
+Date: Sat, 14 Feb 2026 13:43:50 +0800
+Subject: [PATCH] blk-mq: use NOIO context to prevent deadlock during debugfs
+ creation
+
+Creating debugfs entries can trigger fs reclaim, which can enter back
+into the block layer request_queue. This can cause deadlock if the
+queue is frozen.
+
+Previously, a WARN_ON_ONCE check was used in debugfs_create_files()
+to detect this condition, but it was racy since the queue can be frozen
+from another context at any time.
+
+Introduce blk_debugfs_lock()/blk_debugfs_unlock() helpers that combine
+the debugfs_mutex with memalloc_noio_save()/restore() to prevent fs
+reclaim from triggering block I/O. Also add blk_debugfs_lock_nomemsave()
+and blk_debugfs_unlock_nomemrestore() variants for callers that don't
+need NOIO protection (e.g., debugfs removal or read-only operations).
+
+Replace all raw debugfs_mutex lock/unlock pairs with these helpers,
+using the _nomemsave/_nomemrestore variants where appropriate.
+
+Reported-by: Yi Zhang <yi.zhang@redhat.com>
+Closes: https://lore.kernel.org/all/CAHj4cs9gNKEYAPagD9JADfO5UH+OiCr4P7OO2wjpfOYeM-RV=A@mail.gmail.com/
+Reported-by: Shinichiro Kawasaki <shinichiro.kawasaki@wdc.com>
+Closes: https://lore.kernel.org/all/aYWQR7CtYdk3K39g@shinmob/
+Suggested-by: Christoph Hellwig <hch@lst.de>
+Signed-off-by: Yu Kuai <yukuai@fnnas.com>
+Reviewed-by: Nilay Shroff <nilay@linux.ibm.com>
+Signed-off-by: Jens Axboe <axboe@kernel.dk>
+
+(cherry picked from commit dfe48ea179733be948c432f6af2fc3913cf5dd28)
+[lunar: Adapt NOIO scopes to ACK scheduler registration and legacy blktrace setup/ioctl paths, retaining the existing hctx locking scheme and rq-qos scope from the preceding fix.]
+---
+ block/blk-mq-debugfs.c  |  2 ++
+ block/blk-mq-sched.c    | 17 +++++++++--------
+ block/blk-sysfs.c       |  9 +++++----
+ block/blk.h             | 32 ++++++++++++++++++++++++++++++++
+ kernel/trace/blktrace.c | 27 +++++++++++++++------------
+ 5 files changed, 63 insertions(+), 24 deletions(-)
+
+diff --git a/block/blk-mq-debugfs.c b/block/blk-mq-debugfs.c
+index 5463697a8..16709af0a 100644
+--- a/block/blk-mq-debugfs.c
++++ b/block/blk-mq-debugfs.c
+@@ -712,9 +712,11 @@ void blk_mq_debugfs_register_hctxs(struct request_queue *q)
+ {
+ 	struct blk_mq_hw_ctx *hctx;
+ 	unsigned long i;
++	unsigned int memflags = memalloc_noio_save();
+ 
+ 	queue_for_each_hw_ctx(q, hctx, i)
+ 		blk_mq_debugfs_register_hctx(q, hctx);
++	memalloc_noio_restore(memflags);
+ }
+ 
+ void blk_mq_debugfs_unregister_hctxs(struct request_queue *q)
+diff --git a/block/blk-mq-sched.c b/block/blk-mq-sched.c
+index 451a2c1f1..bb56ea874 100644
+--- a/block/blk-mq-sched.c
++++ b/block/blk-mq-sched.c
+@@ -441,6 +441,7 @@ static int blk_mq_init_sched_shared_tags(struct request_queue *queue)
+ int blk_mq_init_sched(struct request_queue *q, struct elevator_type *e)
+ {
+ 	unsigned int flags = q->tag_set->flags;
++	unsigned int memflags;
+ 	struct blk_mq_hw_ctx *hctx;
+ 	struct elevator_queue *eq;
+ 	unsigned long i;
+@@ -470,9 +471,9 @@ int blk_mq_init_sched(struct request_queue *q, struct elevator_type *e)
+ 	if (ret)
+ 		goto err_free_map_and_rqs;
+ 
+-	mutex_lock(&q->debugfs_mutex);
++	memflags = blk_debugfs_lock(q);
+ 	blk_mq_debugfs_register_sched(q);
+-	mutex_unlock(&q->debugfs_mutex);
++	blk_debugfs_unlock(q, memflags);
+ 
+ 	queue_for_each_hw_ctx(q, hctx, i) {
+ 		if (e->ops.init_hctx) {
+@@ -485,9 +486,9 @@ int blk_mq_init_sched(struct request_queue *q, struct elevator_type *e)
+ 				return ret;
+ 			}
+ 		}
+-		mutex_lock(&q->debugfs_mutex);
++		memflags = blk_debugfs_lock(q);
+ 		blk_mq_debugfs_register_sched_hctx(q, hctx);
+-		mutex_unlock(&q->debugfs_mutex);
++		blk_debugfs_unlock(q, memflags);
+ 	}
+ 
+ 	return 0;
+@@ -528,9 +529,9 @@ void blk_mq_exit_sched(struct request_queue *q, struct elevator_queue *e)
+ 	unsigned int flags = 0;
+ 
+ 	queue_for_each_hw_ctx(q, hctx, i) {
+-		mutex_lock(&q->debugfs_mutex);
++		blk_debugfs_lock_nomemsave(q);
+ 		blk_mq_debugfs_unregister_sched_hctx(hctx);
+-		mutex_unlock(&q->debugfs_mutex);
++		blk_debugfs_unlock_nomemrestore(q);
+ 
+ 		if (e->type->ops.exit_hctx && hctx->sched_data) {
+ 			e->type->ops.exit_hctx(hctx, i);
+@@ -539,9 +540,9 @@ void blk_mq_exit_sched(struct request_queue *q, struct elevator_queue *e)
+ 		flags = hctx->flags;
+ 	}
+ 
+-	mutex_lock(&q->debugfs_mutex);
++	blk_debugfs_lock_nomemsave(q);
+ 	blk_mq_debugfs_unregister_sched(q);
+-	mutex_unlock(&q->debugfs_mutex);
++	blk_debugfs_unlock_nomemrestore(q);
+ 
+ 	if (e->type->ops.exit_sched)
+ 		e->type->ops.exit_sched(e);
+diff --git a/block/blk-sysfs.c b/block/blk-sysfs.c
+index 9a9c7ce5a..fc6907e33 100644
+--- a/block/blk-sysfs.c
++++ b/block/blk-sysfs.c
+@@ -758,13 +758,13 @@ static void blk_debugfs_remove(struct gendisk *disk)
+ {
+ 	struct request_queue *q = disk->queue;
+ 
+-	mutex_lock(&q->debugfs_mutex);
++	blk_debugfs_lock_nomemsave(q);
+ 	blk_trace_shutdown(q);
+ 	debugfs_remove_recursive(q->debugfs_dir);
+ 	q->debugfs_dir = NULL;
+ 	q->sched_debugfs_dir = NULL;
+ 	q->rqos_debugfs_dir = NULL;
+-	mutex_unlock(&q->debugfs_mutex);
++	blk_debugfs_unlock_nomemrestore(q);
+ }
+ 
+ /**
+@@ -774,6 +774,7 @@ static void blk_debugfs_remove(struct gendisk *disk)
+ int blk_register_queue(struct gendisk *disk)
+ {
+ 	struct request_queue *q = disk->queue;
++	unsigned int memflags;
+ 	int ret;
+ 
+ 	mutex_lock(&q->sysfs_dir_lock);
+@@ -789,11 +790,11 @@ int blk_register_queue(struct gendisk *disk)
+ 	}
+ 	mutex_lock(&q->sysfs_lock);
+ 
+-	mutex_lock(&q->debugfs_mutex);
++	memflags = blk_debugfs_lock(q);
+ 	q->debugfs_dir = debugfs_create_dir(disk->disk_name, blk_debugfs_root);
+ 	if (queue_is_mq(q))
+ 		blk_mq_debugfs_register(q);
+-	mutex_unlock(&q->debugfs_mutex);
++	blk_debugfs_unlock(q, memflags);
+ 
+ 	ret = disk_register_independent_access_ranges(disk);
+ 	if (ret)
+diff --git a/block/blk.h b/block/blk.h
+index 0913678a5..930a9d896 100644
+--- a/block/blk.h
++++ b/block/blk.h
+@@ -7,6 +7,7 @@
+ #include <linux/lockdep.h>
+ #include <linux/memblock.h>	/* for max_pfn/max_low_pfn */
+ #include <linux/sched/sysctl.h>
++#include <linux/sched/mm.h>
+ #include <linux/timekeeping.h>
+ #include <xen/xen.h>
+ #include "blk-crypto-internal.h"
+@@ -752,4 +753,35 @@ static inline void blk_unfreeze_release_lock(struct request_queue *q)
+ }
+ #endif
+ 
++/*
++ * debugfs directory and file creation can trigger fs reclaim, which can enter
++ * back into the block layer request_queue. This can cause deadlock if the
++ * queue is frozen. Use NOIO context together with debugfs_mutex to prevent fs
++ * reclaim from triggering block I/O.
++ */
++static inline void blk_debugfs_lock_nomemsave(struct request_queue *q)
++{
++	mutex_lock(&q->debugfs_mutex);
++}
++
++static inline void blk_debugfs_unlock_nomemrestore(struct request_queue *q)
++{
++	mutex_unlock(&q->debugfs_mutex);
++}
++
++static inline unsigned int __must_check blk_debugfs_lock(struct request_queue *q)
++{
++	unsigned int memflags = memalloc_noio_save();
++
++	blk_debugfs_lock_nomemsave(q);
++	return memflags;
++}
++
++static inline void blk_debugfs_unlock(struct request_queue *q,
++				      unsigned int memflags)
++{
++	blk_debugfs_unlock_nomemrestore(q);
++	memalloc_noio_restore(memflags);
++}
++
+ #endif /* BLK_INTERNAL_H */
+diff --git a/kernel/trace/blktrace.c b/kernel/trace/blktrace.c
+index 1ca29162d..0c45b9c33 100644
+--- a/kernel/trace/blktrace.c
++++ b/kernel/trace/blktrace.c
+@@ -403,9 +403,9 @@ int blk_trace_remove(struct request_queue *q)
+ {
+ 	int ret;
+ 
+-	mutex_lock(&q->debugfs_mutex);
++	blk_debugfs_lock_nomemsave(q);
+ 	ret = __blk_trace_remove(q);
+-	mutex_unlock(&q->debugfs_mutex);
++	blk_debugfs_unlock_nomemrestore(q);
+ 
+ 	return ret;
+ }
+@@ -642,11 +642,12 @@ int blk_trace_setup(struct request_queue *q, char *name, dev_t dev,
+ 		    struct block_device *bdev,
+ 		    char __user *arg)
+ {
++	unsigned int memflags;
+ 	int ret;
+ 
+-	mutex_lock(&q->debugfs_mutex);
++	memflags = blk_debugfs_lock(q);
+ 	ret = __blk_trace_setup(q, name, dev, bdev, arg);
+-	mutex_unlock(&q->debugfs_mutex);
++	blk_debugfs_unlock(q, memflags);
+ 
+ 	return ret;
+ }
+@@ -705,9 +706,9 @@ int blk_trace_startstop(struct request_queue *q, int start)
+ {
+ 	int ret;
+ 
+-	mutex_lock(&q->debugfs_mutex);
++	blk_debugfs_lock_nomemsave(q);
+ 	ret = __blk_trace_startstop(q, start);
+-	mutex_unlock(&q->debugfs_mutex);
++	blk_debugfs_unlock_nomemrestore(q);
+ 
+ 	return ret;
+ }
+@@ -729,10 +730,11 @@ EXPORT_SYMBOL_GPL(blk_trace_startstop);
+ int blk_trace_ioctl(struct block_device *bdev, unsigned cmd, char __user *arg)
+ {
+ 	struct request_queue *q = bdev_get_queue(bdev);
++	unsigned int memflags;
+ 	int ret, start = 0;
+ 	char b[BDEVNAME_SIZE];
+ 
+-	mutex_lock(&q->debugfs_mutex);
++	memflags = blk_debugfs_lock(q);
+ 
+ 	switch (cmd) {
+ 	case BLKTRACESETUP:
+@@ -759,7 +761,7 @@ int blk_trace_ioctl(struct block_device *bdev, unsigned cmd, char __user *arg)
+ 		break;
+ 	}
+ 
+-	mutex_unlock(&q->debugfs_mutex);
++	blk_debugfs_unlock(q, memflags);
+ 	return ret;
+ }
+ 
+@@ -1768,7 +1770,7 @@ static ssize_t sysfs_blk_trace_attr_show(struct device *dev,
+ 	struct blk_trace *bt;
+ 	ssize_t ret = -ENXIO;
+ 
+-	mutex_lock(&q->debugfs_mutex);
++	blk_debugfs_lock_nomemsave(q);
+ 
+ 	bt = rcu_dereference_protected(q->blk_trace,
+ 				       lockdep_is_held(&q->debugfs_mutex));
+@@ -1789,7 +1791,7 @@ static ssize_t sysfs_blk_trace_attr_show(struct device *dev,
+ 		ret = sprintf(buf, "%llu\n", bt->end_lba);
+ 
+ out_unlock_bdev:
+-	mutex_unlock(&q->debugfs_mutex);
++	blk_debugfs_unlock_nomemrestore(q);
+ 	return ret;
+ }
+ 
+@@ -1800,6 +1802,7 @@ static ssize_t sysfs_blk_trace_attr_store(struct device *dev,
+ 	struct block_device *bdev = dev_to_bdev(dev);
+ 	struct request_queue *q = bdev_get_queue(bdev);
+ 	struct blk_trace *bt;
++	unsigned int memflags;
+ 	u64 value;
+ 	ssize_t ret = -EINVAL;
+ 
+@@ -1819,7 +1822,7 @@ static ssize_t sysfs_blk_trace_attr_store(struct device *dev,
+ 			goto out;
+ 	}
+ 
+-	mutex_lock(&q->debugfs_mutex);
++	memflags = blk_debugfs_lock(q);
+ 
+ 	bt = rcu_dereference_protected(q->blk_trace,
+ 				       lockdep_is_held(&q->debugfs_mutex));
+@@ -1854,7 +1857,7 @@ static ssize_t sysfs_blk_trace_attr_store(struct device *dev,
+ 	}
+ 
+ out_unlock_bdev:
+-	mutex_unlock(&q->debugfs_mutex);
++	blk_debugfs_unlock(q, memflags);
+ out:
+ 	return ret ? ret : count;
+ }
+-- 
+2.43.0
+

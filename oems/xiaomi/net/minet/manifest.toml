@@ -1,0 +1,48 @@
+name = "Xiaomi network flow monitor (Rust)"
+authors = ["LunarKernel Developers"]
+description = "Report per-UID IPv4 and IPv6 network flows and WLAN idle state."
+schema = 2
+visibility = "public"
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "reverse"
+basis = [
+  "aurora OS3.0.305.0 minet.ko",
+  "MiCode dijun-v-oss@0b42621 mi_net/minet",
+]
+vendor = "xiaomi"
+
+[support]
+branches = ["android17-6.18"]
+modes = [
+  "builtin",
+  "module",
+]
+
+[relations]
+replaces_modules = ["minet"]
+requires = ["rust/lunar"]
+
+[abi]
+netlink = [
+  "minet_genl v1, init_net, minet_event multicast group, maxattr=4",
+  "1 set monitored UIDs, 3 set TC enable, 5 set TC list, 6 dump TC, all GENL_ADMIN_PERM and binary attribute 1",
+  "2 flow notification (12-byte header plus 56 bytes per flow), 4 idle notification (48 bytes), attribute 1",
+  "7 TC replies: attribute 1 enable status (12 bytes), 3 config (92 bytes), 4 UID list (8+5*n bytes), 2 dump status (native u32)",
+]
+# init_net IPv4 and IPv6 LOCAL_IN at 1, and LOCAL_OUT at -1.
+# Module alias rtnl-link-minet. No link kind is registered.
+
+[params]
+minet_uid = {
+  default = 1,
+  description = "app uid for minet to monitor",
+  perm = 0o400,
+  type = "int",
+}
+
+[preset]
+enable = "y"

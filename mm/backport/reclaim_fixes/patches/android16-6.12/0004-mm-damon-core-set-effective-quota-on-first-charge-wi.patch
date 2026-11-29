@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SeongJae Park <sj@kernel.org>
+Date: Mon, 15 Sep 2025 20:23:36 -0700
+Subject: [PATCH 04/12] mm/damon/core: set effective quota on first charge
+ window
+
+The effective quota of a scheme is initialized zero, which means there is
+no quota.  It is set based on user-specified time/quota/quota goals.  But
+the later value set is done only from the second charge window.  As a
+result, a scheme having a user-specified quota can work as not having the
+quota (unexpectedly fast) for the first charge window.  In practical and
+common use cases the quota interval is not too long, and the scheme's
+target access pattern is restrictive.  Hence the issue should be modest.
+That said, it is apparently an unintended misbehavior.  Fix the problem by
+setting esz on the first charge window.
+
+Link: https://lkml.kernel.org/r/20250916032339.115817-3-sj@kernel.org
+Fixes: 1cd243030059 ("mm/damon/schemes: implement time quota") # 5.16.x
+Signed-off-by: SeongJae Park <sj@kernel.org>
+Cc: David Hildenbrand <david@redhat.com>
+Cc: Jonathan Corbet <corbet@lwn.net>
+Cc: Joshua Hahn <joshua.hahnjy@gmail.com>
+Cc: Liam Howlett <liam.howlett@oracle.com>
+Cc: Lorenzo Stoakes <lorenzo.stoakes@oracle.com>
+Cc: Michal Hocko <mhocko@suse.com>
+Cc: Mike Rapoport <rppt@kernel.org>
+Cc: Suren Baghdasaryan <surenb@google.com>
+Cc: Vlastimil Babka <vbabka@suse.cz>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit ac93e87c66fd30b6cf328591ea0f09321ab98fac)
+---
+ mm/damon/core.c | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/mm/damon/core.c b/mm/damon/core.c
+index fba782c6a..7429d04f4 100644
+--- a/mm/damon/core.c
++++ b/mm/damon/core.c
+@@ -1605,8 +1605,10 @@ static void damos_adjust_quota(struct damon_ctx *c, struct damos *s)
+ 		return;
+ 
+ 	/* First charge window */
+-	if (!quota->total_charged_sz && !quota->charged_from)
++	if (!quota->total_charged_sz && !quota->charged_from) {
+ 		quota->charged_from = jiffies;
++		damos_set_effective_quota(quota);
++	}
+ 
+ 	/* New charge window starts */
+ 	if (time_after_eq(jiffies, quota->charged_from +
+-- 
+2.43.0
+

@@ -1,0 +1,5 @@
+description = """
+Rust code for LunarKernel modules: the lunar crate, which adds driver abstractions next to the
+kernel crate without changing it.
+"""
+title = "Rust support"

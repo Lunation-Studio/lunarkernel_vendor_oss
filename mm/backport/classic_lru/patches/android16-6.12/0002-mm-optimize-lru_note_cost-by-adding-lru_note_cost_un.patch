@@ -1,0 +1,149 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hugh Dickins <hughd@google.com>
+Date: Sun, 13 Jul 2025 12:57:18 -0700
+Subject: [PATCH 2/8] mm: optimize lru_note_cost() by adding
+ lru_note_cost_unlock_irq()
+
+Dropping a lock, just to demand it again for an afterthought, cannot be
+good if contended: convert lru_note_cost() to lru_note_cost_unlock_irq().
+
+[hughd@google.com: delete unneeded comment]
+  Link: https://lkml.kernel.org/r/dbf9352a-1ed9-a021-c0c7-9309ac73e174@google.com
+Link: https://lkml.kernel.org/r/21100102-51b6-79d5-03db-1bb7f97fa94c@google.com
+Signed-off-by: Hugh Dickins <hughd@google.com>
+Acked-by: Johannes Weiner <hannes@cmpxchg.org>
+Reviewed-by: Roman Gushchin <roman.gushchin@linux.dev>
+Tested-by: Roman Gushchin <roman.gushchin@linux.dev>
+Reviewed-by: Shakeel Butt <shakeel.butt@linux.dev>
+Cc: David Hildenbrand <david@redhat.com>
+Cc: Lorenzo Stoakes <lorenzo.stoakes@oracle.com>
+Cc: Michal Hocko <mhocko@kernel.org>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit 3865301dc58aec2ab77651bdbf1e55352f50a608)
+[lunar: Declare the new helper in mm/internal.h and retain the public lru_note_cost entry point as a locking wrapper to preserve the ACK interface.]
+---
+ mm/internal.h |  3 +++
+ mm/swap.c     | 41 +++++++++++++++++++++++++++--------------
+ mm/vmscan.c   |  8 +++-----
+ 3 files changed, 33 insertions(+), 19 deletions(-)
+
+diff --git a/mm/internal.h b/mm/internal.h
+index edbcd44ed..c7b34b8ab 100644
+--- a/mm/internal.h
++++ b/mm/internal.h
+@@ -373,6 +373,9 @@ static inline vm_fault_t vmf_anon_prepare(struct vm_fault *vmf)
+ 
+ vm_fault_t do_swap_page(struct vm_fault *vmf);
+ void folio_rotate_reclaimable(struct folio *folio);
++void lru_note_cost_unlock_irq(struct lruvec *lruvec, bool file,
++		unsigned int nr_io, unsigned int nr_rotated)
++		__releases(lruvec->lru_lock);
+ bool __folio_end_writeback(struct folio *folio);
+ void deactivate_file_folio(struct folio *folio);
+ void folio_activate(struct folio *folio);
+diff --git a/mm/swap.c b/mm/swap.c
+index abf8afd5a..eda350b56 100644
+--- a/mm/swap.c
++++ b/mm/swap.c
+@@ -324,8 +324,9 @@ void folio_rotate_reclaimable(struct folio *folio)
+ 	folio_batch_add_and_move(folio, lru_move_tail);
+ }
+ 
+-void lru_note_cost(struct lruvec *lruvec, bool file,
+-		   unsigned int nr_io, unsigned int nr_rotated)
++void lru_note_cost_unlock_irq(struct lruvec *lruvec, bool file,
++		unsigned int nr_io, unsigned int nr_rotated)
++		__releases(lruvec->lru_lock)
+ {
+ 	unsigned long cost;
+ 
+@@ -337,18 +338,14 @@ void lru_note_cost(struct lruvec *lruvec, bool file,
+ 	 * different between them, adjust scan balance for CPU work.
+ 	 */
+ 	cost = nr_io * SWAP_CLUSTER_MAX + nr_rotated;
++	if (!cost) {
++		spin_unlock_irq(&lruvec->lru_lock);
++		return;
++	}
+ 
+-	do {
++	for (;;) {
+ 		unsigned long lrusize;
+ 
+-		/*
+-		 * Hold lruvec->lru_lock is safe here, since
+-		 * 1) The pinned lruvec in reclaim, or
+-		 * 2) From a pre-LRU page during refault (which also holds the
+-		 *    rcu lock, so would be safe even if the page was on the LRU
+-		 *    and could move simultaneously to a new lruvec).
+-		 */
+-		spin_lock_irq(&lruvec->lru_lock);
+ 		/* Record cost event */
+ 		if (file)
+ 			lruvec->file_cost += cost;
+@@ -372,14 +369,30 @@ void lru_note_cost(struct lruvec *lruvec, bool file,
+ 			lruvec->file_cost /= 2;
+ 			lruvec->anon_cost /= 2;
+ 		}
++
+ 		spin_unlock_irq(&lruvec->lru_lock);
+-	} while ((lruvec = parent_lruvec(lruvec)));
++		lruvec = parent_lruvec(lruvec);
++		if (!lruvec)
++			break;
++		spin_lock_irq(&lruvec->lru_lock);
++	}
++}
++
++/* Retain the public entry point for callers that do not hold lru_lock. */
++void lru_note_cost(struct lruvec *lruvec, bool file,
++		   unsigned int nr_io, unsigned int nr_rotated)
++{
++	spin_lock_irq(&lruvec->lru_lock);
++	lru_note_cost_unlock_irq(lruvec, file, nr_io, nr_rotated);
+ }
+ 
+ void lru_note_cost_refault(struct folio *folio)
+ {
+-	lru_note_cost(folio_lruvec(folio), folio_is_file_lru(folio),
+-		      folio_nr_pages(folio), 0);
++	struct lruvec *lruvec;
++
++	lruvec = folio_lruvec_lock_irq(folio);
++	lru_note_cost_unlock_irq(lruvec, folio_is_file_lru(folio),
++				folio_nr_pages(folio), 0);
+ }
+ 
+ static void lru_activate(struct lruvec *lruvec, struct folio *folio)
+diff --git a/mm/vmscan.c b/mm/vmscan.c
+index c5138058c..b4f43cddb 100644
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -2172,9 +2172,9 @@ static unsigned long shrink_inactive_list(unsigned long nr_to_scan,
+ 		__count_vm_events(item, nr_reclaimed);
+ 	__count_memcg_events(lruvec_memcg(lruvec), item, nr_reclaimed);
+ 	__count_vm_events(PGSTEAL_ANON + file, nr_reclaimed);
+-	spin_unlock_irq(&lruvec->lru_lock);
+ 
+-	lru_note_cost(lruvec, file, stat.nr_pageout, nr_scanned - nr_reclaimed);
++	lru_note_cost_unlock_irq(lruvec, file, stat.nr_pageout,
++				 nr_scanned - nr_reclaimed);
+ 
+ 	handle_reclaim_writeback(nr_taken, pgdat, sc, &stat);
+ 	sc->nr.unqueued_dirty += stat.nr_unqueued_dirty;
+@@ -2312,10 +2312,8 @@ static void shrink_active_list(unsigned long nr_to_scan,
+ 	__count_memcg_events(lruvec_memcg(lruvec), PGDEACTIVATE, nr_deactivate);
+ 
+ 	__mod_node_page_state(pgdat, NR_ISOLATED_ANON + file, -nr_taken);
+-	spin_unlock_irq(&lruvec->lru_lock);
+ 
+-	if (nr_rotated)
+-		lru_note_cost(lruvec, file, 0, nr_rotated);
++	lru_note_cost_unlock_irq(lruvec, file, 0, nr_rotated);
+ 	trace_mm_vmscan_lru_shrink_active(pgdat->node_id, nr_taken, nr_activate,
+ 			nr_deactivate, nr_rotated, sc->priority, file);
+ }
+-- 
+2.43.0
+

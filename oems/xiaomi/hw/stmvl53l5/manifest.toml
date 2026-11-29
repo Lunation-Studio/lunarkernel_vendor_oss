@@ -1,0 +1,94 @@
+name = "Xiaomi ST VL53L5 and VL53L8 time-of-flight sensor (Rust)"
+authors = ["LunarKernel Developers"]
+description = "Xiaomi stock ranging ioctl ABI and ST VL53L5/L8 SPI and I2C sensor control."
+schema = 2
+visibility = "public"
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "reverse"
+basis = ["Aurora stock GPL stmvl53l5.ko and the independent C reconstruction verified on aurora"]
+vendor = "xiaomi"
+
+[support]
+branches = ["android17-6.18"]
+modes = [
+  "builtin",
+  "module",
+]
+
+[relations]
+replaces_modules = ["stmvl53l5"]
+requires = ["rust/lunar"]
+
+[boot]
+# Like the stock driver, the SPI ID has no module device table, so the module carries no SPI alias.
+binds = {
+  i2c = ["stmvl53l5"],
+  spi = ["stmvl53l5"],
+}
+
+[abi]
+dev = ["/dev/stmvl53l5"]
+ioctl = [
+  {
+    name = "STMVL53L5_IOCTL_WRITE",
+    on = "/dev/stmvl53l5",
+    value = "0x40087001",
+  },
+  {
+    name = "STMVL53L5_IOCTL_READ",
+    on = "/dev/stmvl53l5",
+    value = "0xc0087002",
+  },
+  {
+    name = "STMVL53L5_IOCTL_ROM_BOOT",
+    on = "/dev/stmvl53l5",
+    value = "0x80087003",
+  },
+  {
+    name = "STMVL53L5_IOCTL_FW_LOAD",
+    on = "/dev/stmvl53l5",
+    value = "0x00007004",
+  },
+  {
+    name = "STMVL53L5_IOCTL_WAIT_IRQ",
+    on = "/dev/stmvl53l5",
+    value = "0x00007005",
+  },
+  {
+    name = "STMVL53L5_IOCTL_POWER",
+    on = "/dev/stmvl53l5",
+    value = "0xc0087006",
+  },
+  {
+    name = "STMVL53L5_IOCTL_VERSION",
+    on = "/dev/stmvl53l5",
+    value = "0x80087007",
+  },
+  {
+    name = "STMVL53L5_IOCTL_GET_ERROR",
+    on = "/dev/stmvl53l5",
+    value = "0x80087008",
+  },
+  {
+    name = "STMVL53L5_IOCTL_IRQ_OWNED",
+    on = "/dev/stmvl53l5",
+    value = "0x80087009",
+  },
+  {
+    name = "STMVL53L5_IOCTL_SET_SPEED",
+    on = "/dev/stmvl53l5",
+    value = "0x4008700a",
+  },
+  {
+    name = "STMVL53L5_IOCTL_GET_REVID",
+    on = "/dev/stmvl53l5",
+    value = "0x8008700b",
+  },
+]
+
+[preset]
+enable = "y"

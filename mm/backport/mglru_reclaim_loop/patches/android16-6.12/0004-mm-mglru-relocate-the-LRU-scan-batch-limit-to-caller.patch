@@ -1,0 +1,159 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kairui Song <kasong@tencent.com>
+Date: Tue, 28 Apr 2026 02:06:54 +0800
+Subject: [PATCH 04/16] mm/mglru: relocate the LRU scan batch limit to callers
+
+Same as active / inactive LRU, MGLRU isolates and scans folios in batches.
+The batch split is done hidden deep in the helper, which makes the code
+harder to follow.  The helper's arguments are also confusing since callers
+usually request more folios than the batch size, so the helper almost
+never processes the full requested amount.
+
+Move the batch splitting into the top loop to make it cleaner, there
+should be no behavior change.
+
+Link: https://lore.kernel.org/20260428-mglru-reclaim-v7-3-02fabb92dc43@tencent.com
+Signed-off-by: Kairui Song <kasong@tencent.com>
+Reviewed-by: Axel Rasmussen <axelrasmussen@google.com>
+Reviewed-by: Baolin Wang <baolin.wang@linux.alibaba.com>
+Reviewed-by: Barry Song <baohua@kernel.org>
+Reviewed-by: Chen Ridong <chenridong@huaweicloud.com>
+Acked-by: Shakeel Butt <shakeel.butt@linux.dev>
+Cc: Chris Li <chrisl@kernel.org>
+Cc: David Hildenbrand <david@kernel.org>
+Cc: David Stevens <stevensd@google.com>
+Cc: Johannes Weiner <hannes@cmpxchg.org>
+Cc: Kalesh Singh <kaleshsingh@google.com>
+Cc: Leno Hou <lenohou@gmail.com>
+Cc: Lorenzo Stoakes <ljs@kernel.org>
+Cc: Michal Hocko <mhocko@kernel.org>
+Cc: Suren Baghdasaryan <surenb@google.com>
+Cc: Vernon Yang <vernon2gm@gmail.com>
+Cc: Wei Xu <weixugc@google.com>
+Cc: Yafang <laoar.shao@gmail.com>
+Cc: Yuanchu Xie <yuanchu@google.com>
+Cc: Yu Zhao <yuzhao@google.com>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit aa6ef5b159dcc646d3add48c1580ba8e70df6c64)
+[lunar: Thread the missing scan-budget argument through ACK private scan/isolation/eviction helpers so caller batching works while preserving ACK VM-event accounting.]
+---
+ mm/vmscan.c | 29 ++++++++++++++++++-----------
+ 1 file changed, 18 insertions(+), 11 deletions(-)
+
+diff --git a/mm/vmscan.c b/mm/vmscan.c
+index 9c8613585..edf18f2d0 100644
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -4678,8 +4678,9 @@ bool isolate_folio(struct lruvec *lruvec, struct folio *folio, struct scan_contr
+ }
+ EXPORT_SYMBOL_GPL(isolate_folio);
+ 
+-static int scan_folios(struct lruvec *lruvec, struct scan_control *sc,
+-		       int type, int tier, struct list_head *list)
++static int scan_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
++		       struct scan_control *sc, int type, int tier,
++		       struct list_head *list)
+ {
+ 	int i;
+ 	int gen;
+@@ -4688,10 +4689,11 @@ static int scan_folios(struct lruvec *lruvec, struct scan_control *sc,
+ 	int scanned = 0;
+ 	int isolated = 0;
+ 	int skipped = 0;
+-	int remaining = MAX_LRU_BATCH;
++	unsigned long remaining = nr_to_scan;
+ 	struct lru_gen_folio *lrugen = &lruvec->lrugen;
+ 	struct mem_cgroup *memcg = lruvec_memcg(lruvec);
+ 
++	VM_WARN_ON_ONCE(nr_to_scan > MAX_LRU_BATCH);
+ 	VM_WARN_ON_ONCE(!list_empty(list));
+ 
+ 	if (get_nr_gens(lruvec, type) == MIN_NR_GENS)
+@@ -4748,7 +4750,7 @@ static int scan_folios(struct lruvec *lruvec, struct scan_control *sc,
+ 	__count_memcg_events(memcg, item, isolated);
+ 	__count_memcg_events(memcg, PGREFILL, sorted);
+ 	__count_vm_events(PGSCAN_ANON + type, isolated);
+-	trace_mm_vmscan_lru_isolate(sc->reclaim_idx, sc->order, MAX_LRU_BATCH,
++	trace_mm_vmscan_lru_isolate(sc->reclaim_idx, sc->order, nr_to_scan,
+ 				scanned, skipped, isolated,
+ 				type ? LRU_INACTIVE_FILE : LRU_INACTIVE_ANON);
+ 	if (type == LRU_GEN_FILE)
+@@ -4799,7 +4801,8 @@ static int get_type_to_scan(struct lruvec *lruvec, int swappiness)
+ 	return positive_ctrl_err(&sp, &pv);
+ }
+ 
+-static int isolate_folios(struct lruvec *lruvec, struct scan_control *sc, int swappiness,
++static int isolate_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
++			  struct scan_control *sc, int swappiness,
+ 			  int *type_scanned, struct list_head *list)
+ {
+ 	int i;
+@@ -4811,7 +4814,7 @@ static int isolate_folios(struct lruvec *lruvec, struct scan_control *sc, int sw
+ 
+ 		*type_scanned = type;
+ 
+-		scanned = scan_folios(lruvec, sc, type, tier, list);
++		scanned = scan_folios(nr_to_scan, lruvec, sc, type, tier, list);
+ 		if (scanned)
+ 			return scanned;
+ 
+@@ -4821,7 +4824,8 @@ static int isolate_folios(struct lruvec *lruvec, struct scan_control *sc, int sw
+ 	return 0;
+ }
+ 
+-static int evict_folios(struct lruvec *lruvec, struct scan_control *sc, int swappiness)
++static int evict_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
++			struct scan_control *sc, int swappiness)
+ {
+ 	int type;
+ 	int scanned;
+@@ -4840,7 +4844,7 @@ static int evict_folios(struct lruvec *lruvec, struct scan_control *sc, int swap
+ 
+ 	spin_lock_irq(&lruvec->lru_lock);
+ 
+-	scanned = isolate_folios(lruvec, sc, swappiness, &type, &list);
++	scanned = isolate_folios(nr_to_scan, lruvec, sc, swappiness, &type, &list);
+ 
+ 	scanned += try_to_inc_min_seq(lruvec, swappiness);
+ 
+@@ -5006,7 +5010,7 @@ static bool should_abort_scan(struct lruvec *lruvec, struct scan_control *sc)
+ 
+ static bool try_to_shrink_lruvec(struct lruvec *lruvec, struct scan_control *sc)
+ {
+-	long nr_to_scan;
++	long nr_batch, nr_to_scan;
+ 	unsigned long scanned = 0;
+ 	int swappiness = get_swappiness(lruvec, sc);
+ 
+@@ -5017,7 +5021,8 @@ static bool try_to_shrink_lruvec(struct lruvec *lruvec, struct scan_control *sc)
+ 		if (nr_to_scan <= 0)
+ 			break;
+ 
+-		delta = evict_folios(lruvec, sc, swappiness);
++		nr_batch = min(nr_to_scan, MAX_LRU_BATCH);
++		delta = evict_folios(nr_batch, lruvec, sc, swappiness);
+ 		if (!delta)
+ 			break;
+ 
+@@ -5627,6 +5632,7 @@ static int run_aging(struct lruvec *lruvec, unsigned long seq,
+ static int run_eviction(struct lruvec *lruvec, unsigned long seq, struct scan_control *sc,
+ 			int swappiness, unsigned long nr_to_reclaim)
+ {
++	int nr_batch;
+ 	DEFINE_MAX_SEQ(lruvec);
+ 
+ 	if (seq + MIN_NR_GENS > max_seq)
+@@ -5643,7 +5649,8 @@ static int run_eviction(struct lruvec *lruvec, unsigned long seq, struct scan_co
+ 		if (sc->nr_reclaimed >= nr_to_reclaim)
+ 			return 0;
+ 
+-		if (!evict_folios(lruvec, sc, swappiness))
++		nr_batch = min(nr_to_reclaim - sc->nr_reclaimed, MAX_LRU_BATCH);
++		if (!evict_folios(nr_batch, lruvec, sc, swappiness))
+ 			return 0;
+ 
+ 		cond_resched();
+-- 
+2.43.0
+

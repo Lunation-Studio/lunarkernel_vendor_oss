@@ -1,0 +1,33 @@
+[enable]
+symbol = "LUNAR_XIAOMI_DYNAMIC_READAHEAD"
+type = "tristate"
+title = "Xiaomi dynamic readahead (Rust)"
+depends = {
+  all = [
+    "CPUSETS",
+    "ANDROID_VENDOR_HOOKS",
+  ],
+}
+description = """
+Rust rewrite of the dynamic_readahead module of the Xiaomi stock
+android16-6.12 firmware. For a non-realtime task in the cpuset named
+"background", while free pages are below the sum of the zone high
+watermarks taken at boot, the readahead window is capped at half of
+ra_pages and the mmap readaround window is moved to start a quarter
+window before the fault, half a window long, with an eighth of a
+window of async readahead. Readahead on ext4, f2fs and erofs takes
+no large folios. UIDs below 10000, and apps whose UID user space
+writes to the fault_around parameter, do not fault around.
+
+Parameters enable, ra_close_large_folio_enable and fault_around
+under /sys/module/dynamic_readahead/parameters/, as in the stock
+module. Built in, the stock module is blocked at load.
+
+With core/ctx selected, /proc/sys/lunar/vm/dynamic_readahead/bg_source
+chooses the background cpuset check: 0 the stock cpuset name,
+1 the core/ctx group (the stock check when the group is unknown),
+2 (default) the stock check, counting where core/ctx disagrees.
+The counts are in /sys/kernel/lunar/vm/dynamic_readahead/stats.
+
+If unsure, say N.
+"""

@@ -1,0 +1,28 @@
+object = [
+  {
+    name = "lunar_api",
+    sources = [
+      "lunar_api.rs",
+    ],
+    when = "enable",
+  },
+
+  {
+    name = "lunar_api_final",
+    sources = [
+      "lunar_api_final.rs",
+    ],
+    when = "enable",
+  },
+
+  {
+    name = "lunar_api_permanent",
+    sources = [
+      "lunar_api_permanent.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]

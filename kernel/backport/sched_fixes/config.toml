@@ -1,0 +1,12 @@
+[enable]
+symbol = "LUNAR_BP_SCHED_FIXES"
+type = "bool"
+title = "Scheduler fixes (mainline 6.15 to 7.4)"
+depends = {
+  all = ["SMP"],
+}
+description = """
+Marks a kernel built with these mainline backports. The changes are
+in the patches, applied when the feature is in the profile; this
+option only records it in the configuration.
+"""

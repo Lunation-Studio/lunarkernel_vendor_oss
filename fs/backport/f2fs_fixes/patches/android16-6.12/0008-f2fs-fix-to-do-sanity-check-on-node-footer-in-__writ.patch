@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chao Yu <chao@kernel.org>
+Date: Mon, 12 Jan 2026 15:49:15 +0800
+Subject: [PATCH] f2fs: fix to do sanity check on node footer in
+ __write_node_folio()
+
+Add node footer sanity check during node folio's writeback, if sanity
+check fails, let's shutdown filesystem to avoid looping to redirty
+and writeback in .writepages.
+
+Signed-off-by: Chao Yu <chao@kernel.org>
+Signed-off-by: Jaegeuk Kim <jaegeuk@kernel.org>
+
+(cherry picked from commit 0a736109c9d29de0c26567e42cb99b27861aa8ba)
+[lunar: Call ACK page-based sanity_check_node_footer without importing the folio conversion.]
+---
+ fs/f2fs/node.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/fs/f2fs/node.c b/fs/f2fs/node.c
+index 1804669c6..a35690399 100644
+--- a/fs/f2fs/node.c
++++ b/fs/f2fs/node.c
+@@ -1748,7 +1748,10 @@ static int __write_node_page(struct page *page, bool atomic, bool *submitted,
+ 
+ 	/* get old block addr of this node page */
+ 	nid = nid_of_node(page);
+-	f2fs_bug_on(sbi, folio->index != nid);
++	if (sanity_check_node_footer(sbi, page, nid, NODE_TYPE_REGULAR)) {
++		f2fs_handle_critical_error(sbi, STOP_CP_REASON_CORRUPTED_NID);
++		goto redirty_out;
++	}
+ 
+ 	if (f2fs_get_node_info(sbi, nid, &ni, !do_balance))
+ 		goto redirty_out;
+-- 
+2.43.0
+

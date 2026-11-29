@@ -1,0 +1,108 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Yadan Fan <ydfan@suse.com>
+Date: Fri, 1 Aug 2025 02:14:45 +0800
+Subject: [PATCH 10/28] mm: mempool: fix crash in mempool_free() for
+ zero-minimum pools
+
+The mempool wake-up fix introduced in commit a5867a218d7c ("mm: mempool:
+fix wake-up edge case bug for zero-minimum pools") inlined the
+add_element() logic in mempool_free() to return the element to the
+zero-minimum pool:
+
+pool->elements[pool->curr_nr++] = element;
+
+This causes crash, because mempool_init_node() does not initialize with
+real allocation for zero-minimum pool, it only returns ZERO_SIZE_PTR to
+the elements array which is unable to be dereferenced, and the
+pre-allocation of this array never happened since the while test:
+
+while (pool->curr_nr < pool->min_nr)
+
+can never be satisfied as min_nr is zero, so the pool does not actually
+reserve any buffer, the only way so far is to call alloc_fn() to get
+buffer from SLUB, but if the memory is under high pressure the alloc_fn()
+could never get any buffer, the waiting thread would be in an indefinite
+loop of wake-sleep in a period until there is free memory to get.
+
+This patch changes mempool_init_node() to allocate 1 element for the
+elements array of zero-minimum pool, so that the pool will have reserved
+buffer to use.  This will fix the crash issue and let the waiting thread
+can get the reserved element when alloc_fn() failed to get buffer under
+high memory pressure.
+
+Also modify add_element() to support zero-minimum pool with simplifying
+codes of zero-minimum handling in mempool_free().
+
+Link: https://lkml.kernel.org/r/e01f00f3-58d9-4ca7-af54-bfa42fec9527@suse.com
+Fixes: a5867a218d7c ("mm: mempool: fix wake-up edge case bug for zero-minimum pools")
+Signed-off-by: Yadan Fan <ydfan@suse.com>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit a2152fef29020e740ba0276930f3a24440012505)
+---
+ mm/mempool.c | 24 ++++++++++--------------
+ 1 file changed, 10 insertions(+), 14 deletions(-)
+
+diff --git a/mm/mempool.c b/mm/mempool.c
+index aa67115f3..d7bbf1189 100644
+--- a/mm/mempool.c
++++ b/mm/mempool.c
+@@ -156,7 +156,7 @@ static void kasan_unpoison_element(mempool_t *pool, void *element)
+ 
+ static __always_inline void add_element(mempool_t *pool, void *element)
+ {
+-	BUG_ON(pool->curr_nr >= pool->min_nr);
++	BUG_ON(pool->min_nr != 0 && pool->curr_nr >= pool->min_nr);
+ 	poison_element(pool, element);
+ 	if (kasan_poison_element(pool, element))
+ 		pool->elements[pool->curr_nr++] = element;
+@@ -222,16 +222,20 @@ int mempool_init_node(mempool_t *pool, int min_nr, mempool_alloc_t *alloc_fn,
+ 	pool->alloc	= alloc_fn;
+ 	pool->free	= free_fn;
+ 	init_waitqueue_head(&pool->wait);
+-
+-	pool->elements = kmalloc_array_node(min_nr, sizeof(void *),
++	/*
++	 * max() used here to ensure storage for at least 1 element to support
++	 * zero minimum pool
++	 */
++	pool->elements = kmalloc_array_node(max(1, min_nr), sizeof(void *),
+ 					    gfp_mask, node_id);
+ 	if (!pool->elements)
+ 		return -ENOMEM;
+ 
+ 	/*
+-	 * First pre-allocate the guaranteed number of buffers.
++	 * First pre-allocate the guaranteed number of buffers,
++	 * also pre-allocate 1 element for zero minimum pool.
+ 	 */
+-	while (pool->curr_nr < pool->min_nr) {
++	while (pool->curr_nr < max(1, pool->min_nr)) {
+ 		void *element;
+ 
+ 		element = pool->alloc(gfp_mask, pool->pool_data);
+@@ -575,20 +579,12 @@ void mempool_free(void *element, mempool_t *pool)
+ 	 * wake-up path of previous test. This explicit check ensures the
+ 	 * allocation of element when both min_nr and curr_nr are 0, and
+ 	 * any active waiters are properly awakened.
+-	 *
+-	 * Inline the same logic as previous test, add_element() cannot be
+-	 * directly used here since it has BUG_ON to deny if min_nr equals
+-	 * curr_nr, so here picked rest of add_element() to use without
+-	 * BUG_ON check.
+ 	 */
+ 	if (unlikely(pool->min_nr == 0 &&
+ 		     READ_ONCE(pool->curr_nr) == 0)) {
+ 		spin_lock_irqsave(&pool->lock, flags);
+ 		if (likely(pool->curr_nr == 0)) {
+-			/* Inline the logic of add_element() */
+-			poison_element(pool, element);
+-			if (kasan_poison_element(pool, element))
+-				pool->elements[pool->curr_nr++] = element;
++			add_element(pool, element);
+ 			spin_unlock_irqrestore(&pool->lock, flags);
+ 			if (wq_has_sleeper(&pool->wait))
+ 				wake_up(&pool->wait);
+-- 
+2.43.0
+

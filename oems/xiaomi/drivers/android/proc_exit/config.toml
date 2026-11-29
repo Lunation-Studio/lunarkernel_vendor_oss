@@ -1,0 +1,8 @@
+[enable]
+symbol = "LUNAR_XIAOMI_PROC_EXIT"
+type = "tristate"
+title = "Xiaomi process exit priority"
+description = "Adjust positive niceness on the mmput path for exiting tasks."
+depends = {
+  all = ["ANDROID_VENDOR_HOOKS"],
+}

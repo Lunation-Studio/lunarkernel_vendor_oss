@@ -1,0 +1,113 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cloud_Yun <yunfeng66645@gmail.com>
+Date: Sun, 15 Nov 2026 13:00:00 +0900
+Subject: [PATCH] selinux: skip firmware_load under a policy without it
+
+6.18 checks system:firmware_load in selinux_kernel_read_file() and
+selinux_kernel_load_data(). A policy written before the permission
+existed (aurora, stock Android 14) does not define it, the policy load
+reports it among "the above unknown classes and permissions will be
+denied", and every firmware load fails with -EACCES: the ADSP, modem
+and Gunyah VM images never load, so there is no charger, USB or modem.
+android14-6.1 did not check firmware loads at all.
+
+With CONFIG_LUNAR_SELINUX_LEGACY_FIRMWARE_LOAD, skip the check while the
+loaded policy does not define system:firmware_load. A policy that
+defines it is enforced as before; no other permission changes.
+security_policy_perm_defined() reads the class/permission mapping that
+selinux_set_mapping() builds at policy load.
+---
+diff --git a/security/selinux/include/security.h b/security/selinux/include/security.h
+--- a/security/selinux/include/security.h
++++ b/security/selinux/include/security.h
+@@ -337,6 +337,7 @@
+ 			     char ***perms, u32 *nperms);
+ int security_get_reject_unknown(void);
+ int security_get_allow_unknown(void);
++bool security_policy_perm_defined(u16 tclass, u32 perm);
+ 
+ #define SECURITY_FS_USE_XATTR	 1 /* use xattr */
+ #define SECURITY_FS_USE_TRANS	 2 /* use transition SIDs, e.g. devpts/tmpfs */
+diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
+--- a/security/selinux/hooks.c
++++ b/security/selinux/hooks.c
+@@ -4264,6 +4264,19 @@
+ 			    SYSTEM__MODULE_REQUEST, &ad);
+ }
+ 
++/*
++ * A policy written before system:firmware_load existed (Android 14 and older)
++ * leaves it undefined, so every firmware load would be denied as an unknown
++ * permission.  Kernels of that time did not check firmware loads at all; keep
++ * that behaviour for such a policy only.
++ */
++static bool selinux_legacy_skip(u32 requested)
++{
++	return IS_ENABLED(CONFIG_LUNAR_SELINUX_LEGACY_FIRMWARE_LOAD) &&
++	       requested == SYSTEM__FIRMWARE_LOAD &&
++	       !security_policy_perm_defined(SECCLASS_SYSTEM, requested);
++}
++
+ static int selinux_kernel_load_from_file(struct file *file, u32 requested)
+ {
+ 	struct common_audit_data ad;
+@@ -4272,8 +4285,11 @@
+ 	u32 sid = current_sid();
+ 	int rc;
+ 
+-	if (file == NULL)
++	if (file == NULL) {
++		if (selinux_legacy_skip(requested))
++			return 0;
+ 		return avc_has_perm(sid, sid, SECCLASS_SYSTEM, requested, NULL);
++	}
+ 
+ 	ad.type = LSM_AUDIT_DATA_FILE;
+ 	ad.u.file = file;
+@@ -4285,6 +4301,10 @@
+ 			return rc;
+ 	}
+ 
++	/* fd:use above still applies; only the undefined permission is skipped */
++	if (selinux_legacy_skip(requested))
++		return 0;
++
+ 	isec = inode_security(file_inode(file));
+ 	return avc_has_perm(sid, isec->sid, SECCLASS_SYSTEM, requested, &ad);
+ }
+diff --git a/security/selinux/ss/services.c b/security/selinux/ss/services.c
+--- a/security/selinux/ss/services.c
++++ b/security/selinux/ss/services.c
+@@ -3527,6 +3527,30 @@
+ 	return value;
+ }
+ 
++/*
++ * Whether the loaded policy defines the kernel permission @perm (one bit) of
++ * kernel class @tclass.  True while no policy is loaded.
++ */
++bool security_policy_perm_defined(u16 tclass, u32 perm)
++{
++	struct selinux_policy *policy;
++	struct selinux_mapping *map;
++	bool defined = true;
++
++	if (!selinux_initialized() || !perm)
++		return true;
++
++	rcu_read_lock();
++	policy = rcu_dereference(selinux_state.policy);
++	if (tclass < policy->map.size) {
++		map = &policy->map.mapping[tclass];
++		defined = map->value && __ffs(perm) < map->num_perms &&
++			  map->perms[__ffs(perm)];
++	}
++	rcu_read_unlock();
++	return defined;
++}
++
+ int security_get_allow_unknown(void)
+ {
+ 	struct selinux_policy *policy;
+-- 
+2.43.0

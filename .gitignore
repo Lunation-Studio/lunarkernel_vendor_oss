@@ -1,0 +1,20 @@
+# Editors
+*~
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# System
+.DS_Store
+Thumbs.db
+
+# Files left behind by patching
+*.orig
+*.rej
+
+# checkpatch downloaded by scripts/fmt.sh
+.cache/
+
+# Python bytecode
+__pycache__/

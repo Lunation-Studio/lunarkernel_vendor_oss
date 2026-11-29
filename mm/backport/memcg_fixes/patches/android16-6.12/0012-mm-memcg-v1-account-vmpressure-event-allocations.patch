@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Guopeng Zhang <zhangguopeng@kylinos.cn>
+Date: Mon, 13 Jul 2026 16:55:20 +0800
+Subject: [PATCH 12/16] mm: memcg-v1: account vmpressure event allocations
+
+Commit 72797d218b43 ("mm/memcg: v1: account event registrations and drop
+world-writable cgroup.event_control") accounted cgroup v1 event
+registration allocations with GFP_KERNEL_ACCOUNT, but missed struct
+vmpressure_event.
+
+Use GFP_KERNEL_ACCOUNT for this allocation as well.
+
+Link: https://lore.kernel.org/20260713085520.2953121-1-guopeng.zhang@linux.dev
+Fixes: 72797d218b43 ("mm/memcg: v1: account event registrations and drop world-writable cgroup.event_control")
+Signed-off-by: Guopeng Zhang <zhangguopeng@kylinos.cn>
+Acked-by: Tao Cui <cuitao@kylinos.cn>
+Acked-by: Johannes Weiner <hannes@cmpxchg.org>
+Reviewed-by: Muchun Song <muchun.song@linux.dev>
+Acked-by: Shakeel Butt <shakeel.butt@linux.dev>
+Cc: Michal Hocko <mhocko@kernel.org>
+Cc: Roman Gushchin <roman.gushchin@linux.dev>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit 466dd08cdc93a35e5ac1b5485308d3134a7d308b)
+[lunar: Use kzalloc(sizeof(*ev), GFP_KERNEL_ACCOUNT) in ACK mm/vmpressure.c because the event implementation has not moved to memcontrol-v1.c and kzalloc_obj() is unavailable.]
+---
+ mm/vmpressure.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/mm/vmpressure.c b/mm/vmpressure.c
+index bd5183dfd..9ec3242e2 100644
+--- a/mm/vmpressure.c
++++ b/mm/vmpressure.c
+@@ -402,7 +402,7 @@ int vmpressure_register_event(struct mem_cgroup *memcg,
+ 		mode = ret;
+ 	}
+ 
+-	ev = kzalloc(sizeof(*ev), GFP_KERNEL);
++	ev = kzalloc(sizeof(*ev), GFP_KERNEL_ACCOUNT);
+ 	if (!ev) {
+ 		ret = -ENOMEM;
+ 		goto out;
+-- 
+2.43.0
+

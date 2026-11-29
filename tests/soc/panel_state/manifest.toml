@@ -1,0 +1,53 @@
+name = "Qualcomm panel state source test, built in"
+authors = ["LunarKernel Developers"]
+description = """
+Test fixture for drivers/soc/qcom/panel_state: a built-in C feature that
+adds a qcom,dsi-display node and two panel nodes to existing nodes of the
+QEMU device tree, creates their platform devices, binds the display
+device, adds, removes and swaps fake drm_panel objects, sets the clients
+through the test hook of the feature, and calls the legacy lookup and
+symbol_get for the QEMU client, all through /proc/lunar_panel_state_test.
+It lists three names for the legacy lookup that the lookup must refuse and
+one GPL export that it must grant. To test a long panel node name, it
+gives a panel node a long name for a while (the kernel has no OF_DYNAMIC,
+so no node can be added).
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[relations]
+# The test modules whose exports it lists and looks up, and whose header
+# declares them.
+corequires = ["tests/soc/panel_notifier"]
+requires = [
+  "drivers/soc/qcom/panel_state",
+  "rust/lunar",
+]
+
+[abi]
+# Test entries that the lookup refuses: a kernel export, an export of
+# another module and an export of a proprietary module; and a GPL export
+# of the listed module, which it grants.
+legacy_symbol_get = [
+  "lunar_test_no_such_module:lunar_test_panel_wrong_owner",
+  "lunar_test_no_such_module:of_drm_find_panel",
+  "lunar_test_panel_proprietary:lunar_test_panel_proprietary",
+  "panel_event_notifier:lunar_test_panel_gpl_listed",
+]
+# Test interface only: no product profile selects this fixture.
+proc = ["/proc/lunar_panel_state_test"]
+
+[preset]
+enable = true

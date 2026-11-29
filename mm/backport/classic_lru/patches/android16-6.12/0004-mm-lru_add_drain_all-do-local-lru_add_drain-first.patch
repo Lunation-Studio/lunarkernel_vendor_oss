@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hugh Dickins <hughd@google.com>
+Date: Mon, 8 Sep 2025 15:24:54 -0700
+Subject: [PATCH 4/8] mm: lru_add_drain_all() do local lru_add_drain() first
+
+No numbers to back this up, but it seemed obvious to me, that if there are
+competing lru_add_drain_all()ers, the work will be minimized if each
+flushes its own local queues before locking and doing cross-CPU drains.
+
+Link: https://lkml.kernel.org/r/33389bf8-f79d-d4dd-b7a4-680c4aa21b23@google.com
+Signed-off-by: Hugh Dickins <hughd@google.com>
+Acked-by: David Hildenbrand <david@redhat.com>
+Cc: "Aneesh Kumar K.V" <aneesh.kumar@kernel.org>
+Cc: Axel Rasmussen <axelrasmussen@google.com>
+Cc: Chris Li <chrisl@kernel.org>
+Cc: Christoph Hellwig <hch@infradead.org>
+Cc: Jason Gunthorpe <jgg@ziepe.ca>
+Cc: Johannes Weiner <hannes@cmpxchg.org>
+Cc: John Hubbard <jhubbard@nvidia.com>
+Cc: Keir Fraser <keirf@google.com>
+Cc: Konstantin Khlebnikov <koct9i@gmail.com>
+Cc: Li Zhe <lizhe.67@bytedance.com>
+Cc: Matthew Wilcox (Oracle) <willy@infradead.org>
+Cc: Peter Xu <peterx@redhat.com>
+Cc: Rik van Riel <riel@surriel.com>
+Cc: Shivank Garg <shivankg@amd.com>
+Cc: Vlastimil Babka <vbabka@suse.cz>
+Cc: Wei Xu <weixugc@google.com>
+Cc: Will Deacon <will@kernel.org>
+Cc: yangge <yangge1116@126.com>
+Cc: Yuanchu Xie <yuanchu@google.com>
+Cc: Yu Zhao <yuzhao@google.com>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit b33939383b6439cb90cebf8df301cd2cbed0b980)
+---
+ mm/swap.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/mm/swap.c b/mm/swap.c
+index eda350b56..9e5ed6a84 100644
+--- a/mm/swap.c
++++ b/mm/swap.c
+@@ -940,6 +940,9 @@ static inline void __lru_add_drain_all(bool force_all_cpus)
+ 	 */
+ 	this_gen = smp_load_acquire(&lru_drain_gen);
+ 
++	/* It helps everyone if we do our own local drain immediately. */
++	lru_add_drain();
++
+ 	mutex_lock(&lock);
+ 
+ 	/*
+-- 
+2.43.0
+

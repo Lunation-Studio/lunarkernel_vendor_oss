@@ -1,0 +1,60 @@
+From 80464002ddd83c9db3ce1830dda18e70ccf5f673 Mon Sep 17 00:00:00 2001
+From: Cloud_Yun <yunfeng66645@gmail.com>
+Date: Sat, 24 Oct 2026 12:00:00 +0800
+Subject: [PATCH] module: skip modules on the lunar blocklist
+
+Ask lunar_module_blocked() after the module_blacklist= check in
+load_module(). A module on the lunar blocklist is not an error: the
+load call returns 0 and nothing is loaded, so user space that loads
+every vendor module keeps working. The module_blacklist= boot parameter
+keeps returning -EPERM.
+
+With err == 0 the free_copy path only releases the temporary copy of the
+module image: no struct module exists yet, nothing was linked into
+module lists, sysfs or notifier chains, and the signature, ELF and
+modinfo checks before it have already run.
+
+lunar_module_blocked() is provided by the lunar_module_blocklist
+feature; without it the header gives a stub that returns false.
+The callback runs synchronously before returning success, with neither
+module_mutex nor a spinlock held; it may sleep. Concurrent loads of the same
+name wait for the one callback to finish, including on failure. Only
+static code in kernel/module/main.c changes, no structure, exported
+symbol or vendor hook.
+
+Signed-off-by: Cloud_Yun <yunfeng66645@gmail.com>
+---
+ kernel/module/main.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/kernel/module/main.c b/kernel/module/main.c
+index 8cc13c2..b96f1ef 100644
+--- a/kernel/module/main.c
++++ b/kernel/module/main.c
+@@ -54,6 +54,7 @@
+ #include <linux/dynamic_debug.h>
+ #include <linux/audit.h>
+ #include <linux/cfi.h>
++#include <linux/lunar_module_blocklist.h>
+ #include <uapi/linux/module.h>
+ #include "internal.h"
+ 
+@@ -2787,6 +2788,15 @@ static int load_module(struct load_info *info, const char __user *uargs,
+ 		goto free_copy;
+ 	}
+ 
++	/* Blocked by the lunar blocklist: not an error, but nothing is loaded. */
++	if (lunar_module_blocked(info->name)) {
++		lunar_module_blocklist_run_init(info->name);
++		pr_info("lunar: module %s is blocked by the kernel blocklist\n",
++			info->name);
++		err = 0;
++		goto free_copy;
++	}
++
+ 	err = rewrite_section_headers(info, flags);
+ 	if (err)
+ 		goto free_copy;
+-- 
+2.56.0
+

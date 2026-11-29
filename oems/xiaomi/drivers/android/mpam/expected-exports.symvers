@@ -1,0 +1,5 @@
+0x7ec472ba	mpam_arch_initd	-	EXPORT_SYMBOL_GPL	
+0xdb7edf1c	mpam_get_task_partid	-	EXPORT_SYMBOL_GPL	
+0x0ddb40df	mpam_set_task_partid	-	EXPORT_SYMBOL_GPL	
+0x56358fa4	mpam_sync_task	-	EXPORT_SYMBOL_GPL	
+0x3323aafc	mpam_write_partid	-	EXPORT_SYMBOL_GPL	

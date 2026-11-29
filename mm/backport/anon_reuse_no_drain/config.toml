@@ -1,0 +1,14 @@
+[enable]
+symbol = "LUNAR_BP_ANON_REUSE_NO_DRAIN"
+type = "bool"
+title = "No lru drain for reusable anon folios (mainline 7.3)"
+depends = {
+  all = ["MMU"],
+}
+description = """
+Marks a kernel built with the mainline 7.3 change that skips the
+local lru_add_drain() in wp_can_reuse_anon_folio() when the
+refcount already rules reuse out. The change is in the patch to
+mm/memory.c, applied when the feature is in the profile; this
+option only records it in the configuration.
+"""

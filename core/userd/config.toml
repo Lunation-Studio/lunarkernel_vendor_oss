@@ -1,0 +1,22 @@
+[enable]
+symbol = "LUNAR_CORE_USERD"
+type = "bool"
+title = "User-space node of the lunar core"
+description = """
+Create /dev/lunar (0600 root), the single node through which the
+LunarKernel daemon talks to the kernel, with ioctls grouped by number
+range. Its STATE commands report the foreground category and the
+thermal level into core/state, as the provider userd at priority 5,
+below every SoC and OEM provider, and hand in the visible tasks of
+every display and the system apps, which it keeps; with core/ctx, each
+visible-task table is compared with the visible processes and the top
+app in the counters. Only a process with CAP_SYS_ADMIN in the initial
+user namespace can open it, and only one file at a time. Input is a
+fixed-size ioctl structure, checked after one copy. Closing the last
+descriptor of the file, also when the daemon dies, removes both
+providers, so each item falls back to the next provider or to unknown,
+and empties both tables. Counters are in
+/sys/kernel/lunar/core/userd/stats.
+
+If unsure, say N.
+"""

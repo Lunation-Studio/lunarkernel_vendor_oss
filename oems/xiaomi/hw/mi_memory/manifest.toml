@@ -1,0 +1,53 @@
+name = "Xiaomi memory information (Rust)"
+authors = ["LunarKernel Developers"]
+description = "Xiaomi DDR identification and UFS inventory and health reporting."
+schema = 2
+visibility = "public"
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "reverse"
+basis = ["aurora OS3.0.305.0 vendor_boot mi_memory.ko"]
+vendor = "xiaomi"
+
+[support]
+branches = ["android17-6.18"]
+modes = [
+  "builtin",
+  "module",
+]
+
+[relations]
+replaces_modules = ["mi_memory"]
+requires = ["rust/lunar"]
+
+[boot]
+binds = {
+  none = "It registers no driver; it reads the DDR inventory from the /memory device tree node and queries the UFS host that is already bound.",
+}
+
+[abi]
+debugfs = ["/sys/kernel/debug/ufshcd0 -> ../../class/mi_memory/mi_memory_device/ufshcd0"]
+dev = [
+  "/dev/mi_memory_device (dynamic major mi_memory_module, minor 1, device-manager mode, empty file operations)",
+]
+proc = ["/proc/mv (0555, DDR and UFS inventory)"]
+sysfs = [
+  "/sys/class/mi_memory/mi_memory_device/dev (0444, major:1)",
+  "/sys/class/mi_memory/mi_memory_device/ddr/ddr_size (0444, decimal)",
+  "/sys/class/mi_memory/mi_memory_device/ddr/ddr_id (0444, 0x-prefixed two-digit hex)",
+  "/sys/class/mi_memory/mi_memory_device/ddr/ddr_vendor (0444, name)",
+  "/sys/class/mi_memory/mi_memory_device/ddr/ddr_type (0444, 0x-prefixed hex)",
+  "/sys/class/mi_memory/mi_memory_device/ufshcd0/dump_health_desc (0444, descriptor fields)",
+  "/sys/class/mi_memory/mi_memory_device/ufshcd0/dump_string_desc_serial (0444, serial: followed by hex)",
+  "/sys/class/mi_memory/mi_memory_device/ufshcd0/dump_device_desc (0444, descriptor fields)",
+  "/sys/class/mi_memory/mi_memory_device/ufshcd0/show_hba (0444, host state and counters)",
+  "/sys/class/mi_memory/mi_memory_device/ufshcd0/hr (0444, vendor health report)",
+  "/sys/class/mi_memory/mi_memory_device/ufshcd0/err_state (0444, decimal count)",
+  "/sys/class/mi_memory/mi_memory_device/ufshcd0/err_reason (0444, newest reason first)",
+]
+
+[preset]
+enable = "y"

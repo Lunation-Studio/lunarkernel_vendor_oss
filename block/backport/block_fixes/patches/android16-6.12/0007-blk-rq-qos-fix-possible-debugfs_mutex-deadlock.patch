@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Yu Kuai <yukuai@fnnas.com>
+Date: Mon, 2 Feb 2026 16:05:19 +0800
+Subject: [PATCH] blk-rq-qos: fix possible debugfs_mutex deadlock
+
+Currently rq-qos debugfs entries are created from rq_qos_add(), while
+rq_qos_add() can be called while queue is still frozen. This can
+deadlock because creating new entries can trigger fs reclaim.
+
+Fix this problem by delaying creating rq-qos debugfs entries after queue
+is unfrozen.
+
+- For wbt, 1) it can be initialized by default, fix it by calling new
+  helper after wbt_init() from wbt_init_enable_default(); 2) it can be
+  initialized by sysfs, fix it by calling new helper after queue is
+  unfrozen from wbt_set_lat().
+- For iocost and iolatency, they can only be initialized by blkcg
+  configuration, however, they don't have debugfs entries for now, hence
+  they are not handled yet.
+
+Signed-off-by: Yu Kuai <yukuai@fnnas.com>
+Reviewed-by: Nilay Shroff <nilay@linux.ibm.com>
+Reviewed-by: Ming Lei <ming.lei@redhat.com>
+Reviewed-by: Hannes Reinecke <hare@suse.de>
+Signed-off-by: Jens Axboe <axboe@kernel.dk>
+
+(cherry picked from commit 3c17a346ffc613615f48c6f1ed30cdf328bab805)
+[lunar: Use a private NOIO scope for ACK rq-qos registration because its WBT initialization and outer sysfs freeze differ, preventing reclaim into the frozen queue without changing registration timing.]
+---
+ block/blk-rq-qos.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/block/blk-rq-qos.c b/block/blk-rq-qos.c
+index 1a4eec65c..e25cac4ab 100644
+--- a/block/blk-rq-qos.c
++++ b/block/blk-rq-qos.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-2.0
+ 
++#include <linux/sched/mm.h>
+ #include "blk-rq-qos.h"
+ #include <trace/hooks/blk.h>
+ 
+@@ -324,9 +325,13 @@ int rq_qos_add(struct rq_qos *rqos, struct gendisk *disk, enum rq_qos_id id,
+ 	blk_mq_unfreeze_queue(q);
+ 
+ 	if (rqos->ops->debugfs_attrs) {
++		/* The caller may still hold an outer queue freeze. */
++		unsigned int memflags = memalloc_noio_save();
++
+ 		mutex_lock(&q->debugfs_mutex);
+ 		blk_mq_debugfs_register_rqos(rqos);
+ 		mutex_unlock(&q->debugfs_mutex);
++		memalloc_noio_restore(memflags);
+ 	}
+ 
+ 	return 0;
+-- 
+2.43.0
+

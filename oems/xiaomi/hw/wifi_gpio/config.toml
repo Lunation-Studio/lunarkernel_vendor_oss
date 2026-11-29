@@ -1,0 +1,20 @@
+[enable]
+symbol = "LUNAR_XIAOMI_WIFI_GPIO"
+type = "tristate"
+title = "Xiaomi Wi-Fi SAR GPIO"
+description = "Report the WLAN SAR GPIO level to the wifi_sar netlink family."
+depends = {
+  all = [
+    "NET",
+    "OF_GPIO",
+    "GPIOLIB_LEGACY",
+    "MODULES",
+    "PM_SLEEP",
+  ],
+}
+select = {
+  force = [
+    "LUNAR_RUST_DEVICE_IO",
+    "LUNAR_RUST_NETWORK",
+  ],
+}

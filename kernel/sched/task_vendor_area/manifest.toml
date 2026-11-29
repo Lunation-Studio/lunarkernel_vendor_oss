@@ -1,0 +1,32 @@
+name = "Whole task vendor area"
+authors = ["LunarKernel Developers"]
+description = """
+The GKI task vendor area after task_struct exists only when the boot
+loader passes android_arch_task_struct_size=. Built-in vendor code
+uses it without checking, so a boot without the argument writes into
+the next slab object. This feature reserves the whole area by default
+and keeps it whole when the argument asks for less.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[integrate]
+patches = {
+  "android16-6.12" = ["patches/android16-6.12/0001-init-reserve-the-whole-task-vendor-area.patch"],
+  "android17-6.18" = ["patches/android17-6.18/0001-init-reserve-the-whole-task-vendor-area.patch"],
+}
+
+[preset]
+enable = true

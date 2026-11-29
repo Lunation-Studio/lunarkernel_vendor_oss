@@ -1,0 +1,16 @@
+# Two sources, one object: the tool generates obj-$(CONFIG_LUNAR_EXTM_ZRAM) += zram.o and
+# zram-y := zcomp.o zram_drv.o.
+
+object = [
+  {
+    name = "zram",
+    # The generated MODULE_* lines are appended to the staged copy of zram_drv.c.
+    modinfo = "full",
+    modinfo_into = "zram_drv.c",
+    sources = [
+      "zcomp.c",
+      "zram_drv.c",
+    ],
+    when = "enable",
+  },
+]

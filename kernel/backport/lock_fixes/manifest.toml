@@ -1,0 +1,70 @@
+name = "Locking and RCU fixes"
+authors = ["LunarKernel Developers"]
+description = """
+Mainline fixes for optimistic spinning (osq), SRCU, lazy RCU shrink,
+the RCU read-unlock softirq path and deferred quiescent states and, on
+6.18, the futex private hash resize path.
+No struct, syscall or sysctl change. Off by default; turn it on in a
+profile.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = [
+  "Mainline v7.0 d41e37f26b31 rcu: Fix rcu_read_unlock() deadloop due to softirq",
+  "Mainline v7.3 78a38cbf6f20 srcu: Queue sdp->work when the delay timer is successfully deleted",
+  "Mainline v7.3 26f90559a77c srcu: Fix WARN_ON() for rcu_segcblist_n_cbs() in cleanup_srcu_struct()",
+  "Mainline v7.4-rc 4c714f015d9e rcu: fix shrink budget underflow in lazy_rcu_shrink_scan",
+  "Mainline v7.4-rc 1b9e01fcc47a locking/osq: Switch osq_wait_next()/atomic_cmpxchg() ordering",
+  "Mainline v7.4-rc 408b129aac48 locking/osq: Fix unlink queue corruption",
+  "Mainline v7.3 67913259057e rcu: introduce rcu_defer_qs_clear() helper",
+  "Mainline v7.3 d972d106965f rcu: clear defer_qs_pending in deferred-QS bail when nesting > 0",
+  "Mainline v7.3 f35e3b578422 futex: Fix private hash use-after-free on resize",
+  "Mainline v7.3 1c7efabfbaf7 futex: Avoid private hash use-after-free on final put",
+  "Mainline v7.2 8e7ff730dd96 futex: Fix race in futex_pivot_pending() during private hash resize",
+  "Mainline v7.3 bde023808364 futex: Fix race on the initial mm->futex.phash.ref allocation",
+  "Mainline v7.3 d8aa5dd97944 futex: Fix might_sleep() warning in futex_pivot_pending()",
+]
+vendor = "mainline"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[integrate]
+patches = {
+  "android16-6.12" = [
+    "patches/android16-6.12/0001-rcu-Fix-rcu_read_unlock-deadloop-due-to-softirq.patch",
+    "patches/android16-6.12/0002-srcu-Queue-sdp-work-when-the-delay-timer-is-successf.patch",
+    "patches/android16-6.12/0003-srcu-Fix-WARN_ON-for-rcu_segcblist_n_cbs-in-cleanup_.patch",
+    "patches/android16-6.12/0004-rcu-fix-shrink-budget-underflow-in-lazy_rcu_shrink_s.patch",
+    "patches/android16-6.12/0005-locking-osq-Switch-osq_wait_next-atomic_cmpxchg-orde.patch",
+    "patches/android16-6.12/0006-locking-osq-Fix-unlink-queue-corruption.patch",
+    "patches/android16-6.12/0007-rcu-introduce-rcu_defer_qs_clear-helper.patch",
+    "patches/android16-6.12/0008-rcu-clear-defer_qs_pending-in-deferred-QS-bail-when-.patch",
+  ],
+  "android17-6.18" = [
+    "patches/android17-6.18/0001-srcu-Queue-sdp-work-when-the-delay-timer-is-successf.patch",
+    "patches/android17-6.18/0002-srcu-Fix-WARN_ON-for-rcu_segcblist_n_cbs-in-cleanup_.patch",
+    "patches/android17-6.18/0003-rcu-fix-shrink-budget-underflow-in-lazy_rcu_shrink_s.patch",
+    "patches/android17-6.18/0004-futex-Fix-private-hash-use-after-free-on-resize.patch",
+    "patches/android17-6.18/0005-locking-osq-Switch-osq_wait_next-atomic_cmpxchg-orde.patch",
+    "patches/android17-6.18/0006-locking-osq-Fix-unlink-queue-corruption.patch",
+    "patches/android17-6.18/0007-futex-Avoid-private-hash-use-after-free-on-final-put.patch",
+    "patches/android17-6.18/0008-futex-Fix-race-in-futex_pivot_pending-during-private.patch",
+    "patches/android17-6.18/0009-futex-Fix-race-on-the-initial-mm-futex.phash.ref-all.patch",
+    "patches/android17-6.18/0010-futex-Fix-might_sleep-warning-in-futex_pivot_pending.patch",
+    "patches/android17-6.18/0011-rcu-introduce-rcu_defer_qs_clear-helper.patch",
+    "patches/android17-6.18/0012-rcu-clear-defer_qs_pending-in-deferred-QS-bail-when-.patch",
+  ],
+}
+
+[preset]
+enable = false

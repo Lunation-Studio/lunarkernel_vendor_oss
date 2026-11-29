@@ -1,0 +1,11 @@
+[enable]
+symbol = "LUNAR_INFO"
+type = "tristate"
+title = "LunarKernel information in sysfs"
+description = """
+Create /sys/kernel/lunar/ with read-only files that tell which
+LunarKernel release is running: version, flavor, kmi, source and
+module_blocklist.
+
+If unsure, say N.
+"""

@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Christian Brauner <brauner@kernel.org>
+Date: Sun, 6 Apr 2025 22:28:52 +0200
+Subject: [PATCH] f2fs: fix freezing filesystem during resize
+
+Using FREEZE_HOLDER_USERSPACE has two consequences:
+
+(1) If userspace freezes the filesystem after mnt_drop_write_file() but
+    before freeze_super() was called filesystem resizing will fail
+    because the freeze isn't marked as nestable.
+
+(2) If the kernel has successfully frozen the filesystem via
+    FREEZE_HOLDER_USERSPACE userspace can simply undo it by using the
+    FITHAW ioctl.
+
+Fix both issues by using FREEZE_HOLDER_KERNEL. It will nest with
+FREEZE_HOLDER_USERSPACE and cannot be undone by userspace.
+
+And it is the correct thing to do because the kernel temporarily freezes
+the filesystem.
+
+Signed-off-by: Christian Brauner <brauner@kernel.org>
+
+(cherry picked from commit 1afe9e7da8c0ab3c17d4a469ed4c0607024cf0d4)
+[lunar: Use the existing two-argument freeze/thaw API to preserve ACK interfaces.]
+---
+ fs/f2fs/gc.c | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/fs/f2fs/gc.c b/fs/f2fs/gc.c
+index edfd9c7b6..e1d05cf92 100644
+--- a/fs/f2fs/gc.c
++++ b/fs/f2fs/gc.c
+@@ -2369,12 +2369,12 @@ int f2fs_resize_fs(struct file *filp, __u64 block_count)
+ 	if (err)
+ 		return err;
+ 
+-	err = freeze_super(sbi->sb, FREEZE_HOLDER_USERSPACE);
++	err = freeze_super(sbi->sb, FREEZE_HOLDER_KERNEL);
+ 	if (err)
+ 		return err;
+ 
+ 	if (f2fs_readonly(sbi->sb)) {
+-		err = thaw_super(sbi->sb, FREEZE_HOLDER_USERSPACE);
++		err = thaw_super(sbi->sb, FREEZE_HOLDER_KERNEL);
+ 		if (err)
+ 			return err;
+ 		return -EROFS;
+@@ -2431,6 +2431,6 @@ int f2fs_resize_fs(struct file *filp, __u64 block_count)
+ out_err:
+ 	f2fs_up_write_trace(&sbi->cp_global_sem, &clc);
+ 	f2fs_up_write_trace(&sbi->gc_lock, &glc);
+-	thaw_super(sbi->sb, FREEZE_HOLDER_USERSPACE);
++	thaw_super(sbi->sb, FREEZE_HOLDER_KERNEL);
+ 	return err;
+ }
+-- 
+2.43.0
+

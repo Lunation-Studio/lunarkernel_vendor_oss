@@ -1,0 +1,2 @@
+# Main has no module-defined exports; this set is intentionally empty.
+# lunar_mihw_zone_get_by_name is exported by the vmlinux patch, not by this module.

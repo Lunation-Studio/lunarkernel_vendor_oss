@@ -1,0 +1,12 @@
+object = [
+  {
+    name = "lunar_userd",
+    sources = [
+      "userd_main.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]

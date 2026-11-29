@@ -1,0 +1,16 @@
+[enable]
+symbol = "LUNAR_MGLRU_MEMCG_BYPASS"
+type = "bool"
+title = "MGLRU rotation of memcgs bypassed by a vendor hook"
+depends = {
+  all = ["LRU_GEN"],
+}
+description = """
+Marks a kernel built with the shrink_many() fix in mm/vmscan.c: the
+android_vh_should_memcg_bypass() result is cleared for each memcg,
+and a bypassed memcg is rotated to the young memcg LRU generation, as
+a memcg below memory.min is, so it cannot hold the oldest generation.
+The change is in the patch, applied when the feature is in the
+profile; this option only records it in the configuration. The
+classic LRU is unaffected.
+"""

@@ -1,0 +1,4 @@
+description = """
+Features for SoC-specific drivers under drivers/soc/.
+"""
+title = "SoC drivers"

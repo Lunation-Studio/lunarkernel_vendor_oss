@@ -1,0 +1,4 @@
+description = """
+Test fixtures for the lunar infrastructure under core/. Only test profiles use them.
+"""
+title = "Core infrastructure tests"

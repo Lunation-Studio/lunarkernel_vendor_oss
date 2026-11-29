@@ -1,0 +1,12 @@
+[enable]
+symbol = "LUNAR_XIAOMI_LB"
+type = "tristate"
+title = "Xiaomi launch booster"
+description = "Collect app launch profiles and optionally preread mapped files."
+depends = {
+  all = [
+    "PROC_FS",
+    "ANDROID_VENDOR_HOOKS",
+    "MMU",
+  ],
+}

@@ -1,0 +1,13 @@
+object = [
+  {
+    name = "minet",
+    sources = [
+      "minet_main.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]
+ffi = ["ffi/"]

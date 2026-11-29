@@ -1,0 +1,21 @@
+[enable]
+symbol = "LUNAR_XIAOMI_WQ_DYNAMIC_PRIORITY"
+type = "tristate"
+title = "Xiaomi block workqueue dynamic priority (Rust)"
+depends = {
+  all = [
+    "BLOCK",
+    "PROC_FS",
+    "ANDROID_VENDOR_HOOKS",
+    "KPROBES",
+    "ARM64",
+  ],
+}
+description = """
+Rust rewrite of the popsicle stock mi_wq_dynamic_priority module. Preserves its
+userspace names, modes, formats and normal behavior. See manifest.toml
+for the documented lifetime and memory safety fixes. Module mode is
+for QEMU comparison; production uses builtin mode.
+
+If unsure, say N.
+"""

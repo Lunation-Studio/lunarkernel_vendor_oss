@@ -1,0 +1,4 @@
+description = """
+Rust modules built on the lunar crate (rust/lunar). lunar_sync, lunar_platform, lunar_res, lunar_dbg, lunar_i2c, lunar_pwm and lunar_shim reference lunar exports and only load on LunarKernel; lunar_vh and lunar_rvh only instantiate lunar generics and have no lunar dependency.
+"""
+title = "Rust samples"

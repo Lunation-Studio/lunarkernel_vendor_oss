@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Yu Kuai <yukuai@fnnas.com>
+Date: Mon, 2 Feb 2026 16:05:19 +0800
+Subject: [PATCH] blk-rq-qos: fix possible debugfs_mutex deadlock
+
+Currently rq-qos debugfs entries are created from rq_qos_add(), while
+rq_qos_add() can be called while queue is still frozen. This can
+deadlock because creating new entries can trigger fs reclaim.
+
+Fix this problem by delaying creating rq-qos debugfs entries after queue
+is unfrozen.
+
+- For wbt, 1) it can be initialized by default, fix it by calling new
+  helper after wbt_init() from wbt_init_enable_default(); 2) it can be
+  initialized by sysfs, fix it by calling new helper after queue is
+  unfrozen from wbt_set_lat().
+- For iocost and iolatency, they can only be initialized by blkcg
+  configuration, however, they don't have debugfs entries for now, hence
+  they are not handled yet.
+
+Signed-off-by: Yu Kuai <yukuai@fnnas.com>
+Reviewed-by: Nilay Shroff <nilay@linux.ibm.com>
+Reviewed-by: Ming Lei <ming.lei@redhat.com>
+Reviewed-by: Hannes Reinecke <hare@suse.de>
+Signed-off-by: Jens Axboe <axboe@kernel.dk>
+
+(cherry picked from commit 3c17a346ffc613615f48c6f1ed30cdf328bab805)
+[lunar: Delay registration at ACK WBT initialization and the existing blk-sysfs.c write handler because ACK lacks the newer WBT helpers.]
+---
+ block/blk-rq-qos.c |  7 -------
+ block/blk-sysfs.c  |  5 +++++
+ block/blk-wbt.c    | 12 ++++++++++--
+ 3 files changed, 15 insertions(+), 9 deletions(-)
+
+diff --git a/block/blk-rq-qos.c b/block/blk-rq-qos.c
+index a3935e1a1..04a156b0c 100644
+--- a/block/blk-rq-qos.c
++++ b/block/blk-rq-qos.c
+@@ -349,13 +349,6 @@ int rq_qos_add(struct rq_qos *rqos, struct gendisk *disk, enum rq_qos_id id,
+ 	blk_queue_flag_set(QUEUE_FLAG_QOS_ENABLED, q);
+ 
+ 	blk_mq_unfreeze_queue(q, memflags);
+-
+-	if (rqos->ops->debugfs_attrs) {
+-		mutex_lock(&q->debugfs_mutex);
+-		blk_mq_debugfs_register_rqos(rqos);
+-		mutex_unlock(&q->debugfs_mutex);
+-	}
+-
+ 	return 0;
+ ebusy:
+ 	blk_mq_unfreeze_queue(q, memflags);
+diff --git a/block/blk-sysfs.c b/block/blk-sysfs.c
+index af12526d8..caf29819d 100644
+--- a/block/blk-sysfs.c
++++ b/block/blk-sysfs.c
+@@ -686,6 +686,11 @@ static ssize_t queue_wb_lat_store(struct gendisk *disk, const char *page,
+ 	blk_mq_unquiesce_queue(q);
+ out:
+ 	blk_mq_unfreeze_queue(q, memflags);
++	mutex_lock(&q->debugfs_mutex);
++	rqos = wbt_rq_qos(q);
++	if (rqos)
++		blk_mq_debugfs_register_rqos(rqos);
++	mutex_unlock(&q->debugfs_mutex);
+ 
+ 	return ret;
+ }
+diff --git a/block/blk-wbt.c b/block/blk-wbt.c
+index 8985ada02..31b042744 100644
+--- a/block/blk-wbt.c
++++ b/block/blk-wbt.c
+@@ -741,8 +741,16 @@ EXPORT_SYMBOL_GPL(wbt_enable_default);
+ 
+ void wbt_init_enable_default(struct gendisk *disk)
+ {
+-	if (__wbt_enable_default(disk))
+-		WARN_ON_ONCE(wbt_init(disk));
++	struct request_queue *q = disk->queue;
++
++	if (!__wbt_enable_default(disk))
++		return;
++	if (WARN_ON_ONCE(wbt_init(disk)))
++		return;
++
++	mutex_lock(&q->debugfs_mutex);
++	blk_mq_debugfs_register_rqos(wbt_rq_qos(q));
++	mutex_unlock(&q->debugfs_mutex);
+ }
+ 
+ u64 wbt_default_latency_nsec(struct request_queue *q)
+-- 
+2.43.0
+

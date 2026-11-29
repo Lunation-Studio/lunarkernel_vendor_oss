@@ -1,0 +1,66 @@
+name = "Batched young-flag checks for large folios"
+authors = ["LunarKernel Developers"]
+description = """
+Mainline series that checks and clears the young flag of a large
+folio's PTEs in one batch: rmap reference checks, MGLRU page
+table walk and look-around, and the arm64 contpte helpers. The
+existing contpte young exports stay. Reference implementation:
+nakixii's memcomp 6.12 backport.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = [
+  "Mainline v7.0 67d59bddfc26 arm64: mm: factor out the address and ptep alignment into a new helper",
+  "Mainline v7.0 52e054f71840 mm: rmap: support batched checks of the references for large folios",
+  "Mainline v7.0 6f0e1142173a arm64: mm: support batch clearing of the young flag for large folios",
+  "Mainline v7.0 07f440c23a19 arm64: mm: implement the architecture-specific clear_flush_young_ptes(",
+  "Mainline v7.1 6d7237dda44f mm: add a batched helper to clear the young flag for large folios",
+  "Mainline v7.1 9970a9a27ffc arm64: mm: implement the architecture-specific test_and_clear_young_pt",
+  "Mainline v7.1 56e5b60b2114 mm: support batched checking of the young flag for MGLRU",
+  "Mainline v7.3 508537753b5c mm/mglru: fix young counter undercount for large folios",
+  "Mainline v7.3 f166586f74dd mm/damon/ops-common: use a page-aligned address in damon_ptep_mkold()",
+]
+vendor = "mainline"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[relations]
+requires = ["mm/backport/reclaim_fixes"]
+
+[integrate]
+patches = {
+  "android16-6.12" = [
+    "patches/android16-6.12/0001-arm64-mm-factor-out-the-address-and-ptep-alignment-i.patch",
+    "patches/android16-6.12/0002-mm-rmap-support-batched-checks-of-the-references-for.patch",
+    "patches/android16-6.12/0003-arm64-mm-support-batch-clearing-of-the-young-flag-fo.patch",
+    "patches/android16-6.12/0004-arm64-mm-implement-the-architecture-specific-clear_f.patch",
+    "patches/android16-6.12/0005-mm-add-a-batched-helper-to-clear-the-young-flag-for-.patch",
+    "patches/android16-6.12/0006-arm64-mm-implement-the-architecture-specific-test_an.patch",
+    "patches/android16-6.12/0007-mm-support-batched-checking-of-the-young-flag-for-MG.patch",
+    "patches/android16-6.12/0008-mm-mglru-fix-young-counter-undercount-for-large-foli.patch",
+  ],
+  "android17-6.18" = [
+    "patches/android17-6.18/0001-arm64-mm-factor-out-the-address-and-ptep-alignment-i.patch",
+    "patches/android17-6.18/0002-mm-rmap-support-batched-checks-of-the-references-for.patch",
+    "patches/android17-6.18/0003-arm64-mm-support-batch-clearing-of-the-young-flag-fo.patch",
+    "patches/android17-6.18/0004-mm-damon-ops-common-use-a-page-aligned-address-in-da.patch",
+    "patches/android17-6.18/0005-arm64-mm-implement-the-architecture-specific-clear_f.patch",
+    "patches/android17-6.18/0006-mm-add-a-batched-helper-to-clear-the-young-flag-for-.patch",
+    "patches/android17-6.18/0007-arm64-mm-implement-the-architecture-specific-test_an.patch",
+    "patches/android17-6.18/0008-mm-support-batched-checking-of-the-young-flag-for-MG.patch",
+    "patches/android17-6.18/0009-mm-mglru-fix-young-counter-undercount-for-large-foli.patch",
+  ],
+}
+
+[preset]
+enable = true

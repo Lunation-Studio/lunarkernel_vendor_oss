@@ -1,0 +1,65 @@
+name = "Xiaomi scene watermark boost (Rust)"
+authors = ["LunarKernel Developers"]
+description = """
+The unfairmem module of the Xiaomi stock android16-6.12 firmware
+(popsicle), rewritten in Rust on the lunar crate: zone watermarks an
+eighth higher for everyone, lower ones and no slab shrinking for tasks
+on a scene list that user space writes. Built in, it replaces the stock
+module.
+
+Deviation from stock: a flag 1 or 2 write of scene_tid packs the list
+from slot 0 (surfaceflinger PID if set, then up to five nonzero written
+PIDs). Stock left slot 0 at 0 and stopped the search there, so the boost
+never took effect. The scene_tid read shows the packed list. The list
+takes sf_pid at the time of the write, so write scene_tid again after a
+new sf_pid. Writers are serialized by a mutex.
+
+With core/ctx, every scene_tid write that takes the mutex also mirrors the
+list that the hooks match (empty unless the flag is 1 or 2) into the scene
+hint of core/ctx: the new list's threads get it first, then the threads of
+the last mirror that left the list lose it. The written IDs are looked up in
+the writer's PID namespace, the hooks compare initial-namespace TIDs (the
+same for the Android writers). A TID without a thread at write time gets
+the boost but not the hint until the next write. The hint stays with the
+thread, the boost with the TID: a non-leader thread that execs takes over
+the leader's TID, so until the next write it has the boost of a listed
+leader TID but not its hint. It also keeps the hint of its own listed TID
+without the boost; a later write cannot clear it through that old TID,
+which no longer names a thread, so it stays until the thread exits, the
+module unloads, or a write lists the leader TID and a later one drops it.
+Unloading clears the hint on every thread.
+"""
+schema = 2
+visibility = "public"
+
+[license]
+spdx = "GPL-2.0"
+
+[origin]
+kind = "reverse"
+basis = ["popsicle OS4.0.0.44 vendor_boot unfairmem.ko (sha256 d1c379d7…d952)"]
+vendor = "xiaomi"
+
+[support]
+branches = ["android16-6.12"]
+# module: only for checking against the stock module in QEMU (same name,
+# so the two cannot be loaded at once).
+modes = [
+  "builtin",
+  "module",
+]
+
+[relations]
+optional = ["core/ctx"]
+replaces_modules = ["unfairmem"]
+requires = ["rust/lunar"]
+
+[preset]
+enable = "y"
+
+# same as the stock module
+[abi]
+proc = [
+  "/proc/mi_mem_engine/scene_tid",
+  "/proc/mi_mem_engine/sf_pid",
+]

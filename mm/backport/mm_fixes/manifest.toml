@@ -1,0 +1,125 @@
+name = "Other mm fixes"
+authors = ["LunarKernel Developers"]
+description = """
+Mainline fixes across the rest of mm (page cache, allocator,
+compaction, slab, VMA, shmem, memfd, userfaultfd and others) that
+ACK does not carry yet.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = [
+  "Mainline v6.13 9d926f10b7ff filemap: filemap_read() should check that the offset is positive or ze",
+  "Mainline v6.13 44ff630170ed mm/util: fix possible race condition in kstrdup()",
+  "Mainline v6.13 2420baa8e046 mm/slab: Allow cache creation to proceed even if sysfs registration fa",
+  "Mainline v6.13 3203b3ab0fcf mm/filemap: don't call folio_test_locked() without a reference in next",
+  "Mainline v6.13 4ce718f39776 mm: fix div by zero in bdi_ratio_from_pages",
+  "Mainline v6.18 e92b6e7bb618 mm: use READ/WRITE_ONCE() for vma->vm_flags on migrate, mprotect",
+  "Mainline v6.18 3dc32adf9814 maccess: fix strncpy_from_user_nofault() empty string handling",
+  "Mainline v6.18 594ec2ab389a mm: shmem: add missing shmem_unacct_size() in __shmem_file_setup()",
+  "Mainline v6.18 a5867a218d7c mm: mempool: fix wake-up edge case bug for zero-minimum pools",
+  "Mainline v6.18 a2152fef2902 mm: mempool: fix crash in mempool_free() for zero-minimum pools",
+  "Mainline v6.18 7c9580f44f90 mm/filemap: fix logic around SIGBUS in filemap_map_pages()",
+  "Mainline v7.1 2d1e54aab6fd mm: abstract reading sysctl_max_map_count, and READ_ONCE()",
+  "Mainline v7.1 b480cbb07102 mm/page_alloc: don't increase highatomic reserve after pcp alloc",
+  "Mainline v7.1 85668fda932a userfaultfd: verify VMA state across UFFDIO_COPY retry",
+  "Mainline v7.2 3d4f1a541600 mm/page_alloc: fix deferred compaction accounting",
+  "Mainline v6.18 a0a9f2180b90 mm: page_isolation: avoid calling folio_hstate() without hugetlb_lock",
+  "Mainline v7.2 878f41243c0d mm: page_isolation: avoid unsafe folio reads while scanning compound p",
+  "Mainline v7.3 881adc51b29b mm/percpu: honor GFP constraints when populating chunks",
+  "Mainline v7.3 dec068de6dec mm/vmalloc: honor GFP constraints in pcpu_get_vm_areas()",
+  "Mainline v7.3 17fcdd8699b2 mm/percpu: make cached pages lookup explicit",
+  "Mainline v7.3 8725ae13f0ca mm/percpu: avoid IO/FS reclaim in backing allocations",
+  "Mainline v7.3 31fd8876a344 tmpfs: zero unused folio tail for long symlinks",
+  "Mainline v7.3 d7a8934c078c mm: fix mapping_seek_hole_data() overflow on last page",
+  "Mainline v7.3 078e1a0fc41a mm/gup: fix always draining LRU caches in collect_longterm_unpinnable_",
+  "Mainline v7.4-rc b428f1966821 mm: bdi: reset min_ratio after the sysfs attributes are gone",
+  "Mainline v7.4-rc 0c800435394a mm/shmem: preserve data in clean folios when splitting fails",
+  "Mainline v7.4-rc a842a1f947da mm/shmem: stop retrying folios that cannot be split",
+  "Mainline v7.4-rc 23f2a880c0b9 mm/shmem: discard whole new large folios on fallocate rollback",
+  "Mainline v6.19 1ce20c28eafd slab: handle pfmemalloc slabs properly with sheaves",
+  "Mainline v7.0 021ca6b670be mm/slab: pass __GFP_NOWARN to refill_sheaf() if fallback is available",
+  "Mainline v7.3 9338b189be68 mm/slub: prevent pfmemalloc objects from entering the barn",
+  "Mainline v7.4-rc d1450631619d mm/truncate: align truncation boundaries to mapping minimum folio orde",
+  "Mainline v7.4-rc f47dee903b9f mm/truncate: look up the end-edge straddler by index",
+  "Mainline v7.4-rc ad2747979368 mm/truncate: fix data loss when splitting straddling large folios fail",
+  "Mainline v7.4-rc f9be69fcacf0 mm/truncate: clarify return value of truncate_inode_partial_folio()",
+  "Mainline v7.4-rc f0d67b3d0a46 mm/shmem: rescan after nonuniform folio splitting",
+]
+vendor = "mainline"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[relations]
+requires = ["mm/backport/mmap_miss_hit"]
+
+[integrate]
+patches = {
+  "android16-6.12" = [
+    "patches/android16-6.12/0001-filemap-filemap_read-should-check-that-the-offset-is.patch",
+    "patches/android16-6.12/0002-mm-util-fix-possible-race-condition-in-kstrdup.patch",
+    "patches/android16-6.12/0003-mm-slab-Allow-cache-creation-to-proceed-even-if-sysf.patch",
+    "patches/android16-6.12/0004-mm-filemap-don-t-call-folio_test_locked-without-a-re.patch",
+    "patches/android16-6.12/0005-mm-fix-div-by-zero-in-bdi_ratio_from_pages.patch",
+    "patches/android16-6.12/0006-mm-use-READ-WRITE_ONCE-for-vma-vm_flags-on-migrate-m.patch",
+    "patches/android16-6.12/0007-maccess-fix-strncpy_from_user_nofault-empty-string-h.patch",
+    "patches/android16-6.12/0008-mm-shmem-add-missing-shmem_unacct_size-in-__shmem_fi.patch",
+    "patches/android16-6.12/0009-mm-mempool-fix-wake-up-edge-case-bug-for-zero-minimu.patch",
+    "patches/android16-6.12/0010-mm-mempool-fix-crash-in-mempool_free-for-zero-minimu.patch",
+    "patches/android16-6.12/0011-mm-filemap-fix-logic-around-SIGBUS-in-filemap_map_pa.patch",
+    "patches/android16-6.12/0012-mm-abstract-reading-sysctl_max_map_count-and-READ_ON.patch",
+    "patches/android16-6.12/0013-mm-page_alloc-don-t-increase-highatomic-reserve-afte.patch",
+    "patches/android16-6.12/0014-userfaultfd-verify-VMA-state-across-UFFDIO_COPY-retr.patch",
+    "patches/android16-6.12/0015-mm-page_alloc-fix-deferred-compaction-accounting.patch",
+    "patches/android16-6.12/0016-mm-page_isolation-avoid-calling-folio_hstate-without.patch",
+    "patches/android16-6.12/0017-mm-page_isolation-avoid-unsafe-folio-reads-while-sca.patch",
+    "patches/android16-6.12/0018-mm-percpu-honor-GFP-constraints-when-populating-chun.patch",
+    "patches/android16-6.12/0019-mm-vmalloc-honor-GFP-constraints-in-pcpu_get_vm_area.patch",
+    "patches/android16-6.12/0020-mm-percpu-make-cached-pages-lookup-explicit.patch",
+    "patches/android16-6.12/0021-mm-percpu-avoid-IO-FS-reclaim-in-backing-allocations.patch",
+    "patches/android16-6.12/0022-tmpfs-zero-unused-folio-tail-for-long-symlinks.patch",
+    "patches/android16-6.12/0023-mm-fix-mapping_seek_hole_data-overflow-on-last-page.patch",
+    "patches/android16-6.12/0024-mm-gup-fix-always-draining-LRU-caches-in-collect_lon.patch",
+    "patches/android16-6.12/0025-mm-bdi-reset-min_ratio-after-the-sysfs-attributes-ar.patch",
+    "patches/android16-6.12/0026-mm-shmem-preserve-data-in-clean-folios-when-splittin.patch",
+    "patches/android16-6.12/0027-mm-shmem-stop-retrying-folios-that-cannot-be-split.patch",
+    "patches/android16-6.12/0028-mm-shmem-discard-whole-new-large-folios-on-fallocate.patch",
+  ],
+  "android17-6.18" = [
+    "patches/android17-6.18/0001-slab-handle-pfmemalloc-slabs-properly-with-sheaves.patch",
+    "patches/android17-6.18/0002-mm-slab-pass-__GFP_NOWARN-to-refill_sheaf-if-fallbac.patch",
+    "patches/android17-6.18/0003-mm-slub-prevent-pfmemalloc-objects-from-entering-the.patch",
+    "patches/android17-6.18/0004-mm-abstract-reading-sysctl_max_map_count-and-READ_ON.patch",
+    "patches/android17-6.18/0005-mm-page_alloc-don-t-increase-highatomic-reserve-afte.patch",
+    "patches/android17-6.18/0006-userfaultfd-verify-VMA-state-across-UFFDIO_COPY-retr.patch",
+    "patches/android17-6.18/0007-mm-page_alloc-fix-deferred-compaction-accounting.patch",
+    "patches/android17-6.18/0008-mm-page_isolation-avoid-unsafe-folio-reads-while-sca.patch",
+    "patches/android17-6.18/0009-mm-percpu-honor-GFP-constraints-when-populating-chun.patch",
+    "patches/android17-6.18/0010-mm-vmalloc-honor-GFP-constraints-in-pcpu_get_vm_area.patch",
+    "patches/android17-6.18/0011-mm-percpu-avoid-IO-FS-reclaim-in-backing-allocations.patch",
+    "patches/android17-6.18/0012-tmpfs-zero-unused-folio-tail-for-long-symlinks.patch",
+    "patches/android17-6.18/0013-mm-fix-mapping_seek_hole_data-overflow-on-last-page.patch",
+    "patches/android17-6.18/0014-mm-gup-fix-always-draining-LRU-caches-in-collect_lon.patch",
+    "patches/android17-6.18/0015-mm-truncate-align-truncation-boundaries-to-mapping-m.patch",
+    "patches/android17-6.18/0016-mm-truncate-look-up-the-end-edge-straddler-by-index.patch",
+    "patches/android17-6.18/0017-mm-truncate-fix-data-loss-when-splitting-straddling-.patch",
+    "patches/android17-6.18/0018-mm-bdi-reset-min_ratio-after-the-sysfs-attributes-ar.patch",
+    "patches/android17-6.18/0019-mm-truncate-clarify-return-value-of-truncate_inode_p.patch",
+    "patches/android17-6.18/0020-mm-shmem-preserve-data-in-clean-folios-when-splittin.patch",
+    "patches/android17-6.18/0021-mm-shmem-stop-retrying-folios-that-cannot-be-split.patch",
+    "patches/android17-6.18/0022-mm-shmem-rescan-after-nonuniform-folio-splitting.patch",
+    "patches/android17-6.18/0023-mm-shmem-discard-whole-new-large-folios-on-fallocate.patch",
+  ],
+}
+
+[preset]
+enable = true

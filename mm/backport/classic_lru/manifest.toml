@@ -1,0 +1,65 @@
+name = "Classic LRU reclaim fixes"
+authors = ["LunarKernel Developers"]
+description = """
+Mainline reclaim changes for the classic active/inactive LRU, which
+popsicle runs because MGLRU is off there: lru_note_cost under the
+held lru_lock, a cap on zone-skipped isolation, no free-page double
+count in should_reclaim_retry, local drain first in
+lru_add_drain_all, no kswapd failure count for boosted reclaim,
+Tasks-RCU quiescent states in shrink_lruvec, no anon scan for
+GFP_NOIO with little swapcache, and no PMD-level discard of
+lazyfree THPs.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = [
+  "Mainline v6.18 1c7b17cf0594 mm/vmscan: fix hard LOCKUP in function isolate_lru_folios",
+  "Mainline v6.18 3865301dc58a mm: optimize lru_note_cost() by adding lru_note_cost_unlock_irq()",
+  "Mainline v6.18 4bd22a7ae574 mm: fix duplicate accounting of free pages in should_reclaim_retry()",
+  "Mainline v6.18 b33939383b64 mm: lru_add_drain_all() do local lru_add_drain() first",
+  "Mainline v6.19 3cf41edc2067 mm/vmscan: skip increasing kswapd_failures when reclaim was boosted",
+  "Mainline v7.3 25f52e812168 mm/vmscan: report RCU-tasks quiescent states in shrink_lruvec()",
+  "Mainline v7.4-rc 74d9aa0d8e98 mm: vmscan: avoid anon scanning for GFP_NOIO with low swapcache",
+  "Mainline v7.4-rc 984c0700854e mm/rmap: don't discard lazyfree THPs at PMD level",
+  "Mainline v7.1 3f8968e9cbf9 mm/rmap: initialize nr_pages to 1 at loop start in try_to_unmap_one",
+]
+vendor = "mainline"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[relations]
+requires = ["mm/backport/mglru_reclaim_loop"]
+
+[integrate]
+patches = {
+  "android16-6.12" = [
+    "patches/android16-6.12/0001-mm-vmscan-fix-hard-LOCKUP-in-function-isolate_lru_fo.patch",
+    "patches/android16-6.12/0002-mm-optimize-lru_note_cost-by-adding-lru_note_cost_un.patch",
+    "patches/android16-6.12/0003-mm-fix-duplicate-accounting-of-free-pages-in-should_.patch",
+    "patches/android16-6.12/0004-mm-lru_add_drain_all-do-local-lru_add_drain-first.patch",
+    "patches/android16-6.12/0005-mm-vmscan-skip-increasing-kswapd_failures-when-recla.patch",
+    "patches/android16-6.12/0006-mm-vmscan-report-RCU-tasks-quiescent-states-in-shrin.patch",
+    "patches/android16-6.12/0007-mm-vmscan-avoid-anon-scanning-for-GFP_NOIO-with-low-.patch",
+    "patches/android16-6.12/0008-mm-rmap-don-t-discard-lazyfree-THPs-at-PMD-level.patch",
+  ],
+  "android17-6.18" = [
+    "patches/android17-6.18/0001-mm-vmscan-skip-increasing-kswapd_failures-when-recla.patch",
+    "patches/android17-6.18/0002-mm-vmscan-report-RCU-tasks-quiescent-states-in-shrin.patch",
+    "patches/android17-6.18/0003-mm-vmscan-avoid-anon-scanning-for-GFP_NOIO-with-low-.patch",
+    "patches/android17-6.18/0004-mm-rmap-initialize-nr_pages-to-1-at-loop-start-in-tr.patch",
+    "patches/android17-6.18/0005-mm-rmap-don-t-discard-lazyfree-THPs-at-PMD-level.patch",
+  ],
+}
+
+[preset]
+enable = true

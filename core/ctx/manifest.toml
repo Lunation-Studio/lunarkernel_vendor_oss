@@ -1,0 +1,59 @@
+name = "Task and process context of the lunar core"
+authors = ["LunarKernel Developers"]
+description = """
+Tracks the cpuset group of every thread and process, when a process
+entered and left top-app and was frozen, the RenderThread and
+surfaceflinger name marks and the render-chain hints that other features
+set, keeps the visible processes (top-app and foreground_window), and
+derives a reference tier from them. It is
+the top_app source of core/state. Read-only: removing it changes no
+behavior, only the data goes away.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[relations]
+# core/state, when selected, gets the top app from here and gives the
+# display state for the Recent tier.
+optional = ["core/state"]
+requires = [
+  "core/ext",
+  "core/stats",
+]
+
+[integrate]
+headers = {
+  "include/lunar/ctx.h" = "include/ctx.h",
+  "include/lunar/ctx_test.h" = "include/ctx_test.h",
+}
+
+[abi]
+sysfs = [
+  "/sys/kernel/lunar/core/ctx/stats",
+  "/sys/kernel/lunar/core/ctx/visible",
+]
+
+[ext]
+signal = {
+  align = 4,
+  size = 20,
+}
+task = {
+  align = 4,
+  size = 4,
+}
+
+[preset]
+enable = false

@@ -1,0 +1,9 @@
+name = "force_module_load"
+branches = ["android14-6.1"]
+description = "Load every module without the modversions and vermagic checks (CONFIG_MODULE_FORCE_LOAD plus a load_module() patch)"
+
+[config]
+MODULE_FORCE_LOAD = "y"
+
+[patches]
+"android14-6.1" = ["android14-6.1/0001-module-force-ignore-modversions-and-vermagic.patch"]

@@ -1,0 +1,122 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "Lorenzo Stoakes (Oracle)" <ljs@kernel.org>
+Date: Wed, 11 Mar 2026 17:24:37 +0000
+Subject: [PATCH 04/23] mm: abstract reading sysctl_max_map_count, and
+ READ_ONCE()
+
+Concurrent reads and writes of sysctl_max_map_count are possible, so we
+should READ_ONCE() and WRITE_ONCE().
+
+The sysctl procfs logic already enforces WRITE_ONCE(), so abstract the
+read side with get_sysctl_max_map_count().
+
+While we're here, also move the field to mm/internal.h and add the getter
+there since only mm interacts with it, there's no need for anybody else to
+have access.
+
+Finally, update the VMA userland tests to reflect the change.
+
+Link: https://lkml.kernel.org/r/0715259eb37cbdfde4f9e5db92a20ec7110a1ce5.1773249037.git.ljs@kernel.org
+Signed-off-by: Lorenzo Stoakes (Oracle) <ljs@kernel.org>
+Reviewed-by: Pedro Falcato <pfalcato@suse.de>
+Cc: Jann Horn <jannh@google.com>
+Cc: Jianzhou Zhao <luckd0g@163.com>
+Cc: Liam Howlett <liam.howlett@oracle.com>
+Cc: Michal Hocko <mhocko@suse.com>
+Cc: Mike Rapoport <rppt@kernel.org>
+Cc: Oscar Salvador <osalvador@suse.de>
+Cc: Suren Baghdasaryan <surenb@google.com>
+Cc: Vlastimil Babka <vbabka@kernel.org>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit 2d1e54aab6fd01f7502af20e125312e06a15bf9c)
+[lunar: Use local READ_ONCE reads while retaining the public declaration, ACK map-count limits and hook, and existing VMA test shims.]
+---
+ mm/mmap.c   | 2 +-
+ mm/mremap.c | 4 ++--
+ mm/nommu.c  | 2 +-
+ mm/vma.c    | 6 +++---
+ 4 files changed, 7 insertions(+), 7 deletions(-)
+
+diff --git a/mm/mmap.c b/mm/mmap.c
+index 82bf45d29..94cfafa63 100644
+--- a/mm/mmap.c
++++ b/mm/mmap.c
+@@ -381,7 +381,7 @@ unsigned long do_mmap(struct file *file, unsigned long addr,
+ 
+ 	/* Too many mappings? */
+ 	trace_android_vh_do_mmap_map_count(file, addr, len, prot, flags);
+-	if (mm->map_count > sysctl_max_map_count)
++	if (mm->map_count > READ_ONCE(sysctl_max_map_count))
+ 		return -ENOMEM;
+ 
+ 	/*
+diff --git a/mm/mremap.c b/mm/mremap.c
+index b36052804..0af12674d 100644
+--- a/mm/mremap.c
++++ b/mm/mremap.c
+@@ -1041,7 +1041,7 @@ static unsigned long prep_move_vma(struct vma_remap_struct *vrm)
+ 	 * We'd prefer to avoid failure later on in do_munmap:
+ 	 * which may split one vma into three before unmapping.
+ 	 */
+-	if (current->mm->map_count >= sysctl_max_map_count - 3)
++	if (current->mm->map_count >= READ_ONCE(sysctl_max_map_count) - 3)
+ 		return -ENOMEM;
+ 
+ 	if (vma->vm_ops && vma->vm_ops->may_split) {
+@@ -1814,7 +1814,7 @@ static unsigned long check_mremap_params(struct vma_remap_struct *vrm)
+ 	 * Check whether current map count plus 2 still leads us to 4 maps below
+ 	 * the threshold, otherwise return -ENOMEM here to be more safe.
+ 	 */
+-	if ((current->mm->map_count + 2) >= sysctl_max_map_count - 3)
++	if ((current->mm->map_count + 2) >= READ_ONCE(sysctl_max_map_count) - 3)
+ 		return -ENOMEM;
+ 
+ 	return 0;
+diff --git a/mm/nommu.c b/mm/nommu.c
+index c3a23b082..31e916cc1 100644
+--- a/mm/nommu.c
++++ b/mm/nommu.c
+@@ -1317,7 +1317,7 @@ static int split_vma(struct vma_iterator *vmi, struct vm_area_struct *vma,
+ 		return -ENOMEM;
+ 
+ 	mm = vma->vm_mm;
+-	if (mm->map_count >= sysctl_max_map_count)
++	if (mm->map_count >= READ_ONCE(sysctl_max_map_count))
+ 		return -ENOMEM;
+ 
+ 	region = kmem_cache_alloc(vm_region_jar, GFP_KERNEL);
+diff --git a/mm/vma.c b/mm/vma.c
+index 1aace05eb..79412a5c0 100644
+--- a/mm/vma.c
++++ b/mm/vma.c
+@@ -618,7 +618,7 @@ __split_vma(struct vma_iterator *vmi, struct vm_area_struct *vma,
+ static int split_vma(struct vma_iterator *vmi, struct vm_area_struct *vma,
+ 		     unsigned long addr, int new_below)
+ {
+-	if (vma->vm_mm->map_count >= sysctl_max_map_count)
++	if (vma->vm_mm->map_count >= READ_ONCE(sysctl_max_map_count))
+ 		return -ENOMEM;
+ 
+ 	return __split_vma(vmi, vma, addr, new_below);
+@@ -1407,7 +1407,7 @@ static int vms_gather_munmap_vmas(struct vma_munmap_struct *vms,
+ 		 * its limit temporarily, to help free resources as expected.
+ 		 */
+ 		if (vms->end < vms->vma->vm_end &&
+-		    vms->vma->vm_mm->map_count >= sysctl_max_map_count) {
++		    vms->vma->vm_mm->map_count >= READ_ONCE(sysctl_max_map_count)) {
+ 			error = -ENOMEM;
+ 			goto map_count_exceeded;
+ 		}
+@@ -2850,7 +2850,7 @@ int do_brk_flags(struct vma_iterator *vmi, struct vm_area_struct *vma,
+ 	if (!may_expand_vm(mm, vm_flags, len >> PAGE_SHIFT))
+ 		return -ENOMEM;
+ 
+-	if (mm->map_count > sysctl_max_map_count)
++	if (mm->map_count > READ_ONCE(sysctl_max_map_count))
+ 		return -ENOMEM;
+ 
+ 	if (security_vm_enough_memory_mm(mm, len >> PAGE_SHIFT))
+-- 
+2.43.0
+

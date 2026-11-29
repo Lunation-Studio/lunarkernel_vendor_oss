@@ -1,0 +1,4 @@
+description = """
+Features for miscellaneous character devices under drivers/misc/.
+"""
+title = "Miscellaneous drivers"

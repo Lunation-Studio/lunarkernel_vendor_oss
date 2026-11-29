@@ -1,0 +1,10 @@
+[enable]
+symbol = "LUNAR_TEST_SOC_PANEL_NOTIFIER"
+type = "tristate"
+title = "Stand-in for the Qualcomm panel notifier module"
+description = """
+Test only. Builds panel_event_notifier.ko, a stand-in for the stock
+Qualcomm module of that name, controlled through
+/proc/lunar_test_panel_notifier, and lunar_test_panel_proprietary.ko,
+which has a proprietary license.
+"""

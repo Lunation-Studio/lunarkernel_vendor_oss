@@ -1,0 +1,168 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "Mike Rapoport (Microsoft)" <rppt@kernel.org>
+Date: Wed, 27 May 2026 21:47:49 +0300
+Subject: [PATCH 14/28] userfaultfd: verify VMA state across UFFDIO_COPY retry
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Patch series "userfaultfd: verify VMA state across UFFDIO_COPY retry", v2.
+
+... and two more small fixes.
+
+This patch (of 3):
+
+mfill_copy_folio_retry() drops the VMA lock for copy_from_user() and
+reacquires it afterwards.  The destination VMA can be replaced during that
+window.
+
+The existing check compares vma_uffd_ops() before and after the retry, but
+if a shmem VMA with MAP_SHARED is replaced with a shmem VMA with
+MAP_PRIVATE (or vice versa) the replacement goes undetected.
+
+The change from MAP_PRIVATE to MAP_SHARED will treat the folio allocated
+with shmem_alloc_folio() as anonymous and this will cause BUG() when
+mfill_atomic_install_pte() will try to folio_add_new_anon_rmap().
+
+The change from MAP_SHARED to MAP_PRIVATE allows injection of folios into
+the page cache of the original VMA.
+
+There is no need to change for hugetlb because it never uses
+mfill_copy_folio_retry().
+
+Introduce helpers for more comprehensive comparison of VMA state:
+- mfill_retry_state_save() to save the relevant VMA state into a struct
+  mfill_retry_state (original uffd_ops, relevant VMA flags, vm_file and
+  pgoff) before dropping the lock
+- mfill_retry_state_changed() to compare the saved state with the state
+  of the VMA acquired after retaking the locks
+- mfill_retry_state_put() to release vm_file pinning.
+
+Use DEFINE_FREE() cleanup to wrap mfill_retry_state_put() to avoid
+complicating error handling paths in mfill_copy_folio_retry().
+
+Link: https://lore.kernel.org/20260527184751.4147364-1-rppt@kernel.org
+Link: https://lore.kernel.org/20260527184751.4147364-2-rppt@kernel.org
+Fixes: 292411fda25b ("mm/userfaultfd: detect VMA type change after copy retry in mfill_copy_folio_retry()")
+Fixes: 6ab703034f14 ("userfaultfd: mfill_atomic(): remove retry logic")
+Co-developed-by: Michael Bommarito <michael.bommarito@gmail.com>
+Signed-off-by: Michael Bommarito <michael.bommarito@gmail.com>
+Signed-off-by: Mike Rapoport (Microsoft) <rppt@kernel.org>
+Suggested-by: Peter Xu <peterx@redhat.com>
+Co-developed-by: David Carlier <devnexen@gmail.com>
+Signed-off-by: David Carlier <devnexen@gmail.com>
+Reviewed-by: Lorenzo Stoakes <ljs@kernel.org>
+Cc: David Hildenbrand <david@kernel.org>
+Cc: Liam R. Howlett <liam@infradead.org>
+Signed-off-by: Andrew Morton <akpm@linux-foundation.org>
+
+(cherry picked from commit 85668fda932a5b8f15f649cf06411525a0e4c8ec)
+[lunar: Validate pinned file identity, effective page offset, vm_ops and UFFD/shared/hugetlb flags in ACK’s mfill_atomic retry loop with explicit cleanup on every exit.]
+---
+ mm/userfaultfd.c | 55 ++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 55 insertions(+)
+
+diff --git a/mm/userfaultfd.c b/mm/userfaultfd.c
+index 5e7333ce7..0ced08342 100644
+--- a/mm/userfaultfd.c
++++ b/mm/userfaultfd.c
+@@ -15,6 +15,7 @@
+ #include <linux/mmu_notifier.h>
+ #include <linux/hugetlb.h>
+ #include <linux/shmem_fs.h>
++#include <linux/file.h>
+ #include <asm/tlbflush.h>
+ #include <asm/tlb.h>
+ #include "internal.h"
+@@ -694,6 +695,50 @@ static __always_inline ssize_t mfill_atomic_pte(pmd_t *dst_pmd,
+ 	return err;
+ }
+ 
++#define MFILL_RETRY_STATE_VMA_FLAGS \
++	(__VM_UFFD_FLAGS | VM_SHARED | VM_HUGETLB)
++
++/* Private state used while the copy retry drops the destination VMA lock. */
++struct mfill_retry_state {
++	const struct vm_operations_struct *ops;
++	struct file *file;
++	vm_flags_t flags;
++	pgoff_t pgoff;
++};
++
++static void mfill_retry_state_save(struct mfill_retry_state *state,
++				  struct vm_area_struct *vma,
++				  unsigned long addr)
++{
++	state->ops = vma->vm_ops;
++	state->flags = vma->vm_flags & MFILL_RETRY_STATE_VMA_FLAGS;
++	state->pgoff = linear_page_index(vma, addr);
++	state->file = vma->vm_file ? get_file(vma->vm_file) : NULL;
++}
++
++static bool mfill_retry_state_changed(struct mfill_retry_state *state,
++				     struct vm_area_struct *vma,
++				     unsigned long addr)
++{
++	if (state->ops != vma->vm_ops ||
++	    state->flags != (vma->vm_flags & MFILL_RETRY_STATE_VMA_FLAGS))
++		return true;
++
++	if (!state->file)
++		return !vma_is_anonymous(vma);
++
++	return state->file != vma->vm_file ||
++		state->pgoff != linear_page_index(vma, addr);
++}
++
++static void mfill_retry_state_put(struct mfill_retry_state *state)
++{
++	if (state->file) {
++		fput(state->file);
++		state->file = NULL;
++	}
++}
++
+ static __always_inline ssize_t mfill_atomic(struct userfaultfd_ctx *ctx,
+ 					    unsigned long dst_start,
+ 					    unsigned long src_start,
+@@ -707,6 +752,7 @@ static __always_inline ssize_t mfill_atomic(struct userfaultfd_ctx *ctx,
+ 	unsigned long src_addr, dst_addr;
+ 	long copied;
+ 	struct folio *folio;
++	struct mfill_retry_state retry_state = { 0 };
+ 
+ 	/*
+ 	 * Sanitize the command parameters:
+@@ -743,6 +789,13 @@ static __always_inline ssize_t mfill_atomic(struct userfaultfd_ctx *ctx,
+ 	if (atomic_read(&ctx->mmap_changing))
+ 		goto out_unlock;
+ 
++	/* Reject replacement before dispatching or reusing the copied folio. */
++	if (folio) {
++		if (mfill_retry_state_changed(&retry_state, dst_vma, dst_addr))
++			goto out_unlock;
++		mfill_retry_state_put(&retry_state);
++	}
++
+ 	err = -EINVAL;
+ 	/*
+ 	 * shmem_zero_setup is invoked in mmap for MAP_ANONYMOUS|MAP_SHARED but
+@@ -816,6 +869,7 @@ static __always_inline ssize_t mfill_atomic(struct userfaultfd_ctx *ctx,
+ 		if (unlikely(err == -ENOENT)) {
+ 			void *kaddr;
+ 
++			mfill_retry_state_save(&retry_state, dst_vma, dst_addr);
+ 			up_read(&ctx->map_changing_lock);
+ 			uffd_mfill_unlock(dst_vma);
+ 			BUG_ON(!folio);
+@@ -850,6 +904,7 @@ static __always_inline ssize_t mfill_atomic(struct userfaultfd_ctx *ctx,
+ 	up_read(&ctx->map_changing_lock);
+ 	uffd_mfill_unlock(dst_vma);
+ out:
++	mfill_retry_state_put(&retry_state);
+ 	if (folio)
+ 		folio_put(folio);
+ 	BUG_ON(copied < 0);
+-- 
+2.43.0
+

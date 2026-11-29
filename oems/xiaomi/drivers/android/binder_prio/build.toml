@@ -1,0 +1,18 @@
+object = [
+  {
+    name = "binder_prio",
+    sources = [
+      "binder_prio_main.rs",
+      "ffi/hooks.c",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+bindgen = {
+  header = "ffi/hooks.h",
+  types = ["binder_prio_caller"],
+}
+extern = ["lunar"]
+ffi = ["ffi/"]

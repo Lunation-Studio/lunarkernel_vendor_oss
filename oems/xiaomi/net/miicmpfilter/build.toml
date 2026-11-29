@@ -1,0 +1,13 @@
+object = [
+  {
+    name = "miicmpfilter",
+    sources = [
+      "miicmpfilter_main.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+extern = ["lunar"]
+ffi = ["ffi/"]

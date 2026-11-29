@@ -1,0 +1,80 @@
+name = "Memory cgroup fixes"
+authors = ["LunarKernel Developers"]
+description = """
+Mainline memory cgroup fixes (accounting, locking, reference and
+lifetime bugs) that ACK does not carry yet.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = [
+  "Mainline v6.18 a75ffa26122b memcg, oom: do not bypass oom killer for dying tasks",
+  "Mainline v7.3 6b0d1083364f memcg: bypass the reclaim and oom killer for dying tasks once oom_reap",
+  "Mainline v6.18 915a4022b591 mm/mglru: update MG-LRU proactive reclaim statistics only to memcg",
+  "Mainline v7.1 260d70819c37 mm/shrinker: fix refcount leak in shrink_slab_memcg()",
+  "Mainline v7.1 d885a076d7a7 mm/memcontrol: fix reclaim_options leak in try_charge_memcg()",
+  "Mainline v7.1 8817005efbdf cgroup/rstat: validate cpu before css_rstat_cpu() access",
+  "Mainline v7.3 74183a956dec mm: memcg: reset oom_group in css_reset",
+  "Mainline v7.3 0beeaf14e7b9 memcg: bail out memory.high when memcg is dying",
+  "Mainline v7.3 e13f634f50d5 memcg: bail out memory.max when memcg is dying",
+  "Mainline v7.3 10228e0a5123 memcg-v1: bail out reclaim when memcg is dying",
+  "Mainline v7.3 757dd8193f6c memcg: bail out proactive reclaim when memcg is dying",
+  "Mainline v7.3 466dd08cdc93 mm: memcg-v1: account vmpressure event allocations",
+  "Mainline v7.3 48863da10ba1 mm: memcg: release the css reference when a stock slot empties",
+  "Mainline v7.4-rc 30a397468e10 mm/memcontrol: publish null pointer before dropping css reference",
+  "Mainline v7.4-rc 3307103acd47 memcg: acquire peaks_lock when reading memory.peak",
+  "Mainline v7.4-rc 8e7caac55a6f mm, memcg: fix memory.peak reset clobbering other fds' watermark",
+  "Mainline v7.2 79a031583ca5 mm: list_lru: fix set_shrinker_bit() call during race with cgroup dele",
+]
+vendor = "mainline"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[integrate]
+patches = {
+  "android16-6.12" = [
+    "patches/android16-6.12/0001-memcg-oom-do-not-bypass-oom-killer-for-dying-tasks.patch",
+    "patches/android16-6.12/0002-memcg-bypass-the-reclaim-and-oom-killer-for-dying-ta.patch",
+    "patches/android16-6.12/0003-mm-mglru-update-MG-LRU-proactive-reclaim-statistics-.patch",
+    "patches/android16-6.12/0004-mm-shrinker-fix-refcount-leak-in-shrink_slab_memcg.patch",
+    "patches/android16-6.12/0005-mm-memcontrol-fix-reclaim_options-leak-in-try_charge.patch",
+    "patches/android16-6.12/0006-cgroup-rstat-validate-cpu-before-css_rstat_cpu-acces.patch",
+    "patches/android16-6.12/0007-mm-memcg-reset-oom_group-in-css_reset.patch",
+    "patches/android16-6.12/0008-memcg-bail-out-memory.high-when-memcg-is-dying.patch",
+    "patches/android16-6.12/0009-memcg-bail-out-memory.max-when-memcg-is-dying.patch",
+    "patches/android16-6.12/0010-memcg-v1-bail-out-reclaim-when-memcg-is-dying.patch",
+    "patches/android16-6.12/0011-memcg-bail-out-proactive-reclaim-when-memcg-is-dying.patch",
+    "patches/android16-6.12/0012-mm-memcg-v1-account-vmpressure-event-allocations.patch",
+    "patches/android16-6.12/0013-mm-memcg-release-the-css-reference-when-a-stock-slot.patch",
+    "patches/android16-6.12/0014-mm-memcontrol-publish-null-pointer-before-dropping-c.patch",
+    "patches/android16-6.12/0015-memcg-acquire-peaks_lock-when-reading-memory.peak.patch",
+    "patches/android16-6.12/0016-mm-memcg-fix-memory.peak-reset-clobbering-other-fds-.patch",
+  ],
+  "android17-6.18" = [
+    "patches/android17-6.18/0001-mm-memcontrol-fix-reclaim_options-leak-in-try_charge.patch",
+    "patches/android17-6.18/0002-cgroup-rstat-validate-cpu-before-css_rstat_cpu-acces.patch",
+    "patches/android17-6.18/0003-mm-list_lru-fix-set_shrinker_bit-call-during-race-wi.patch",
+    "patches/android17-6.18/0004-mm-memcg-reset-oom_group-in-css_reset.patch",
+    "patches/android17-6.18/0005-memcg-bail-out-memory.high-when-memcg-is-dying.patch",
+    "patches/android17-6.18/0006-memcg-bail-out-memory.max-when-memcg-is-dying.patch",
+    "patches/android17-6.18/0007-memcg-v1-bail-out-reclaim-when-memcg-is-dying.patch",
+    "patches/android17-6.18/0008-memcg-bail-out-proactive-reclaim-when-memcg-is-dying.patch",
+    "patches/android17-6.18/0009-mm-memcg-v1-account-vmpressure-event-allocations.patch",
+    "patches/android17-6.18/0010-mm-memcg-release-the-css-reference-when-a-stock-slot.patch",
+    "patches/android17-6.18/0011-mm-memcontrol-publish-null-pointer-before-dropping-c.patch",
+    "patches/android17-6.18/0012-memcg-acquire-peaks_lock-when-reading-memory.peak.patch",
+    "patches/android17-6.18/0013-mm-memcg-fix-memory.peak-reset-clobbering-other-fds-.patch",
+  ],
+}
+
+[preset]
+enable = true

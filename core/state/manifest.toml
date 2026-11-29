@@ -1,0 +1,49 @@
+name = "State center of the lunar core"
+authors = ["LunarKernel Developers"]
+description = """
+Keeps five system-wide state items (display, charging, thermal, top_app,
+category) fed by prioritized providers, debounces display, and announces
+stable changes to subscribers in process context. A provider_mask per
+item chooses the provider classes that take part, and a providers file
+lists each provider's last report. The only generic source here is the
+power_supply notifier for charging. Read-only: removing
+it changes no behavior, only the data goes away.
+"""
+schema = 2
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[relations]
+requires = ["core/stats"]
+
+[integrate]
+headers = {
+  "include/lunar/state.h" = "include/state.h",
+}
+
+[abi]
+proc = [
+  "/proc/sys/lunar/core/state/display/settle_ms",
+  "/proc/sys/lunar/core/state/<item>/provider_mask",
+]
+sysfs = [
+  "/sys/kernel/lunar/core/state/<item>/value",
+  "/sys/kernel/lunar/core/state/<item>/source",
+  "/sys/kernel/lunar/core/state/<item>/transitions",
+  "/sys/kernel/lunar/core/state/<item>/providers",
+  "/sys/kernel/lunar/core/state/stats",
+]
+
+[preset]
+enable = false
