@@ -1,9 +1,0 @@
-[enable]
-symbol = "LUNAR_SAMPLE_RUST_API_BUILTIN"
-type = "bool"
-title = "Lunar Rust permanent module check, built in"
-description = """
-Test only. Builds a permanent lunar::module! into the kernel, so that
-its built-in skeleton (no module object, an initcall instead of
-init_module, the file= modinfo line) compiles and runs at boot.
-"""

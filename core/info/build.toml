@@ -2,10 +2,8 @@ object = [
   {
     # → lunar_info.o; the module form is lunar_info.ko
     name = "lunar_info",
-    # MODULE_DESCRIPTION/AUTHOR/LICENSE come from manifest.toml
-    modinfo = "full",
     sources = [
-      "lunar_info.c",
+      "info.c",
     ],
     when = "enable",
   },

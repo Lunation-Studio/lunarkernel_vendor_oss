@@ -1,8 +1,1 @@
 [enable]
-symbol = "LUNAR_TEST_CORE_COORD_MOD"
-type = "tristate"
-title = "Read-only layer test of the lunar core, module"
-description = """
-Test only. A Rust module that uses the stats, state, context and boost
-facade of the lunar crate at load time and drops everything at unload.
-"""

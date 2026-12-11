@@ -1,0 +1,73 @@
+# The 71 keys of memcomp's events file, in order, with the printf format of each value.
+# Source: github.com/nakixii/linux, branch memcomp/android16-6.12 at 713abbe, mm/memcomp.c:5613-5683 (__events_show).
+ 1 enabled %u
+ 2 comp_ctx_count %u
+ 3 comp_ctx_reserved %u
+ 4 comp_ctx_borrow_limit %u
+ 5 comp_ctx_free %u
+ 6 comp_ctx_wait %llu
+ 7 comp_ctx_waiters %u
+ 8 comp_ctx_borrowed_active %u
+ 9 comp_ctx_borrowed_peak %u
+10 ctx_busy %llu
+11 reclaim_ctx_busy_pages %llu
+12 reclaim_ctx_busy_reserved_free_pages %llu
+13 reclaim_ctx_busy_all_busy_pages %llu
+14 reclaim_ctx_borrow_pages %llu
+15 reclaim_ctx_borrow_limit_pages %llu
+16 reclaim_ctx_borrow_waiter_pages %llu
+17 compress_fail %llu
+18 incompressible %llu
+19 zs_fast_fail %llu
+20 zs_retry %llu
+21 zs_retry_success %llu
+22 zs_retry_fail %llu
+23 zs_fail %llu
+24 zs_alloc_other_fail %llu
+25 zs_huge_class_size %u
+26 raw_store %llu
+27 raw_candidate_huge_class %llu
+28 raw_candidate_ge_page %llu
+29 raw_reject %llu
+30 raw_reject_huge_class %llu
+31 raw_reject_ge_page %llu
+32 raw_reject_zs_fallback %llu
+33 raw_reject_net %llu
+34 async_payloads %llu
+35 async_fail %llu
+36 reserve_entry_alloc_fail %llu
+37 refresh_state_fail %llu
+38 refresh_payload_fail %llu
+39 anon_unmap_fail_pages %llu
+40 refresh_preflight_fail_pages %llu
+41 refresh_folio_busy_fail_pages %llu
+42 refresh_arch_fail_pages %llu
+43 refresh_state_fail_pages %llu
+44 refresh_payload_fail_pages %llu
+45 anon_finish_fail_pages %llu
+46 incompressible_marked_pages %llu
+47 incompressible_changed_pages %llu
+48 incompressible_folio_skip_pages %llu
+49 shmem_store_ok_pages %llu
+50 shmem_store_fail_pages %llu
+51 shmem_eligibility_fail_pages %llu
+52 shmem_payload_fail_pages %llu
+53 shmem_arch_fail_pages %llu
+54 folio_owner_pages %lld
+55 samefill_pages %lld
+56 raw_pages %lld
+57 shmem_pages %lld
+58 pending_pages %llu
+59 bg_store_ok %llu
+60 bg_store_fail %llu
+61 direct_store_ok %llu
+62 direct_store_fail %llu
+63 pageout_store_ok %llu
+64 pageout_store_fail %llu
+65 swapped_read_io %llu
+66 swapped_read_error %llu
+67 swapped_read_cached %llu
+68 swapped_entries %lu
+69 swapoff_entries %llu
+70 swapoff_read_io %llu
+71 swapoff_fail %llu

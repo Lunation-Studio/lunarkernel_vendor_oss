@@ -1,8 +1,9 @@
 object = [
   {
     name = "sfi",
+    glue = true,
     sources = [
-      "sfi.c",
+      "main.rs",
     ],
     when = "enable",
   },

@@ -1,0 +1,203 @@
+[
+  [
+    {
+      "module_set": "s",
+      "crc": {
+        "vmlinux": {
+          "equal": 3,
+          "differ": []
+        },
+        "built_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_modules": {
+          "equal": 1,
+          "differ": []
+        },
+        "stock_providers": {
+          "hwid": {
+            "equal": 1,
+            "differ": [],
+            "uncovered": [],
+            "source_vs_stock": {
+              "equal": 1,
+              "differ": []
+            },
+            "set_stock": {
+              "equal": 1,
+              "differ": []
+            }
+          },
+          "ipam": {
+            "equal": 1,
+            "differ": [],
+            "uncovered": [],
+            "source_vs_stock": {
+              "equal": 1,
+              "differ": []
+            },
+            "set_stock": {
+              "equal": 1,
+              "differ": []
+            }
+          }
+        },
+        "in_group": 1,
+        "no_provider": []
+      },
+      "n3": [],
+      "n4": [],
+      "n5": [],
+      "n6": [],
+      "new_parameters": [
+        "wl: new parameter extra"
+      ],
+      "replay": {
+        "equal": 3,
+        "differ": 0,
+        "missing": 0
+      },
+      "problems": [],
+      "passed": true
+    },
+    {
+      "module_set": "s2",
+      "crc": {
+        "vmlinux": {
+          "equal": 3,
+          "differ": []
+        },
+        "built_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_modules": {
+          "equal": 1,
+          "differ": []
+        },
+        "stock_providers": {
+          "hwid": {
+            "equal": 1,
+            "differ": [],
+            "uncovered": [],
+            "source_vs_stock": {
+              "equal": 1,
+              "differ": []
+            },
+            "set_stock": {
+              "equal": 1,
+              "differ": []
+            }
+          },
+          "ipam": {
+            "equal": 1,
+            "differ": [],
+            "uncovered": [],
+            "source_vs_stock": {
+              "equal": 0,
+              "differ": [
+                "ipam: ipa_x recomputed 0x0000000a, stock 0x0000000b"
+              ]
+            },
+            "set_stock": {
+              "equal": 0,
+              "differ": [
+                "wl: ipa_x recorded 0x0000000a, vendor_dlkm/ipam exports 0x0000000b"
+              ]
+            }
+          }
+        },
+        "in_group": 1,
+        "no_provider": []
+      },
+      "n3": [],
+      "n4": [],
+      "n5": [],
+      "n6": [],
+      "new_parameters": [
+        "wl: new parameter extra"
+      ],
+      "replay": {
+        "equal": 3,
+        "differ": 0,
+        "missing": 0
+      },
+      "problems": [
+        "CRC (ipam stock): wl: ipa_x recorded 0x0000000a, vendor_dlkm/ipam exports 0x0000000b"
+      ],
+      "passed": false
+    },
+    {
+      "module_set": "s3",
+      "crc": {
+        "vmlinux": {
+          "equal": 3,
+          "differ": []
+        },
+        "built_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_modules": {
+          "equal": 1,
+          "differ": []
+        },
+        "stock_providers": {
+          "hwid": {
+            "equal": 1,
+            "differ": [],
+            "uncovered": [],
+            "source_vs_stock": {
+              "equal": 1,
+              "differ": []
+            },
+            "set_stock": {
+              "equal": 1,
+              "differ": []
+            }
+          },
+          "ipam": {
+            "equal": 0,
+            "differ": [],
+            "uncovered": [],
+            "source_vs_stock": {
+              "equal": 0,
+              "differ": []
+            },
+            "set_stock": {
+              "equal": 0,
+              "differ": [
+                "wl: ipa_x is not exported by ipam of this module set"
+              ]
+            }
+          }
+        },
+        "in_group": 1,
+        "no_provider": [
+          "wl: ipa_x is exported by neither this kernel nor a module of the set"
+        ]
+      },
+      "n3": [],
+      "n4": [
+        "wl: nothing provides ipa_x"
+      ],
+      "n5": [],
+      "n6": [],
+      "new_parameters": [
+        "wl: new parameter extra"
+      ],
+      "replay": {
+        "equal": 3,
+        "differ": 0,
+        "missing": 0
+      },
+      "problems": [
+        "CRC (ipam stock): wl: ipa_x is not exported by ipam of this module set",
+        "CRC: wl: ipa_x is exported by neither this kernel nor a module of the set",
+        "N4: wl: nothing provides ipa_x"
+      ],
+      "passed": false
+    }
+  ]
+]

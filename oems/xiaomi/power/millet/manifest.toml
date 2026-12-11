@@ -1,0 +1,25 @@
+name = "Xiaomi millet and Binder monitor (Rust)"
+visibility = "public"
+
+[origin]
+kind = "reverse"
+basis = [
+  "popsicle OS4.0.0.44 vendor_boot millet_*.ko and binder_gki.ko",
+  "aurora OS3.0.305.0.WNACNXM vendor_dlkm millet_*.ko and binder_gki.ko",
+]
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = [
+  "builtin",
+  "module",
+]
+
+[stock]
+replaces = true
+
+[preset]
+enable = true

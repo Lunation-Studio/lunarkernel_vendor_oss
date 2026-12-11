@@ -3,8 +3,8 @@
  * Cgroup queries of the lunar crate for C callers (installed as
  * include/lunar/rust_cgroup.h by the vendor feature rust/lunar).
  */
-#ifndef _LUNAR_RUST_CGROUP_H
-#define _LUNAR_RUST_CGROUP_H
+#ifndef LUNAR_RUST_CGROUP_H
+#define LUNAR_RUST_CGROUP_H
 
 #include <linux/types.h>
 
@@ -18,4 +18,4 @@
  */
 int lunar_rust_helper_shim_cpuset_name_match(const char *name, bool prefix);
 
-#endif /* _LUNAR_RUST_CGROUP_H */
+#endif /* LUNAR_RUST_CGROUP_H */

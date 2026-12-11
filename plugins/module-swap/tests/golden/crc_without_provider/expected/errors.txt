@@ -1,0 +1,2 @@
+1 module group checks failed (details in module-groups.json):
+  wlan on s: CRC: wl: ghost is exported by neither this kernel nor a module of the set

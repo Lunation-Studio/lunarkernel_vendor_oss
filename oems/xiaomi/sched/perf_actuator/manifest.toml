@@ -1,0 +1,24 @@
+name = "Xiaomi perf_actuator (Rust)"
+visibility = "public"
+
+[origin]
+kind = "reverse"
+basis = [
+  "popsicle-OS4.0.6.0.XPBCNXM vendor_boot perf_actuator.ko (sha256 6e96837bfb4b3e9b90f59322ae56df379dab5ddfd9d860e87719b6b00b510107)",
+]
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = [
+  "builtin",
+  "module",
+]
+
+[stock]
+replaces = true
+
+[preset]
+enable = true

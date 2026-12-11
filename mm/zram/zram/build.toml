@@ -1,0 +1,92 @@
+object = [
+  # zsmalloc first: the zram devices use it when user space sets a disk size
+  {
+    name = "zsmalloc",
+    sources = [
+      "zsmalloc.c",
+    ],
+    when = "enable",
+  },
+
+  {
+    name = "zram",
+    modinfo_into = "zram_drv.c",
+    sources = [
+      "zcomp.c",
+      "zram_drv.c",
+    ],
+    when = "enable",
+
+    part = [
+      {
+        sources = [
+          "backend/backend_lzorle.c",
+          "backend/backend_lzo.c",
+        ],
+        when = "backend_lzo",
+      },
+
+      {
+        sources = [
+          "backend/backend_lz4.c",
+        ],
+        when = "backend_lz4",
+      },
+
+      {
+        sources = [
+          "backend/lz4_neon.c",
+          "backend/lz4armv8.S",
+        ],
+        when = "lz4_neon",
+      },
+
+      {
+        sources = [
+          "backend/backend_zstd.c",
+        ],
+        when = "backend_zstd",
+      },
+
+      {
+        # → CFLAGS_backend/backend_lz4l.o, CFLAGS_backend/lz4l/lz4l.o += -O3
+        # -Wno-override-init: lz4l.c fills a table with a range initializer
+        # and overrides some entries; the kernel passes it too, except in W=1.
+        cflags = [
+          "-O3",
+          "-Wno-override-init",
+        ],
+        sources = [
+          "backend/backend_lz4l.c",
+          "backend/lz4l/lz4l.c",
+        ],
+        when = "lz4l",
+      },
+
+      {
+        sources = [
+          "backend/backend_zstdl.c",
+          "backend/zstdl/zstdl_compress.c",
+          "backend/zstdl/zstdl_decompress.c",
+          "backend/zstdl/zstdl_fse.c",
+          "backend/zstdl/zstdl_huf.c",
+          "backend/zstdl/zstdl_opt.c",
+          "backend/zstdl/zstdl_seq.c",
+        ],
+        when = "zstdl",
+      },
+
+      {
+        sources = [
+          "zram_dedup.c",
+        ],
+        when = "dedup",
+      },
+    ],
+  },
+]
+
+[flags]
+# include/ is installed as <lunar/...> for the OEM layer and memcomp;
+# the host's own files include its internal headers by name.
+local_include_dirs = ["include/zram"]

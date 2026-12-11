@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Cloud_Yun <yunfeng66645@gmail.com>
 Date: Sat, 14 Nov 2026 17:13:50 +0000
-Subject: [PATCH 3/3] audit: free the previous module name with LUNAR_MODULE_BATCH
+Subject: [PATCH 3/3] audit: free the previous module name with LUNAR_CORE_MODULE_LAYER
 
 The batch loader of lunar/core/module_layer loads modules from the init
 of another module, so load_module() runs several times inside one
@@ -11,7 +11,7 @@ previous name first when the context already holds a KERN_MODULE
 record. The syscall record keeps the last name; the batch loader logs
 one standalone KERN_MODULE record per module it loads.
 
-No change without CONFIG_LUNAR_MODULE_BATCH.
+No change without CONFIG_LUNAR_CORE_MODULE_LAYER.
 
 Signed-off-by: Cloud_Yun <yunfeng66645@gmail.com>
 ---
@@ -26,7 +26,7 @@ index d196614..71ca0c6 100644
  {
  	struct audit_context *context = audit_context();
  
-+#ifdef CONFIG_LUNAR_MODULE_BATCH
++#ifdef CONFIG_LUNAR_CORE_MODULE_LAYER
 +	/*
 +	 * The batch loader of lunar/core/module_layer loads modules from the
 +	 * init of another module, inside one finit_module() syscall: free the

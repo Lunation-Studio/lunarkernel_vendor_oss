@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0
 //! Borrowed workqueue hook objects and owned workqueue attributes.
 use crate::bindings;
+use core::ffi::CStr;
 use core::{
     ops::Deref,
-    ptr::NonNull, //
+    ptr::NonNull,
+    sync::atomic::{
+        AtomicU8,
+        Ordering, //
+    }, //
 };
 use kernel::{
     prelude::*,
-    str::CStr,
     types::Opaque, //
 };
 
@@ -125,7 +129,7 @@ unsafe impl Sync for Queue {}
 
 impl Queue {
     /// Allocates a bound reclaim workqueue with the legacy `create_workqueue` semantics.
-    #[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+    #[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
     pub fn legacy_per_cpu(name: &'static CStr) -> Result<Self> {
         const MEM_RECLAIM: u32 = 1 << 3;
         const PER_CPU: u32 = 1 << 8;
@@ -138,10 +142,10 @@ impl Queue {
         // SAFETY: fixed format and matching terminated string; returned queue is uniquely owned.
         let ptr = NonNull::new(unsafe {
             bindings::alloc_workqueue(
-                kernel::c_str!("%s").as_char_ptr(),
+                c"%s".as_ptr().cast(),
                 flags,
                 max_active,
-                name.as_char_ptr(),
+                name.as_ptr().cast::<crate::ffi::c_char>(),
             )
         })
         .ok_or(ENOMEM)?;
@@ -249,7 +253,6 @@ impl QueueSlot {
 
     /// Retains this queue forever, or returns EBUSY and drops the unpublished queue.
     pub fn publish(&self, queue: Queue) -> Result {
-        use core::sync::atomic::Ordering;
         self.0
             .compare_exchange(
                 core::ptr::null_mut(),
@@ -322,7 +325,7 @@ pub struct WorkContext<'a> {
 
 impl WorkContext<'_> {
     /// Whether this item has been queued again while the callback is running.
-    #[cfg(CONFIG_LUNAR_RUST_DEVICE_IO)]
+    #[cfg(CONFIG_LUNAR_RUST_LUNAR_DEVICE_IO)]
     pub fn is_pending(&self) -> bool {
         // SAFETY: the callback retains an initialized delayed_work whose first field is work.
         let busy = unsafe { bindings::work_busy(self.work.cast()) };
@@ -366,7 +369,7 @@ impl<T: DelayedWorkFn> DelayedWork<T> {
     }
 
     /// Arms or moves this item to `delay` jiffies from now, returning whether it was pending.
-    #[cfg(any(CONFIG_LUNAR_RUST_DEVICE_IO, CONFIG_LUNAR_RUST_NETWORK))]
+    #[cfg(any(CONFIG_LUNAR_RUST_LUNAR_DEVICE_IO, CONFIG_LUNAR_RUST_LUNAR_NETWORK))]
     pub fn reschedule(&self, delay: crate::ffi::c_ulong) -> bool {
         let context = self.context();
         // SAFETY: this owner retains both the initialized work item and its optional queue.
@@ -425,8 +428,171 @@ impl Queue {
     /// Allocates an ordered queue with the C API's WQ_UNBOUND/__WQ_ORDERED semantics.
     pub fn ordered(name: &crate::prelude::CStr, flags: u32) -> Result<Self> {
         // SAFETY: C treats name as a format argument and copies it; returned queue is owned.
-        let ptr = NonNull::new(unsafe { bindings::ordered_queue(name.as_char_ptr(), flags) })
-            .ok_or(ENOMEM)?;
+        let ptr = NonNull::new(unsafe {
+            bindings::ordered_queue(name.as_ptr().cast::<crate::ffi::c_char>(), flags)
+        })
+        .ok_or(ENOMEM)?;
         Ok(Self { ptr })
     }
+}
+
+/// A system workqueue, for [`StaticDelayedWork`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SystemQueue {
+    /// C `system_wq`.
+    Default,
+    /// C `system_power_efficient_wq`: `system_wq` unless the kernel runs with
+    /// `workqueue.power_efficient`, which makes it unbound.
+    PowerEfficient,
+}
+
+impl SystemQueue {
+    fn as_ptr(self) -> *mut bindings::workqueue_struct {
+        // SAFETY: the system queues are set up before any initcall and never freed.
+        unsafe {
+            match self {
+                SystemQueue::Default => bindings::system_wq,
+                SystemQueue::PowerEfficient => bindings::system_power_efficient_wq,
+            }
+        }
+    }
+}
+
+/// Delayed work in a static, on a system workqueue (C `static struct delayed_work`).
+///
+/// The work and its data live for good, so nothing is allocated and nothing waits for the
+/// callback when the owner goes away; a module that can unload must call
+/// [`cancel_sync`](Self::cancel_sync) in its exit path. The callback is [`DelayedWorkFn::run`]
+/// and may queue the work again through its [`WorkContext`].
+///
+/// ```ignore
+/// // C: static DECLARE_DEFERRABLE_WORK(refresh, refresh_fn);
+/// static REFRESH: StaticDelayedWork<Refresh> = StaticDelayedWork::new(Refresh)
+///     .deferrable()
+///     .power_efficient();
+///
+/// REFRESH.init()?;
+/// // C: queue_delayed_work(system_power_efficient_wq, &refresh, delay);
+/// REFRESH.schedule(delay);
+/// // C: cancel_delayed_work_sync(&refresh);
+/// REFRESH.cancel_sync();
+/// ```
+#[repr(C)]
+pub struct StaticDelayedWork<T: DelayedWorkFn> {
+    // First, so that the work_struct the callback gets is the address of the whole item.
+    work: Opaque<bindings::delayed_work>,
+    ready: AtomicU8,
+    deferrable: bool,
+    queue: SystemQueue,
+    data: T,
+}
+
+// SAFETY: T is Send + Sync, and only the kernel's thread-safe queue and cancel functions touch
+// the work after `init`.
+unsafe impl<T: DelayedWorkFn> Sync for StaticDelayedWork<T> {}
+
+impl<T: DelayedWorkFn> StaticDelayedWork<T> {
+    /// Declares work on `system_wq` with an ordinary timer (C `DECLARE_DELAYED_WORK()`).
+    pub const fn new(data: T) -> Self {
+        Self {
+            work: Opaque::uninit(),
+            ready: AtomicU8::new(0),
+            deferrable: false,
+            queue: SystemQueue::Default,
+            data,
+        }
+    }
+
+    /// Uses a deferrable timer (C `INIT_DEFERRABLE_WORK()`): an idle CPU does not wake up for
+    /// it, so the work may run late.
+    pub const fn deferrable(mut self) -> Self {
+        self.deferrable = true;
+        self
+    }
+
+    /// Queues on `system_power_efficient_wq` instead of `system_wq`.
+    pub const fn power_efficient(mut self) -> Self {
+        self.queue = SystemQueue::PowerEfficient;
+        self
+    }
+
+    /// Initializes the work at its permanent address. Call once, before anything queues it;
+    /// later calls do nothing.
+    pub fn init(&'static self) -> Result {
+        match self
+            .ready
+            .compare_exchange(0, 1, Ordering::Acquire, Ordering::Acquire)
+        {
+            Ok(_) => (),
+            Err(2) => return Ok(()),
+            Err(_) => return Err(EBUSY),
+        }
+        let work = self.work.get();
+        // SAFETY: this caller exclusively initializes the static work, which nothing has queued.
+        // The callback's signature is work_func_t and the work_struct is the first field of the
+        // delayed_work, itself the first field of Self. The exact kernel timer callback is
+        // passed because the workqueue core checks its identity.
+        unsafe {
+            if self.deferrable {
+                bindings::delayed_init_deferrable(
+                    work,
+                    Some(static_run::<T>),
+                    Some(bindings::delayed_work_timer_fn),
+                );
+            } else {
+                bindings::delayed_init(
+                    work,
+                    Some(static_run::<T>),
+                    Some(bindings::delayed_work_timer_fn),
+                );
+            }
+        }
+        self.ready.store(2, Ordering::Release);
+        Ok(())
+    }
+
+    /// Queues the work to run after `delay` jiffies, or now for 0 (C `queue_delayed_work()`);
+    /// false if it was already queued. Panics before [`init`](Self::init).
+    pub fn schedule(&'static self, delay: crate::ffi::c_ulong) -> bool {
+        assert_eq!(self.ready.load(Ordering::Acquire), 2);
+        self.context().schedule(delay)
+    }
+
+    /// Takes the work off its timer or queue without waiting for a running callback (C
+    /// `cancel_delayed_work()`); true if it was pending. A running callback may queue it again.
+    pub fn cancel(&'static self) -> bool {
+        if self.ready.load(Ordering::Acquire) != 2 {
+            return false;
+        }
+        // SAFETY: the work is initialized and static.
+        unsafe { bindings::cancel_delayed_work(self.work.get()) }
+    }
+
+    /// Cancels the work and waits for a running callback to return (C
+    /// `cancel_delayed_work_sync()`), also when the callback queues it again; true if it was
+    /// pending. Do not call it from the callback or under a lock that the callback takes.
+    pub fn cancel_sync(&'static self) -> bool {
+        if self.ready.load(Ordering::Acquire) != 2 {
+            return false;
+        }
+        // SAFETY: the work is initialized and static.
+        unsafe { bindings::cancel_delayed_work_sync(self.work.get()) }
+    }
+
+    fn context(&'static self) -> WorkContext<'static> {
+        WorkContext {
+            work: self.work.get(),
+            queue: self.queue.as_ptr(),
+            _lifetime: core::marker::PhantomData,
+        }
+    }
+}
+
+/// # Safety
+/// work is the first work_struct of an initialized StaticDelayedWork<T>, which is static.
+unsafe extern "C" fn static_run<T: DelayedWorkFn>(work: *mut bindings::work_struct) {
+    // SAFETY: `init` installed this monomorphization for a static item whose first field holds
+    // this work_struct.
+    let item = unsafe { &*work.cast::<StaticDelayedWork<T>>() };
+    item.data.run(&item.context());
 }

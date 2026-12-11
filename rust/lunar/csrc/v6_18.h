@@ -8,10 +8,11 @@
  * Sorted by header, then alphabetically.
  */
 
-#ifndef _LUNAR_RUST_HELPERS_H
-#define _LUNAR_RUST_HELPERS_H
+#ifndef LUNAR_RUST_LUNAR_CSRC_V6_18_H
+#define LUNAR_RUST_LUNAR_CSRC_V6_18_H
 
 #include <linux/debugfs.h>
+#include <linux/platform_device.h>
 #include <linux/pwm.h>
 
 #include "net.h"
@@ -21,6 +22,18 @@ struct dentry *
 lunar_rust_helper_debugfs_create_file(const char *name, umode_t mode,
 				      struct dentry *parent, void *data,
 				      const struct file_operations *fops);
+
+/*
+ * linux/platform_device.h
+ *
+ * The shared platform port reaches &pdev->dev and to_platform_device()
+ * through these, as on android16-6.12, where struct platform_device is
+ * opaque; platform_device_dev() has no C counterpart.
+ */
+struct device *
+lunar_rust_helper_platform_device_dev(struct platform_device *pdev);
+struct platform_device *
+lunar_rust_helper_to_platform_device(struct device *dev);
 
 /* linux/pwm.h */
 struct device *lunar_rust_helper_pwmchip_dev(struct pwm_chip *chip);
@@ -36,4 +49,4 @@ void lunar_rust_helper_pwmchip_set_ops(struct pwm_chip *chip,
 #include "net_ext.h"
 #endif
 
-#endif /* _LUNAR_RUST_HELPERS_H */
+#endif /* LUNAR_RUST_LUNAR_CSRC_V6_18_H */

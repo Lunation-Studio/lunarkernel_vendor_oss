@@ -32,7 +32,7 @@ impl Consumer {
     pub fn get(dev: &Device, supply: &CStr) -> Result<Self> {
         // SAFETY: the device and terminated supply name are retained through this lookup.
         let raw = from_err_ptr(unsafe {
-            bindings::regulator_get(device_raw(dev), supply.as_char_ptr())
+            bindings::regulator_get(device_raw(dev), supply.as_ptr().cast())
         })?;
         Ok(Self {
             raw: NonNull::new(raw).ok_or(ENODEV)?,
@@ -83,14 +83,14 @@ impl Consumer {
     }
 
     /// Sets a voltage range in microvolts. A zero minimum releases the lower bound.
-    #[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+    #[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
     pub fn set_voltage_range(&mut self, min_uv: i32, max_uv: i32) -> Result {
         // SAFETY: this uniquely owned consumer is live; the core validates the bounds.
         to_result(unsafe { bindings::regulator_set_voltage(self.raw.as_ptr(), min_uv, max_uv) })
     }
 
     /// Changes this consumer's load vote in microamps. A vote of zero clears it.
-    #[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+    #[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
     pub fn set_load(&mut self, microamps: u32) -> Result {
         let microamps = microamps.try_into().map_err(|_| EINVAL)?;
         // SAFETY: this uniquely owned consumer is live; the core applies votes under its lock.

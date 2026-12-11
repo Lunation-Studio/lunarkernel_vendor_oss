@@ -2,7 +2,7 @@ object = [
   {
     name = "lunar_ext_module",
     sources = [
-      "lunar_ext_module.c",
+      "ext_module.c",
     ],
     when = "enable",
   },

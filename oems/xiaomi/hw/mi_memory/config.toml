@@ -1,6 +1,4 @@
 [enable]
-symbol = "LUNAR_XIAOMI_MI_MEMORY"
-type = "tristate"
 title = "Xiaomi memory information"
 depends = {
   all = [
@@ -9,4 +7,3 @@ depends = {
     "SCSI_UFSHCD",
   ],
 }
-description = "Expose the Xiaomi DDR and UFS diagnostics. Requires the Xiaomi UFS host exports."

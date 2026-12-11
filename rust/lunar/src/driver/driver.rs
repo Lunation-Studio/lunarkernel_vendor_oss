@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0
 // Ported from ACK android17-6.18-2026-06_r75 (ca332eba048a) rust/kernel/driver.rs.
-// Changes: crate paths (pin-init from kernel::init); no ACPI (acpi_id_table()/acpi_id_info()
-// removed, id_info() only looks at the OF table); module_driver! is a macro_rules! that builds a
-// kernel::Module (6.12 has no InPlaceModule) holding a Pin<KBox<Registration<_>>> and maps the
-// 6.18 `authors: [..]` key to the single `author:` key of 6.12's module!; doc examples are not
-// built.
+// Changes: crate paths (PinInit from the lunar prelude); no ACPI (acpi_id_table()/acpi_id_info()
+// removed, id_info() only looks at the OF table); Registration::register() allocates the
+// registration (lunar's own); ProbeError is re-exported from lunar's probe.rs; module_driver! is a
+// macro_rules! that on 6.12 builds a kernel::Module (6.12 has no InPlaceModule) holding a
+// Pin<KBox<Registration<_>>> and maps the 6.18 `authors: [..]` key to the single `author:` key of
+// 6.12's module!, and on 6.18 builds r75's InPlaceModule; doc examples are not built.
 
 //! Generic support for drivers of different buses (e.g., PCI, Platform, Amba, etc.).
 //!
@@ -92,6 +93,13 @@
 //! [`device_id`]: crate::device_id
 //! [`module_driver`]: crate::module_driver
 
+use crate::prelude::{
+    InPlaceInit,
+    KBox,
+    PinInit,
+    GFP_KERNEL, //
+};
+use crate::str::CStr;
 use crate::{
     device,
     of, //
@@ -101,17 +109,18 @@ use kernel::error::{
     Error,
     Result, //
 };
-use kernel::init::PinInit;
 use kernel::prelude::{
     pin_data,
     pinned_drop, //
 };
 use kernel::{
-    str::CStr,
     try_pin_init,
     types::Opaque,
     ThisModule, //
 };
+
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
+pub use crate::probe::ProbeError;
 
 /// The [`RegistrationOps`] trait serves as generic interface for subsystems (e.g., PCI, Platform,
 /// Amba, etc.) to provide the corresponding subsystem specific implementation to register /
@@ -172,6 +181,11 @@ unsafe impl<T: RegistrationOps> Sync for Registration<T> {}
 unsafe impl<T: RegistrationOps> Send for Registration<T> {}
 
 impl<T: RegistrationOps> Registration<T> {
+    /// Allocates and registers a driver, as with `kzalloc(GFP_KERNEL)` and `driver_register()`.
+    pub fn register(name: &'static CStr, module: &'static ThisModule) -> Result<Pin<KBox<Self>>> {
+        KBox::pin_init(Self::new(name, module), GFP_KERNEL)
+    }
+
     /// Creates a new instance of the registration object.
     pub fn new(name: &'static CStr, module: &'static ThisModule) -> impl PinInit<Self, Error> {
         try_pin_init!(Self {
@@ -209,7 +223,18 @@ impl<T: RegistrationOps> PinnedDrop for Registration<T> {
 /// only the first entry of `authors` is recorded.
 #[macro_export]
 macro_rules! module_driver {
-    (<$gen_type:ident>, $driver_ops:ty, {
+    (<$gen_type:ident>, $driver_ops:ty, { $($f:tt)* }) => {
+        $crate::branch! {
+            android16_6_12 => {
+                $crate::module_driver!(@boxed <$gen_type>, $driver_ops, { $($f)* });
+            }
+            android17_6_18 => {
+                $crate::module_driver!(@in_place <$gen_type>, $driver_ops, { $($f)* });
+            }
+        }
+    };
+    // 6.12: a `kernel::Module` (6.12 has no `InPlaceModule`) that holds the registration in a box.
+    (@boxed <$gen_type:ident>, $driver_ops:ty, {
         type: $type:ty,
         name: $name:tt,
         authors: [$author:tt $(, $more_authors:tt)* $(,)?],
@@ -220,7 +245,7 @@ macro_rules! module_driver {
             $($f)*
         });
     };
-    (<$gen_type:ident>, $driver_ops:ty, {
+    (@boxed <$gen_type:ident>, $driver_ops:ty, {
         type: $type:ty,
         name: $name:tt,
         $($f:tt)*
@@ -243,10 +268,7 @@ macro_rules! module_driver {
                 module: &'static ::kernel::ThisModule,
             ) -> ::kernel::error::Result<Self> {
                 Ok(Self {
-                    _driver: <::kernel::alloc::KBox<_> as ::kernel::init::InPlaceInit<_>>::pin_init(
-                        $crate::driver::Registration::new(::kernel::c_str!($name), module),
-                        ::kernel::alloc::flags::GFP_KERNEL,
-                    )?,
+                    _driver: $crate::driver::Registration::register($crate::__c_str!($name), module)?,
                 })
             }
         }
@@ -256,6 +278,47 @@ macro_rules! module_driver {
             name: $name,
             $($f)*
         }
+
+        /// The log prefix of lunar's printing macros: the module name.
+        #[doc(hidden)]
+        const __PR_PREFIX: ::core::option::Option<&'static ::core::ffi::CStr> =
+            $crate::log::__module_prefix(__LOG_PREFIX);
+    };
+    // 6.18: as r75, an `InPlaceModule` that holds the registration in place; 6.18's `module!`
+    // takes the keys as they are.
+    (@in_place <$gen_type:ident>, $driver_ops:ty, {
+        type: $type:ty,
+        name: $name:tt,
+        $($f:tt)*
+    }) => {
+        type Ops<$gen_type> = $driver_ops;
+
+        #[$crate::prelude::pin_data]
+        struct DriverModule {
+            #[pin]
+            _driver: $crate::driver::Registration<Ops<$type>>,
+        }
+
+        impl ::kernel::InPlaceModule for DriverModule {
+            fn init(
+                module: &'static ::kernel::ThisModule,
+            ) -> impl $crate::prelude::PinInit<Self, ::kernel::error::Error> {
+                $crate::prelude::try_pin_init!(Self {
+                    _driver <- $crate::driver::Registration::new($crate::__c_str!($name), module),
+                })
+            }
+        }
+
+        ::kernel::prelude::module! {
+            type: DriverModule,
+            name: $name,
+            $($f)*
+        }
+
+        /// The log prefix of lunar's printing macros: the module name.
+        #[doc(hidden)]
+        const __PR_PREFIX: ::core::option::Option<&'static ::core::ffi::CStr> =
+            $crate::log::__module_prefix(__LOG_PREFIX);
     };
 }
 

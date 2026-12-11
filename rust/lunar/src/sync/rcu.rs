@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 // Ported from ACK android17-6.18-2026-06_r75 (ca332eba048a) rust/kernel/sync/rcu.rs.
-// Changes: crate paths; rcu_read_lock()/rcu_read_unlock() through the lunar C helpers.
+// Changes: crate paths; rcu_read_lock()/rcu_read_unlock() through the lunar C helpers; the write
+// side (Ptr, synchronize, barrier) from rcu_ptr.rs.
 
 //! RCU support.
 //!
@@ -8,6 +9,15 @@
 
 use crate::bindings;
 use kernel::types::NotThreadSafe;
+
+#[path = "rcu_ptr.rs"]
+mod ptr;
+
+pub use ptr::{
+    barrier,
+    synchronize,
+    Ptr, //
+};
 
 /// Evidence that the RCU read side lock is held on the current thread/CPU.
 ///

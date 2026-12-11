@@ -20,7 +20,7 @@ from taking the last free tags of a queue (lunar/block/sfi_tag_limit):
   the cpuset name is copied with cgroup_name() (kernfs frees a renamed
   node's old name without waiting for RCU), only once the tag counts call
   for the limit, in lunar_sfi_background_task() (lunar/block/sfi_tag_limit/
-  sfi.c): the cgroup types it needs would change the CRCs of the symbols
+  main.rs): the cgroup types it needs would change the CRCs of the symbols
   exported from blk-mq-tag.c
 - max_discard_segments becomes writable as in the stock kernel: only 1 is
   accepted, and only a limit of at least 16 is lowered to 1; it goes
@@ -44,7 +44,7 @@ index c410e0f..8713c73 100644
  	kmem_cache_free(blk_requestq_cachep, q);
  }
  
-+#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++#ifdef CONFIG_LUNAR_XIAOMI_BLOCK_SFI_TAG_LIMIT
 +static struct blk_sfi_box *blk_sfi_alloc(void)
 +{
 +	struct blk_sfi_box *box = kzalloc(sizeof(*box), GFP_KERNEL);
@@ -74,7 +74,7 @@ index c410e0f..8713c73 100644
  static void blk_free_queue(struct request_queue *q)
  {
  	blk_free_queue_stats(q->stats);
-+#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++#ifdef CONFIG_LUNAR_XIAOMI_BLOCK_SFI_TAG_LIMIT
 +	blk_sfi_free(q);
 +#endif
  	if (queue_is_mq(q))
@@ -84,7 +84,7 @@ index c410e0f..8713c73 100644
  	lockdep_init_map(&q->q_lockdep_map, "&q->q_usage_counter(queue)",
  			 &q->q_lock_cls_key, 0);
  
-+#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++#ifdef CONFIG_LUNAR_XIAOMI_BLOCK_SFI_TAG_LIMIT
 +	/* as in the Xiaomi stock kernel, failing leaves only the limit off */
 +	q->android_oem_data1 = (unsigned long)blk_sfi_alloc();
 +#endif
@@ -100,7 +100,7 @@ index 72f1bda..9703bd6 100644
  	return ret;
  }
  
-+#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++#ifdef CONFIG_LUNAR_XIAOMI_BLOCK_SFI_TAG_LIMIT
 +/*
 + * Xiaomi SFI tag limit: while it is on, tasks in a cpuset whose name starts
 + * with "background" get no tag from @bt once at most threshold of its
@@ -137,7 +137,7 @@ index 72f1bda..9703bd6 100644
  		tag_offset = tags->nr_reserved_tags;
  	}
  
-+#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++#ifdef CONFIG_LUNAR_XIAOMI_BLOCK_SFI_TAG_LIMIT
 +	if (blk_sfi_tag_limited(data, bt))
 +		return BLK_MQ_NO_TAG;
 +#endif
@@ -153,7 +153,7 @@ index a5b6bcd..50bf8cd 100644
  	return ret;
  }
  
-+#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++#ifdef CONFIG_LUNAR_XIAOMI_BLOCK_SFI_TAG_LIMIT
 +/*
 + * Xiaomi SFI tag limit nodes: messages (KERN_INFO, one ratelimit state per
 + * call site, function names included), formats and errors as in the Xiaomi
@@ -243,7 +243,7 @@ index a5b6bcd..50bf8cd 100644
  QUEUE_SYSFS_SHOW_CONST(write_same_max, 0)
  QUEUE_SYSFS_SHOW_CONST(poll_delay, -1)
  
-+#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++#ifdef CONFIG_LUNAR_XIAOMI_BLOCK_SFI_TAG_LIMIT
 +/*
 + * As in the Xiaomi stock kernel, user space may turn multi-range discards
 + * off: only 1 is accepted, and it takes effect only on a limit of at least
@@ -275,7 +275,7 @@ index a5b6bcd..50bf8cd 100644
  QUEUE_RO_ENTRY(queue_io_min, "minimum_io_size");
  QUEUE_RO_ENTRY(queue_io_opt, "optimal_io_size");
  
-+#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++#ifdef CONFIG_LUNAR_XIAOMI_BLOCK_SFI_TAG_LIMIT
 +QUEUE_LIM_RW_ENTRY(queue_max_discard_segments, "max_discard_segments");
 +#else
  QUEUE_RO_ENTRY(queue_max_discard_segments, "max_discard_segments");
@@ -287,7 +287,7 @@ index a5b6bcd..50bf8cd 100644
  QUEUE_RO_ENTRY(queue_zone_append_max, "zone_append_max_bytes");
  QUEUE_RO_ENTRY(queue_zone_write_granularity, "zone_write_granularity");
  
-+#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++#ifdef CONFIG_LUNAR_XIAOMI_BLOCK_SFI_TAG_LIMIT
 +QUEUE_RW_ENTRY(sfi_tag_limit, "sfi_tag_limit");
 +QUEUE_RW_ENTRY(sfi_tag_limit_threshold, "sfi_tag_limit_threshold");
 +#endif
@@ -299,7 +299,7 @@ index a5b6bcd..50bf8cd 100644
  	&queue_poll_delay_entry.attr,
  	&queue_virt_boundary_mask_entry.attr,
  	&queue_dma_alignment_entry.attr,
-+#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++#ifdef CONFIG_LUNAR_XIAOMI_BLOCK_SFI_TAG_LIMIT
 +	&sfi_tag_limit_entry.attr,
 +	&sfi_tag_limit_threshold_entry.attr,
 +#endif
@@ -314,7 +314,7 @@ index 0913678..1d89df5 100644
  /* Max future timer expiry for timeouts */
  #define BLK_MAX_TIMEOUT		(5 * HZ)
  
-+#ifdef CONFIG_LUNAR_XIAOMI_BLK_SFI
++#ifdef CONFIG_LUNAR_XIAOMI_BLOCK_SFI_TAG_LIMIT
 +/*
 + * Xiaomi SFI tag limit (block/sfi_tag_limit). As in the Xiaomi stock kernel,
 + * q->android_oem_data1 points to a box that points to the state; either
@@ -340,10 +340,10 @@ index 0913678..1d89df5 100644
 +}
 +
 +/*
-+ * In lunar/block/sfi_tag_limit/sfi.c, so that the cgroup types it needs do
++ * In lunar/block/sfi_tag_limit/main.rs, so that the cgroup types it needs do
 + * not change the CRCs of the symbols exported next to blk_mq_get_tag().
 + */
-+bool lunar_sfi_background_task(void);	/* keep in sync with sfi.c */
++bool lunar_sfi_background_task(void);	/* keep in sync with sfi.h */
 +#endif
 +
  extern struct dentry *blk_debugfs_root;

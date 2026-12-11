@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 
-#ifndef LUNAR_NET_DEVICE_H
-#define LUNAR_NET_DEVICE_H
+#ifndef LUNAR_RUST_LUNAR_CSRC_NET_DEVICE_H
+#define LUNAR_RUST_LUNAR_CSRC_NET_DEVICE_H
 
 #include <linux/ethtool.h>
 #include <linux/if_arp.h>

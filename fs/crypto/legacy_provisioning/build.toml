@@ -1,3 +1,0 @@
-# vendor: fs/crypto/legacy_provisioning/build.toml
-
-# No object: the feature is the option and the patch to fs/crypto/keyring.c.

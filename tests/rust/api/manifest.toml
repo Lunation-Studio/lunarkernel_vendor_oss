@@ -1,0 +1,27 @@
+name = "Lunar Rust interface check"
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["module"]
+
+[relations]
+# core/stats, when selected, adds the check of its directory kobject accessor.
+optional = ["core/stats"]
+
+[preset]
+enable = "m"
+
+[kmi]
+slots = ["task_struct.android_oem_data1[0]"]
+
+# lunar_api creates this ReadMode::Snapshot file; init reads it after the modules are loaded.
+[test]
+equals = {
+  "/proc/lunar_api/snapshot" = "lunar_api snapshot 0123456789",
+}

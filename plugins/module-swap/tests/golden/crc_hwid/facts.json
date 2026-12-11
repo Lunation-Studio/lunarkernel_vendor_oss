@@ -1,0 +1,378 @@
+{
+  "schema_version": 1,
+  "kernel": {
+    "exports": [
+      [
+        "gki_x",
+        "0x0000000a"
+      ],
+      [
+        "kfree",
+        "0x0000000a"
+      ]
+    ],
+    "builtin": [],
+    "built": [
+      {
+        "file": "gki",
+        "name": "gki",
+        "exports": [
+          [
+            "gki_x",
+            "0x0000000a"
+          ]
+        ]
+      }
+    ],
+    "not_loaded": []
+  },
+  "groups": [
+    {
+      "id": "groups/qcom/wlan",
+      "name": "wlan",
+      "members": [
+        {
+          "file": "plat.ko",
+          "module": {
+            "parse": {
+              "ok": {
+                "name": "plat",
+                "vermagic": null,
+                "undefined": [
+                  "kfree"
+                ],
+                "exports": [
+                  [
+                    "plat_x",
+                    "0x0000000b"
+                  ]
+                ],
+                "imports": [
+                  [
+                    "kfree",
+                    "0x0000000a"
+                  ]
+                ],
+                "modinfo": [],
+                "signed": false
+              }
+            },
+            "this_module": {
+              "ok": "plat"
+            }
+          }
+        },
+        {
+          "file": "wl.ko",
+          "module": {
+            "parse": {
+              "ok": {
+                "name": "wl",
+                "vermagic": null,
+                "undefined": [
+                  "gki_x",
+                  "hwid_x",
+                  "ipa_x",
+                  "kfree",
+                  "mhi_x",
+                  "plat_x"
+                ],
+                "exports": [],
+                "imports": [
+                  [
+                    "module_layout",
+                    "0x0000000b"
+                  ],
+                  [
+                    "kfree",
+                    "0x0000000a"
+                  ],
+                  [
+                    "mhi_x",
+                    "0x0000000a"
+                  ],
+                  [
+                    "ipa_x",
+                    "0x0000000a"
+                  ],
+                  [
+                    "hwid_x",
+                    "0x0000000a"
+                  ],
+                  [
+                    "plat_x",
+                    "0x0000000b"
+                  ],
+                  [
+                    "gki_x",
+                    "0x0000000a"
+                  ]
+                ],
+                "modinfo": [
+                  [
+                    "parmtype",
+                    "con_mode:int"
+                  ],
+                  [
+                    "parm",
+                    "con_mode:mode"
+                  ],
+                  [
+                    "parmtype",
+                    "extra:bool"
+                  ]
+                ],
+                "signed": false
+              }
+            },
+            "this_module": {
+              "ok": "wl"
+            }
+          }
+        }
+      ],
+      "crcs": {
+        "hwid": [
+          [
+            "hwid_x",
+            "0x0000000b"
+          ]
+        ],
+        "ipam": [
+          [
+            "ipa_x",
+            "0x0000000a"
+          ]
+        ]
+      },
+      "complete": [
+        "hwid"
+      ],
+      "msm": [
+        [
+          "old",
+          "0x0000000b"
+        ]
+      ]
+    }
+  ],
+  "sets": [
+    {
+      "name": "s",
+      "files": {
+        "vendor_boot/hwid.ko": {
+          "sha256": "c56d216b0c0be861d043a431fbb40db4562508797f6dd5eebcff6fb65e6b8b0a",
+          "trailer": "none",
+          "module": {
+            "parse": {
+              "ok": {
+                "name": "hwid",
+                "vermagic": null,
+                "undefined": [],
+                "exports": [
+                  [
+                    "hwid_x",
+                    "0x0000000a"
+                  ]
+                ],
+                "imports": [],
+                "modinfo": [],
+                "signed": false
+              }
+            },
+            "this_module": {
+              "ok": "hwid"
+            }
+          }
+        },
+        "vendor_dlkm/ipam.ko": {
+          "sha256": "a6e27a6ac5adfa2c44778cf8343cd5fb7d46e3d6489b2255b88fdeef5c6937a7",
+          "trailer": "none",
+          "module": {
+            "parse": {
+              "ok": {
+                "name": "ipam",
+                "vermagic": null,
+                "undefined": [],
+                "exports": [
+                  [
+                    "ipa_x",
+                    "0x0000000a"
+                  ],
+                  [
+                    "ipa_y",
+                    "0x0000000b"
+                  ]
+                ],
+                "imports": [],
+                "modinfo": [],
+                "signed": false
+              }
+            },
+            "this_module": {
+              "ok": "ipam"
+            }
+          }
+        },
+        "vendor_dlkm/mhi.ko": {
+          "sha256": "b8e6ef45a899d263609475353d07659e2ce2136b9336513a2b35f3bde0b611ef",
+          "trailer": "none",
+          "module": {
+            "parse": {
+              "ok": {
+                "name": "mhi",
+                "vermagic": null,
+                "undefined": [],
+                "exports": [
+                  [
+                    "mhi_x",
+                    "0x0000000a"
+                  ]
+                ],
+                "imports": [],
+                "modinfo": [],
+                "signed": false
+              }
+            },
+            "this_module": {
+              "ok": "mhi"
+            }
+          }
+        },
+        "vendor_dlkm/other.ko": {
+          "sha256": "2fc66c5d11d7bba4255c2f69f4794e1d3b6cb708982faee7cb296082c0dc3e2b",
+          "trailer": "none",
+          "module": {
+            "parse": {
+              "ok": {
+                "name": "other",
+                "vermagic": null,
+                "undefined": [
+                  "kfree"
+                ],
+                "exports": [],
+                "imports": [],
+                "modinfo": [],
+                "signed": false
+              }
+            },
+            "this_module": {
+              "ok": "other"
+            }
+          }
+        },
+        "vendor_dlkm/plat.ko": {
+          "sha256": "ac160f5c22891fe641f927ade562d33174c81275ca1072428461be650bd3430f",
+          "trailer": "none",
+          "module": {
+            "parse": {
+              "ok": {
+                "name": "plat",
+                "vermagic": null,
+                "undefined": [],
+                "exports": [
+                  [
+                    "plat_x",
+                    "0x0000000a"
+                  ]
+                ],
+                "imports": [
+                  [
+                    "kfree",
+                    "0x0000000a"
+                  ]
+                ],
+                "modinfo": [],
+                "signed": false
+              }
+            },
+            "this_module": {
+              "ok": "plat"
+            }
+          }
+        },
+        "vendor_dlkm/wl.ko": {
+          "sha256": "4b6322fb455307463f90abb31e30b3c12da243644759d1c3cee250fbcefb7c93",
+          "trailer": "none",
+          "module": {
+            "parse": {
+              "ok": {
+                "name": "wl",
+                "vermagic": null,
+                "undefined": [
+                  "plat_x"
+                ],
+                "exports": [],
+                "imports": [
+                  [
+                    "kfree",
+                    "0x0000000a"
+                  ],
+                  [
+                    "old",
+                    "0x0000000b"
+                  ]
+                ],
+                "modinfo": [
+                  [
+                    "parmtype",
+                    "con_mode:int"
+                  ]
+                ],
+                "signed": false
+              }
+            },
+            "this_module": {
+              "ok": "wl"
+            }
+          }
+        }
+      },
+      "read": [
+        {
+          "name": "wl",
+          "file": "vendor_dlkm/wl.ko"
+        },
+        {
+          "name": "plat",
+          "file": "vendor_dlkm/plat.ko"
+        },
+        {
+          "name": "mhi",
+          "file": "vendor_dlkm/mhi.ko"
+        },
+        {
+          "name": "ipam",
+          "file": "vendor_dlkm/ipam.ko"
+        },
+        {
+          "name": "hwid",
+          "file": "vendor_boot/hwid.ko"
+        },
+        {
+          "name": "other",
+          "file": "vendor_dlkm/other.ko"
+        }
+      ],
+      "stock": [
+        {
+          "key": "plat",
+          "file": "vendor_dlkm/plat.ko"
+        },
+        {
+          "key": "wl",
+          "file": "vendor_dlkm/wl.ko"
+        }
+      ],
+      "scope": {
+        "plat": [],
+        "wl": [
+          "hwid",
+          "ipam",
+          "mhi",
+          "plat"
+        ]
+      }
+    }
+  ]
+}

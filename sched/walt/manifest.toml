@@ -1,0 +1,76 @@
+name = "Qualcomm WALT"
+authors = [
+  "Qualcomm Innovation Center",
+  "Xiaomi",
+  "LunarKernel Developers",
+]
+
+[origin]
+kind = "import"
+basis = ["Qualcomm CodeLinaro WALT"]
+vendor = "qcom"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = [
+  "builtin",
+  "module",
+]
+
+[relations]
+# A built-in WALT reports MVP, sched_boost and input boost to core/boost when it is selected.
+# Its stock-replacement start registers with core/blocklist (<lunar/module_blocklist.h>),
+# which the module-blocklist plugin selects for a built-in WALT.
+optional = [
+  "core/blocklist",
+  "core/boost",
+]
+
+[stock]
+replaces = true
+
+[integrate]
+# Headers for the features that build against WALT's layouts. They keep their
+# file names, so the quoted includes between them still resolve; walt.h includes
+# the public interface by its installed name (README.md, Headers).
+headers = {
+  "include/lunar/walt/api.h" = "include/linux/sched/walt.h",
+  "include/lunar/walt/trace.h" = "trace.h",
+  "include/lunar/walt/voter.h" = "voter.h",
+  "include/lunar/walt/walt.h" = "walt.h",
+  "include/lunar/walt/walt_oem_hooks.h" = "walt_oem_hooks.h",
+}
+
+[boot]
+# The per-task vendor area holds walt_task_struct and the Xiaomi scheduler state, which is
+# addressed up to offset 0x2d0 (sched/task_vendor_area/README.md).
+cmdline = {
+  android_arch_task_struct_size = {
+    min = 720,
+  },
+}
+
+[preset]
+enable = true
+
+[abi]
+proc = ["/proc/sys/walt/cluster*/smart_freq/"]
+sysfs = [
+  "/sys/devices/system/cpu/cpu*/core_ctl/",
+  "/sys/devices/system/cpu/cpufreq/policy*/walt/",
+]
+
+[params]
+midpoint_freq = {
+  default = 1900000,
+  perm = 0o400,
+  type = "int",
+}
+qos_timeout_ms = {
+  default = -1,
+  perm = 0o400,
+  type = "int",
+}

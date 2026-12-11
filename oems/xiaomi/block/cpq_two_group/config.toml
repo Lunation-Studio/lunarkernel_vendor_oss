@@ -1,0 +1,10 @@
+[enable]
+title = "Xiaomi two-group CPQ IO scheduler"
+depends = {
+  all = [
+    "ARM64",
+    "BLOCK",
+    "CPUSETS",
+    "SYSFS",
+  ],
+}

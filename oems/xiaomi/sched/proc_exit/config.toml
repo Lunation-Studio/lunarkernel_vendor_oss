@@ -1,0 +1,5 @@
+[enable]
+title = "Xiaomi process exit priority"
+depends = {
+  all = ["ANDROID_VENDOR_HOOKS"],
+}

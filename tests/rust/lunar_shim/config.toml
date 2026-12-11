@@ -1,5 +1,0 @@
-[enable]
-symbol = "LUNAR_SAMPLE_RUST_SHIM"
-type = "tristate"
-title = "Lunar shared Rust shim samples"
-description = "Tests the shared shim wrappers and cross-module C-ABI exports"

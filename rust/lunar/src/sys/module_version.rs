@@ -2,65 +2,52 @@
 
 //! Module version metadata, including the builtin sysfs attribute.
 
-use crate::bindings;
-use kernel::{
-    c_str,
-    str::CStr, //
-};
-
-/// Statically allocated C `module_version_attribute`.
-#[repr(transparent)]
-pub struct Version(bindings::module_version_attribute);
-
-// SAFETY: Only immutable metadata and the native read-only show function are exposed.
-unsafe impl Sync for Version {}
-
-impl Version {
-    /// Creates metadata for the builtin loader's version attribute table.
-    pub const fn new(module: &'static CStr, version: &'static CStr) -> Self {
-        Self(bindings::module_version_attribute {
-            mattr: bindings::module_attribute {
-                attr: bindings::attribute {
-                    name: c_str!("version").as_char_ptr(),
-                    mode: 0o444,
-                    // SAFETY: The optional lockdep members accept static zero initialization.
-                    ..unsafe { core::mem::MaybeUninit::zeroed().assume_init() }
-                },
-                show: Some(bindings::__modver_version_show),
-                store: None,
-                setup: None,
-                test: None,
-                free: None,
-            },
-            module_name: module.as_char_ptr(),
-            version: version.as_char_ptr(),
-        })
-    }
-}
-
-/// Emits the native module version and builtin read-only sysfs entry.
+#[doc(hidden)]
 #[macro_export]
 #[allow_internal_unsafe]
-macro_rules! module_version {
-    ($module:literal, $version:literal) => {
+macro_rules! __module_version {
+    ($({ attrs: [$($attrs:tt)*], vis: [$vis:vis,], name: $name:ident,
+         module: $module:literal, version: $version:literal, },)*) => {
+        $($($attrs)*
         const _: () = {
             #[cfg(MODULE)]
             const TEXT: &str = concat!("version=", $version, "\0");
             #[cfg(not(MODULE))]
             const TEXT: &str = concat!($module, ".version=", $version, "\0");
-            #[used(compiler)]
+            #[used]
             #[link_section = ".modinfo"]
             static INFO: [u8; TEXT.len()] = $crate::module_version::bytes(TEXT);
 
             #[cfg(all(not(MODULE), CONFIG_SYSFS))]
-            #[used(compiler)]
-            #[link_section = "__modver"]
-            static ATTRIBUTE: $crate::module_version::Version =
-                $crate::module_version::Version::new(
-                    ::kernel::c_str!($module),
-                    ::kernel::c_str!($version),
-                );
-        };
+            $crate::__module_version!(@attribute $module $version);
+        };)*
+    };
+    (@attribute $module:literal $version:literal) => {
+        #[repr(transparent)]
+        struct Version($crate::bindings::module_version_attribute);
+
+        // SAFETY: Only immutable metadata and the native read-only show function are exposed.
+        unsafe impl Sync for Version {}
+
+        #[used]
+        #[link_section = "__modver"]
+        static ATTRIBUTE: Version = Version($crate::bindings::module_version_attribute {
+            mattr: $crate::bindings::module_attribute {
+                attr: $crate::bindings::attribute {
+                    name: c"version".as_ptr().cast(),
+                    mode: $crate::Perm::READ_ONLY.mode(),
+                    // SAFETY: The optional lockdep members accept static zero initialization.
+                    ..unsafe { ::core::mem::MaybeUninit::zeroed().assume_init() }
+                },
+                show: Some($crate::bindings::__modver_version_show),
+                store: None,
+                setup: None,
+                test: None,
+                free: None,
+            },
+            module_name: $crate::__c_str!($module).as_ptr().cast(),
+            version: $crate::__c_str!($version).as_ptr().cast(),
+        });
     };
 }
 

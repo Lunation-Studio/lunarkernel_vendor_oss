@@ -1,0 +1,99 @@
+{
+  "schema_version": 2,
+  "stage": "configure",
+  "plugin": {
+    "name": "module-blocklist",
+    "version": "1.0.0",
+    "dir": "/lunar/plugin",
+    "vendor": "lunar"
+  },
+  "run": {
+    "dir": "/lunar/run"
+  },
+  "build": {
+    "profile": "gki-android16-6.12",
+    "branch": "android16-6.12",
+    "device": null
+  },
+  "keys": {
+    "modules.block": {
+      "value": [
+        "extra",
+        "qcom_iommu-debug"
+      ],
+      "origins": [
+        "profiles/p.toml:3"
+      ]
+    },
+    "modules.block_lists": {
+      "value": [
+        "qcom-debug",
+        "mi"
+      ],
+      "origins": [
+        "boards/soc/qcom/pineapple.toml:5"
+      ]
+    }
+  },
+  "targets": [
+    "core/blocklist"
+  ],
+  "features": [
+    {
+      "id": "sched/walt",
+      "vendor": "lunar",
+      "mode": "builtin",
+      "replaces_modules": [
+        "sched-walt"
+      ]
+    },
+    {
+      "id": "misc/ntsync",
+      "vendor": "lunar",
+      "mode": "module",
+      "replaces_modules": [
+        "ntsync"
+      ]
+    },
+    {
+      "id": "core/blocklist",
+      "vendor": "lunar",
+      "mode": "builtin",
+      "replaces_modules": [],
+      "options": {
+        "enable": {
+          "type": "bool"
+        },
+        "names": {
+          "type": "string"
+        }
+      }
+    }
+  ],
+  "data": [
+    {
+      "vendor": "lunar",
+      "dir": "blocklists",
+      "file": "blocklists/qcom-debug.toml",
+      "value": {
+        "description": "Qualcomm debug modules",
+        "modules": [
+          "rdbg",
+          "qcom-iommu-debug"
+        ]
+      }
+    },
+    {
+      "vendor": "xiaomi",
+      "dir": "blocklists",
+      "file": "blocklists/mi.toml",
+      "value": {
+        "description": "Xiaomi",
+        "modules": [
+          "mi-log",
+          "rdbg"
+        ]
+      }
+    }
+  ]
+}

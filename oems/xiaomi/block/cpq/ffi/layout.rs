@@ -5,7 +5,15 @@ use core::mem::{
     offset_of,
     size_of, //
 };
+
 use lunar::bindings;
+
+#[cfg(CONFIG_LUNAR_XIAOMI_BLOCK_CPQ_OEM_HOOKS)]
+pub(super) use generated::{
+    cpq_oem_start,
+    cpq_oem_stop,
+    cpq_oem_task_level, //
+};
 
 mod generated {
     #![expect(
@@ -27,13 +35,6 @@ mod generated {
 
     include!("ffi_bindings.rs");
 }
-
-#[cfg(CONFIG_LUNAR_XIAOMI_CPQ_OEM_HOOKS)]
-pub(super) use generated::{
-    cpq_oem_start,
-    cpq_oem_stop,
-    cpq_oem_task_level, //
-};
 
 macro_rules! offsets {
     ($($name:ident = $raw:ident),+ $(,)?) => {

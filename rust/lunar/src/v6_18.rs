@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0
 
-//! The `lunar` crate on 6.18: a facade.
+//! The `lunar` crate on 6.18.
 //!
-//! What `lunar` ports from 6.18 to 6.12 is re-exported from 6.18's `kernel` crate under the
-//! same paths. The modules that `lunar` has on both branches use the same source files as on
-//! 6.12: `vendor_hook`, `debugfs` (its file operations set an owner), `firmware` (not built in
-//! 6.18's `kernel`), `i2c` and `pwm` (not in 6.18's `kernel`), plus the shared procfs, sysfs,
-//! parameter/export, task/MM/cgroup/CPU, cpufreq and kthread APIs, with incremental
-//! bindings and C helpers (`bindings`, `v6.18/bindgen_allowlist`, `helpers_common.c` and
-//! `v6.18/helpers.c`). A module
-//! that uses `lunar::...` paths builds on both branches from one source; `README.md` lists what
-//! still differs.
+//! The modules that `lunar` has on both branches use the same source files as on 6.12: the
+//! driver model (`device`, `device_id`, `devres`, `driver`, `io`, `irq`, `of`,
+//! `platform`, `revocable`), `time`, `cpumask`, `vendor_hook`, `debugfs` (its file operations set
+//! an owner), `firmware` (not built in 6.18's `kernel`), `i2c` and `pwm` (not in 6.18's
+//! `kernel`), plus the shared procfs, sysfs, parameter/export, task/MM/cgroup/CPU, cpufreq and
+//! kthread APIs, with incremental bindings and C helpers (`bindgen/v6_18/`, `csrc/common.c` and
+//! `csrc/v6_18.c`). The lock types, `transmute`, `Module` and `ThisModule` are re-exported from
+//! 6.18's `kernel` crate under the same paths. A module that uses `lunar::...` paths builds on both
+//! branches from one source; `README.md` lists what still differs.
 //!
 //! The crate is built into vmlinux next to `kernel` (vendor feature `rust/lunar`,
 //! `patches/android17-6.18/0001-rust-build-the-lunar-crate.patch`). A module opts in with
@@ -27,164 +27,72 @@
 #![warn(clippy::undocumented_unsafe_blocks)]
 
 // Ensure conditional compilation based on the kernel configuration works.
-#[cfg(not(CONFIG_LUNAR_RUST))]
+#[cfg(not(CONFIG_LUNAR_RUST_LUNAR))]
 compile_error!("Missing kernel configuration for conditional compilation");
 
-pub use kernel::clk;
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BLOCK_IO)]
+compile_error!("CONFIG_LUNAR_RUST_LUNAR_BLOCK_IO has no 6.18 implementation yet");
 
-#[cfg(CONFIG_LUNAR_RUST_DEVICE_IO)]
+#[path = "driver/clk.rs"]
+pub mod clk;
+
+#[path = "driver/regulator.rs"]
+mod regulator_core;
+
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_DEVICE_IO)]
 #[path = "driver/regulator/counted.rs"]
 mod counted_regulator;
 
-/// Native regulator APIs plus an owner for legacy counted control interfaces.
+/// Regulator APIs and an owner for legacy counted control interfaces.
 pub mod regulator {
-    #[cfg(CONFIG_LUNAR_RUST_DEVICE_IO)]
+    #[cfg(CONFIG_LUNAR_RUST_LUNAR_DEVICE_IO)]
     pub use super::counted_regulator::Consumer;
-    pub use kernel::regulator::*;
+    pub use super::regulator_core::*;
 }
 
-/// Kernel time APIs plus the shared jiffies accessor.
-pub mod time {
-    #[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
-    pub use super::bus_time::{
-        delay_micros,
-        tick_millis, //
-    };
-    #[cfg(CONFIG_LUNAR_RUST_NETWORK)]
-    pub use super::timer_list::{
-        Timer,
-        TimerKey,
-        TimerOwner, //
-    };
-    pub use kernel::time::*;
+#[path = "kernel/time.rs"]
+pub mod time;
 
-    /// Kernel delay APIs plus the process-context sleeps that the android16-6.12 crate provides.
-    pub mod delay {
-        pub use kernel::time::delay::*;
+#[path = "kernel/cpumask.rs"]
+pub mod cpumask;
 
-        /// Sleeps in process context using the kernel's uninterruptible millisecond sleep.
-        #[inline]
-        pub fn sleep_ms(milliseconds: u32) {
-            // SAFETY: The caller uses process context and msleep accepts an unsigned millisecond
-            // count.
-            unsafe { crate::bindings::msleep(milliseconds) };
-        }
-
-        /// Sleeps in process context with no slack and with `TASK_INTERRUPTIBLE` state.
-        #[inline]
-        pub fn sleep_interruptible_us(microseconds: crate::ffi::c_ulong) {
-            // SAFETY: Equal bounds are permitted and TASK_INTERRUPTIBLE is a valid sleep state.
-            unsafe {
-                crate::bindings::usleep_range_state(
-                    microseconds,
-                    microseconds,
-                    crate::bindings::TASK_INTERRUPTIBLE,
-                )
-            };
-        }
-    }
-
-    /// The clocks that this facade reads from C.
-    #[derive(Clone, Copy)]
-    enum Clock {
-        Jiffies,
-        BootNs,
-    }
-
-    /// Reads `clock`; folds to one call for a constant `clock`.
-    #[inline(always)]
-    fn read(clock: Clock) -> u64 {
-        // SAFETY: neither call has preconditions: get_jiffies_64 handles the counter sampling
-        // protocol in any context, and ktime_get_boottime only reads the timekeeper under its
-        // sequence count, which boot_ms documents as "not in NMI". Boot time is never negative.
-        unsafe {
-            match clock {
-                Clock::Jiffies => crate::bindings::shim_jiffies64(),
-                Clock::BootNs => crate::bindings::ktime_get_boottime() as u64,
-            }
-        }
-    }
-
-    /// Samples 64-bit jiffies without a caller-held lock, in any context.
-    pub fn jiffies64() -> u64 {
-        read(Clock::Jiffies)
-    }
-
-    /// Boot time (`CLOCK_BOOTTIME`, suspend included) in ms, truncated to 32 bits.
-    ///
-    /// The clock and unit of the `since_ms` values of `core/state` and `core/ctx`, not their
-    /// values: those map 0 to 1 (and core/ctx test hooks add an offset), while this can return
-    /// 0. Not in NMI.
-    pub fn boot_ms() -> u32 {
-        (read(Clock::BootNs) / 1_000_000) as u32
-    }
-}
-
-#[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
-#[path = "kernel/time/bus.rs"]
-mod bus_time;
-
-#[cfg(CONFIG_LUNAR_RUST_NETWORK)]
-#[path = "kernel/time/timer_list.rs"]
-mod timer_list;
-
-/// Kernel CPU masks and the CPU identifier used by their methods.
-pub mod cpumask {
-    pub use super::stack_cpumask::StackCpumask;
-    pub use kernel::cpu::CpuId;
-    pub use kernel::cpumask::*;
-}
-
-#[path = "kernel/cpumask/stack.rs"]
-mod stack_cpumask;
-
-pub use kernel::{
-    device,
-    device_id,
-    devres,
-    io,
-    irq,
-    platform,
-    revocable, //
-};
-
-#[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+#[path = "driver/device.rs"]
+pub mod device;
+#[path = "driver/device_id.rs"]
+pub mod device_id;
+#[path = "driver/devres.rs"]
+pub mod devres;
+#[path = "driver/driver.rs"]
+pub mod driver;
+#[path = "driver/io.rs"]
+pub mod io;
+#[path = "driver/irq.rs"]
+pub mod irq;
+#[path = "driver/of.rs"]
+pub mod of;
+#[path = "driver/platform.rs"]
+pub mod platform;
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
 #[path = "driver/probe.rs"]
 mod probe;
+#[path = "driver/revocable.rs"]
+pub mod revocable;
 
-/// Kernel driver registration and bus probe status.
-pub mod driver {
-    #[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
-    pub use crate::probe::ProbeError;
-    pub use kernel::driver::*;
-}
+#[path = "driver/boxed.rs"]
+mod boxed;
 
-#[cfg(CONFIG_LUNAR_RUST_DEVICE_IO)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_DEVICE_IO)]
 #[path = "sys/chrdev.rs"]
 pub mod chrdev;
-#[cfg(CONFIG_LUNAR_RUST_DEVICE_IO)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_DEVICE_IO)]
 #[path = "driver/gpio.rs"]
 pub mod gpio;
-#[cfg(CONFIG_LUNAR_RUST_DEVICE_IO)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_DEVICE_IO)]
 #[path = "driver/platform_pm.rs"]
 pub mod platform_pm;
-#[cfg(CONFIG_LUNAR_RUST_DEVICE_IO)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_DEVICE_IO)]
 #[path = "driver/wake_irq.rs"]
 pub mod wake_irq;
-
-#[path = "driver/of/node.rs"]
-mod of_node;
-
-/// Kernel OF APIs and the shared counted-node extension.
-pub mod of {
-    #[cfg(CONFIG_LUNAR_RUST_DEVICE_IO)]
-    pub use super::of_node::DeviceNode;
-    pub use super::of_node::{
-        Node,
-        OwnedString, //
-    };
-    pub use kernel::of::*;
-}
 
 // The shared module frontend adds final restricted-hook registration. The native
 // declaration still delegates to 6.18's kernel proc macro, which accepts authors.
@@ -240,33 +148,12 @@ macro_rules! __lunar_module_metadata {
 
 #[path = "sys/module.rs"]
 pub mod module;
-#[cfg(CONFIG_LUNAR_RUST_NETWORK)]
 #[path = "sys/module_version.rs"]
 #[doc(hidden)]
 pub mod module_version;
 
-pub use kernel::{
-    dev_alert,
-    dev_crit,
-    dev_dbg,
-    dev_emerg,
-    dev_err,
-    dev_info,
-    dev_notice,
-    dev_printk,
-    dev_warn, //
-};
-pub use kernel::{
-    impl_device_context_deref,
-    impl_device_context_into_aref,
-    impl_has_hr_timer, //
-};
-pub use kernel::{
-    module_device_table,
-    module_driver,
-    module_platform_driver,
-    of_device_table, //
-};
+#[path = "driver/device_tables.rs"]
+mod device_tables;
 
 /// Synchronisation primitives: the kernel crate's plus lunar's own (the same set as on 6.12).
 pub mod sync {
@@ -276,9 +163,16 @@ pub mod sync {
     };
     pub use super::irq_guard::{
         IrqPreemptGuard,
-        IrqSaveGuard, //
+        IrqSaveGuard,
+        PreemptGuard, //
     };
     pub use super::irq_spin::IrqSaveSpinGuard;
+    pub use super::raw_spin::{
+        RawSpin,
+        RawSpinGuard,
+        RawSpinIrqGuard,
+        RawSpinIrqOffGuard, //
+    };
     pub use super::static_mutex::{
         StaticMutex,
         StaticMutexGuard, //
@@ -288,8 +182,10 @@ pub mod sync {
         StaticRwsem, //
     };
     pub use super::static_spin::StaticSpin;
-    #[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+    pub use super::static_wait::StaticWaitQueue;
+    #[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
     pub use super::wait_queue::WaitQueue;
+    pub use crate::boxed::completion;
     pub use kernel::static_lock_class;
     pub use kernel::sync::{
         aref,
@@ -298,7 +194,6 @@ pub mod sync {
         new_condvar,
         new_mutex,
         new_spinlock,
-        rcu,
         Arc,
         ArcBorrow,
         Completion,
@@ -313,22 +208,47 @@ pub mod sync {
     };
 
     pub mod read_once;
+
+    /// RCU: the kernel crate's read side plus lunar's write side (the same set as on 6.12).
+    pub mod rcu {
+        pub use super::super::rcu_ptr::{
+            barrier,
+            synchronize,
+            Ptr, //
+        };
+        pub use kernel::sync::rcu::{
+            read_lock,
+            Guard, //
+        };
+    }
 }
 
 #[path = "sync/global.rs"]
 mod global;
 #[path = "sync/irq_spin.rs"]
 mod irq_spin;
+#[path = "sync/raw_spin.rs"]
+mod raw_spin;
+#[path = "sync/rcu_ptr.rs"]
+mod rcu_ptr;
 #[path = "sync/static_mutex.rs"]
 mod static_mutex;
 #[path = "sync/static_spin.rs"]
 mod static_spin;
+#[path = "sync/static_wait.rs"]
+mod static_wait;
 
 #[path = "prelude.rs"]
 pub mod prelude;
 
 #[path = "base/alloc.rs"]
 pub mod alloc;
+#[cfg(CONFIG_ANDROID_BINDER_IPC)]
+#[path = "kernel/binder.rs"]
+pub mod binder;
+#[cfg(CONFIG_ANDROID_BINDER_IPC)]
+#[path = "kernel/binder/v6_18.rs"]
+mod binder_abi;
 #[path = "../bindgen/v6_18/bindings.rs"]
 pub mod bindings;
 #[cfg(CONFIG_BLOCK)]
@@ -337,18 +257,20 @@ pub mod block;
 #[cfg(CONFIG_BLOCK)]
 #[path = "block/v6_18.rs"]
 mod block_abi;
+#[path = "sync/c_owned.rs"]
+pub mod c_owned;
 #[path = "compat/v6_18.rs"]
 mod compat;
 #[path = "base/error.rs"]
 pub mod error;
 #[path = "base/ffi.rs"]
 pub mod ffi;
-#[cfg(CONFIG_LUNAR_RUST_NETWORK)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_NETWORK)]
 #[path = "net/genl.rs"]
 pub mod genl;
 #[path = "base/marker.rs"]
 pub mod marker;
-#[cfg(CONFIG_LUNAR_RUST_NETWORK)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_NETWORK)]
 #[path = "net/device.rs"]
 pub mod netdev;
 #[path = "net/netfilter.rs"]
@@ -357,7 +279,7 @@ pub mod netfilter;
 pub mod netlink;
 #[path = "base/raw.rs"]
 pub mod raw;
-#[cfg(CONFIG_LUNAR_RUST_NETWORK)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_NETWORK)]
 #[path = "net/skb.rs"]
 pub mod skb;
 #[path = "base/str.rs"]
@@ -367,7 +289,7 @@ pub mod uaccess;
 
 #[path = "driver/debugfs.rs"]
 pub mod debugfs;
-#[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
 #[path = "driver/dma.rs"]
 pub mod dma;
 #[path = "driver/firmware.rs"]
@@ -376,13 +298,15 @@ pub mod firmware;
 pub mod i2c;
 #[path = "driver/pwm.rs"]
 pub mod pwm;
-#[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
 #[path = "driver/spi.rs"]
 pub mod spi;
-#[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
 #[path = "sync/wait_queue.rs"]
 mod wait_queue;
 
+#[path = "sys/glue.rs"]
+pub mod glue;
 #[path = "sys/hooks.rs"]
 pub mod hooks;
 #[path = "sys/vendor_hook.rs"]
@@ -390,14 +314,19 @@ pub mod vendor_hook;
 
 #[path = "kernel/cgroup.rs"]
 pub mod cgroup;
-#[path = "core/mod.rs"]
-pub mod core;
 #[path = "kernel/cpu.rs"]
 pub mod cpu;
 #[path = "kernel/cpufreq.rs"]
 pub mod cpufreq;
+#[path = "kernel/cpuhp.rs"]
+pub mod cpuhp;
+#[cfg(CONFIG_ENERGY_MODEL)]
+#[path = "kernel/em.rs"]
+pub mod em;
 #[path = "sys/export.rs"]
 pub mod export;
+#[path = "sys/import.rs"]
+mod import;
 #[cfg(CONFIG_IRQ_WORK)]
 #[path = "sys/irq_work.rs"]
 pub mod irq_work;
@@ -415,6 +344,8 @@ pub mod module_param;
 pub mod parse;
 #[path = "sys/procfs.rs"]
 pub mod procfs;
+#[path = "kernel/sched.rs"]
+pub mod sched;
 #[path = "sys/sysctl.rs"]
 pub mod sysctl;
 #[path = "sys/sysfs.rs"]
@@ -426,6 +357,10 @@ pub mod trace;
 
 #[path = "sys/miscdevice.rs"]
 pub mod miscdevice;
+
+#[cfg(CONFIG_INPUT)]
+#[path = "sys/input.rs"]
+pub mod input;
 
 #[path = "kernel/workqueue.rs"]
 pub mod workqueue;
@@ -446,6 +381,11 @@ pub mod symbol;
 #[path = "sys/export_args.rs"]
 mod export_args;
 
+#[path = "kernel/eventfd.rs"]
+pub mod eventfd;
+#[path = "kernel/lru.rs"]
+pub mod lru;
+
 /// Byte-level views of plain data: [`FromBytes`](transmute::FromBytes) types can be filled
 /// from any bytes (such as a user-space copy), [`AsBytes`](transmute::AsBytes) types can be
 /// copied out as bytes.
@@ -456,20 +396,44 @@ pub mod transmute {
     };
 }
 
-/// A `&'static CStr` literal checked at compile time: `c_str!("name")`.
-pub use kernel::c_str;
-pub use kernel::{
-    pr_alert,
-    pr_cont,
-    pr_crit,
-    pr_debug,
-    pr_emerg,
-    pr_err,
-    pr_info,
-    pr_notice,
-    pr_warn, //
-};
 pub use kernel::{
     Module,
     ThisModule, //
+};
+
+#[path = "base/perm.rs"]
+mod perm;
+
+pub use perm::Perm;
+
+pub use lunar_macros::{
+    c_fn,
+    c_trace,
+    cgroup,
+    chrdev_ops,
+    cpuhp,
+    debugfs,
+    elevator_attrs,
+    export,
+    export_var,
+    hook,
+    i2c_device_table,
+    impl_has_hr_timer,
+    indirect_call,
+    input_handler,
+    ioctl_handler,
+    ioctl_registrations,
+    miscdevice,
+    module,
+    module_version,
+    netlink,
+    of_device_table,
+    params,
+    per_cpu,
+    proc,
+    static_key,
+    sysctl,
+    sysfs,
+    trace_event,
+    trace_system, //
 };

@@ -1,9 +1,4 @@
 name = "LunarKernel Rust crate"
-description = "The lunar Rust crate: driver abstractions for Rust modules, built next to the kernel crate"
-schema = 2
-
-[license]
-spdx = "GPL-2.0"
 
 [origin]
 kind = "backport"
@@ -14,8 +9,16 @@ basis = [
 vendor = "ack"
 
 [provides]
-rust_markers = {
-  protocol = 1,
+rust_runtime = {
+  crates = [
+    "lunar",
+    "lunar_core",
+  ],
+  ctypes_prefix = "::lunar::ffi",
+  ext_feature = "core/ext",
+  ext_layout = "core/ext_layout.rs",
+  legacy_lookup = "lunar_symbol_get_legacy",
+  plugin = "lunar-rust",
 }
 
 [support]
@@ -27,39 +30,18 @@ branches = [
 modes = ["builtin"]
 
 [relations]
-# Each facade module (lunar::core::boost, lunar::core::ctx, lunar::core::ext, lunar::core::state,
-# lunar::core::stats) is built only when its core feature is configured.
+# Each facade module (lunar_core::boost, lunar_core::ctx, lunar_core::ext, lunar_core::state,
+# lunar_core::stats) is built only when its core feature is configured. The bindings of the
+# lunar hooks (bindgen/hooks_bindings.h) exist only with core/hooks.
 optional = [
   "core/boost",
   "core/ctx",
   "core/ext",
+  "core/hooks",
   "core/state",
   "core/stats",
 ]
 requires = []
-
-[integrate]
-patches = {
-  "android16-6.12" = [
-    "patches/android16-6.12/0001-rust-build-the-lunar-crate.patch",
-    "patches/android16-6.12/0002-module-look-up-listed-legacy-exports-for-built-in-code.patch",
-  ],
-  "android17-6.18" = [
-    "patches/android17-6.18/0001-rust-build-the-lunar-crate.patch",
-    "patches/android17-6.18/0002-rust-irq-kcfi-encode-irqreturn.patch",
-    "patches/android17-6.18/0003-rust-hrtimer-kcfi-encode-restart.patch",
-    "patches/android17-6.18/0004-module-look-up-listed-legacy-exports-for-built-in-code.patch",
-  ],
-}
-
-headers = {
-  "include/linux/lunar_rust_export.h" = "include/lunar_rust_export.h",
-  "include/linux/lunar_rust_param.h" = "include/lunar_rust_param.h",
-  "include/linux/lunar_rust_vh.h" = "include/lunar_rust_vh.h",
-  "include/lunar/late_symbol.h" = "include/late_symbol.h",
-  "include/lunar/rust_cgroup.h" = "include/rust_cgroup.h",
-  "include/lunar/symbol_get.h" = "include/symbol_get.h",
-}
 
 [preset]
 enable = true
@@ -67,5 +49,5 @@ enable = true
 # The crate creates no interface of its own. These helpers create entries
 # only where and as the calling module asks, and that module declares them.
 [abi]
-debugfs = ["files a module creates through lunar::debugfs (csrc/v6_12.c helper)"]
-proc = ["entries a module creates through lunar::procfs (csrc/common.c helper)"]
+debugfs = ["<name> (any file a module creates through lunar::debugfs; csrc/v6_12.c helper)"]
+proc = ["<name> (any entry a module creates through lunar::procfs; csrc/common.c helper)"]

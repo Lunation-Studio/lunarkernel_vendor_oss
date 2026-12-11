@@ -1,0 +1,75 @@
+{
+  "schema_version": 2,
+  "stage": "embed",
+  "round": 2,
+  "plugin": {
+    "name": "module-swap",
+    "version": "1.0.0",
+    "dir": "/lunar/plugin",
+    "vendor": "lunar"
+  },
+  "run": {
+    "dir": "/lunar/run"
+  },
+  "build": {
+    "profile": "p",
+    "branch": "android14-6.1",
+    "device": "synthetic",
+    "sets": [
+      "s"
+    ]
+  },
+  "keys": {},
+  "targets": [
+    "core/module_swap"
+  ],
+  "features": [
+    {
+      "id": "core/module_swap",
+      "vendor": "lunar",
+      "mode": "builtin",
+      "generated": [
+        "blobs/",
+        "generated_blobs.S",
+        "generated_table.h"
+      ],
+      "blobs": "blobs/"
+    }
+  ],
+  "groups": [
+    {
+      "id": "groups/qcom/wlan",
+      "name": "wlan",
+      "vendor": "qcom",
+      "members": [
+        "plat",
+        "wl"
+      ],
+      "providers": [
+        "ipam",
+        "hwid"
+      ]
+    }
+  ],
+  "modules": [
+    {
+      "name": "plat",
+      "group": "groups/qcom/wlan",
+      "raw_sha256": "be0004772b1e5b0d5cb79d7d774eb50b675f03494164f2129aa31a48d404fda0",
+      "sha256": "4e3a6ad2e76587ed32bf0b3461f66278af8a61cac22d6e445eb3f7de3f6632a7",
+      "size": 2000,
+      "zst_sha256": "053b9d899401b2d0063d91edefac7e12db4856d3e563b559dcb2987a7bea887d",
+      "zst_size": 2009
+    },
+    {
+      "name": "wl",
+      "group": "groups/qcom/wlan",
+      "raw_sha256": "9af82050dadde82c0191c06304b46f71d7e640d100efa50a32bc00ec365f82eb",
+      "sha256": "4e46b028b93c75182b367f18726c1f48a8980767c0cc4a292e432d40c008446b",
+      "size": 2448,
+      "zst_sha256": "53f6e0a8a1a842ae9ac18e2903be611343f794372b5629491c75f9ecbfcf7f31",
+      "zst_size": 2457
+    }
+  ],
+  "facts": "facts.json"
+}

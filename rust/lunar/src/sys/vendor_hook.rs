@@ -7,7 +7,7 @@
 //! real C indirect callers by the build-time kCFI gate. Restricted native declarations
 //! register through the final phase of [`crate::module!`]. See the crate README for syntax.
 //!
-//! The `bridge Name: hook as id(args: Type, ...) => handler;` form is explicitly
+//! The `#[lunar::hook(hook, bridge, symbol = id)]` form is explicitly
 //! no-data: C owns registration (typically NULL), Rust ignores the ABI data slot,
 //! and the marker has no Registration / restricted-registration implementation.
 //! Its named handler receives only the typed hook arguments. Signature and kCFI
@@ -16,24 +16,23 @@
 //! The legacy explicitly typed declaration attaches to a hook in two halves:
 //!
 //! - a small C file with one `LUNAR_RUST_VH(...)` or `LUNAR_RUST_RVH(...)` line per hook
-//!   (`include/linux/lunar_rust_vh.h`), which defines the C probe and the register and unregister
+//!   (`include/lunar/rust/vh.h`), which defines the C probe and the register and unregister
 //!   functions;
-//! - [`vendor_hook!`](crate::vendor_hook!) or
-//!   [`restricted_vendor_hook!`](crate::restricted_vendor_hook!) on the Rust side, which defines
-//!   the function the probe calls and a marker type for [`Registration`] or
+//! - [`#[lunar::hook(hook, abi)]`](crate::hook) on the Rust side, which keeps the function the
+//!   probe calls and defines a marker type for [`Registration`] or
 //!   [`register_restricted`].
 //!
 //! The probe is the only function the tracepoint calls indirectly, and it is C with the prototype
 //! from the hook header, so its kCFI type is right by construction. The probe calls the Rust
 //! function directly. The build repository checks the C probe and Rust trampoline signatures
-//! from their object DWARF before stripping (see its `docs/design.md`, module static checks).
+//! from their object DWARF before stripping (see its `docs/en/reference/build.md`, module mode).
 //! Use raw pointers and fixed-width integers (`c_int`, `u32`, `bool`, ...) as in the hook header;
 //! `c_void` pointees are accepted with a wildcard note rather than a struct-name check.
 //!
 //! ```ignore
 //! // foo_shim.c
 //! #include <trace/hooks/mm.h>
-//! #include <linux/lunar_rust_vh.h>
+//! #include <lunar/rust/vh.h>
 //! LUNAR_RUST_VH(android_vh_meminfo_proc_show,
 //!               TP_PROTO(void *data, struct seq_file *m), TP_ARGS(data, m));
 //! ```
@@ -46,16 +45,13 @@
 //!
 //! struct Hits(AtomicU64);
 //!
-//! lunar::vendor_hook! {
-//!     /// Counts reads of /proc/meminfo.
-//!     struct MeminfoShow: android_vh_meminfo_proc_show(data: &Hits, _m: *mut bindings::seq_file)
-//!         => on_meminfo;
-//! }
+//! /// Counts reads of /proc/meminfo.
+//! #[lunar::hook(android_vh_meminfo_proc_show, abi)]
 //! fn on_meminfo(data: &Hits, _m: *mut bindings::seq_file) {
 //!     data.0.fetch_add(1, Ordering::Relaxed);
 //! }
 //!
-//! let reg = Registration::<MeminfoShow>::new(Hits(AtomicU64::new(0)), GFP_KERNEL)?;
+//! let reg = Registration::<on_meminfo::Hook>::new(Hits(AtomicU64::new(0)), GFP_KERNEL)?;
 //! ```
 //!
 //! Restricted hooks (`android_rvh_*`) cannot be unregistered: after [`register_restricted`]
@@ -71,7 +67,7 @@
 //! their existing C registration behavior.
 //!
 //! A module declared with `permanent: true` in [`crate::module!`] can attach a normal native
-//! hook as `vendor_hook! { permanent struct H: android_vh_foo(data: &D, arg) => handler; }` and
+//! hook as `#[lunar::hook(android_vh_foo, permanent)]` on `fn handler(data: &D, arg)` and
 //! [`Permanent`], as C `register_trace_android_vh_foo(probe, NULL)` in a module without
 //! `module_exit`: the data sits in the same static slot, and detaching does not wait.
 
@@ -83,7 +79,7 @@ use kernel::{
     prelude::*, //
 };
 
-/// A normal vendor hook (`android_vh_*`), declared with [`vendor_hook!`](crate::vendor_hook!).
+/// A normal vendor hook (`android_vh_*`), declared with [`#[lunar::hook]`](crate::hook).
 ///
 /// # Safety
 ///
@@ -111,7 +107,7 @@ pub unsafe trait VendorHook {
 }
 
 /// A restricted vendor hook (`android_rvh_*`), declared with
-/// [`restricted_vendor_hook!`](crate::restricted_vendor_hook!).
+/// [`#[lunar::hook]`](crate::hook).
 ///
 /// # Safety
 ///
@@ -317,7 +313,7 @@ pub unsafe trait PermanentHook {
 }
 
 /// A normal vendor hook attached by a permanent module, declared with
-/// `vendor_hook! { permanent struct .. }`.
+/// `#[lunar::hook(.., permanent)]`.
 ///
 /// C registers such a hook with `register_trace_android_vh_foo(probe, NULL)` and finds its data
 /// elsewhere. Here the data goes into a static slot of the hook, once per data pointer: the
@@ -355,31 +351,11 @@ impl<H: PermanentHook> Drop for Permanent<H> {
     }
 }
 
-/// Declares the Rust side of a normal vendor hook.
-///
-/// ```ignore
-/// lunar::vendor_hook! {
-///     /// Docs.
-///     pub struct MyHook: android_vh_foo(data: &MyData, p: *mut bindings::task_struct, x: c_int)
-///         => on_foo;
-/// }
-/// fn on_foo(data: &MyData, p: *mut bindings::task_struct, x: c_int) {
-///     // The ordinary function retains the declared parameter types.
-/// }
-/// ```
-///
-/// The parameters after `data` must match the hook's `TP_PROTO` in order and type. The module
-/// also needs `LUNAR_RUST_VH(android_vh_foo, TP_PROTO(void *data, ...), TP_ARGS(data, ...))` in a
-/// C file. `struct MyHook: android_vh_foo as my_foo(...)` goes with
-/// `LUNAR_RUST_VH_AS(my_foo, android_vh_foo, ...)` instead: the global symbols are then named after
-/// `my_foo`, so that two features which can both be built into vmlinux can use the same hook. The body runs in the hook's context (often atomic): it must not sleep unless the hook
-/// allows it, and a panic is a kernel BUG.
-///
-/// `permanent struct H: android_vh_foo as my_foo(data: &D, arg, ..) => handler;` (with or
-/// without `as`) declares a native hook for [`Permanent`]; the hook table lists the hooks that
-/// allow it.
+/// The backend of [`#[lunar::hook]`](crate::hook) for normal hooks: catalogue entries by
+/// handler path, `abi` legacy bridges and `bridge` trampolines.
+#[doc(hidden)]
 #[macro_export]
-macro_rules! vendor_hook {
+macro_rules! __vendor_hook {
     ($(#[$meta:meta])* $vis:vis permanent struct $name:ident:
      $hook:ident as $id:ident ($data:ident: &$data_ty:ty, $($arg:ident),+ $(,)?) => $handler:path;) => {
         $crate::__lunar_hook_table!($hook, [$($meta),*] $vis struct $name as $id @permanent;
@@ -417,7 +393,7 @@ macro_rules! vendor_hook {
     };
     ($(#[$meta:meta])* $vis:vis struct $name:ident:
      $hook:ident as $id:ident ($data:ident: &$data_ty:ty $(, $arg:ident: $arg_ty:ty)* $(,)?) => $handler:path;) => {
-        $crate::vendor_hook! { $(#[$meta])* $vis struct $name:
+        $crate::__vendor_hook! { $(#[$meta])* $vis struct $name:
             $hook as $id ($data: &$data_ty $(, $arg: $arg_ty)*) {
                 const _: fn(&$data_ty $(, $arg_ty)*) = $handler;
                 $handler($data $(, $arg)*)
@@ -426,7 +402,7 @@ macro_rules! vendor_hook {
     };
     ($(#[$meta:meta])* $vis:vis struct $name:ident:
      $hook:ident ($data:ident: &$data_ty:ty $(, $arg:ident: $arg_ty:ty)* $(,)?) => $handler:path;) => {
-        $crate::vendor_hook! { $(#[$meta])* $vis struct $name:
+        $crate::__vendor_hook! { $(#[$meta])* $vis struct $name:
             $hook as $hook ($data: &$data_ty $(, $arg: $arg_ty)*) {
                 const _: fn(&$data_ty $(, $arg_ty)*) = $handler;
                 $handler($data $(, $arg)*)
@@ -441,7 +417,7 @@ macro_rules! vendor_hook {
     };
     ($(#[$meta:meta])* $vis:vis struct $name:ident:
      $hook:ident ($data:ident: &$data_ty:ty, $($arg:ident),+ $(,)?) $body:block) => {
-        $crate::vendor_hook! { $(#[$meta])* $vis struct $name:
+        $crate::__vendor_hook! { $(#[$meta])* $vis struct $name:
             $hook as $hook ($data: &$data_ty, $($arg),+) $body }
     };
     (
@@ -493,21 +469,17 @@ macro_rules! vendor_hook {
             $hook:ident ( $data:ident : & $data_ty:ty $(, $arg:ident : $arg_ty:ty)* $(,)? )
             $body:block
     ) => {
-        $crate::vendor_hook! {
+        $crate::__vendor_hook! {
             $(#[$meta])*
             $vis struct $name: $hook as $hook ( $data: & $data_ty $(, $arg: $arg_ty)* ) $body
         }
     };
 }
 
-/// Declares the Rust side of a restricted vendor hook (`android_rvh_*`).
-///
-/// Native declarations omit raw argument types, use the audited hook catalogue, and register
-/// in the final phase of [`crate::module!`]. The explicitly typed legacy form needs
-/// `LUNAR_RUST_RVH(...)` in a C file and attaches the hook with
-/// [`register_restricted`](crate::vendor_hook::register_restricted).
+/// The backend of [`#[lunar::hook]`](crate::hook) for restricted (`android_rvh_*`) hooks.
+#[doc(hidden)]
 #[macro_export]
-macro_rules! restricted_vendor_hook {
+macro_rules! __restricted_vendor_hook {
     // C owns NULL registration and lifetime. This form deliberately implements neither
     // VendorHook nor RestrictedVendorHook, and never converts the ABI data pointer to a reference.
     ($(#[$meta:meta])* $vis:vis bridge $name:ident:
@@ -535,7 +507,7 @@ macro_rules! restricted_vendor_hook {
     };
     ($(#[$meta:meta])* $vis:vis struct $name:ident:
      $hook:ident as $id:ident ($data:ident: &$data_ty:ty $(, $arg:ident: $arg_ty:ty)* $(,)?) => $handler:path;) => {
-        $crate::restricted_vendor_hook! { $(#[$meta])* $vis struct $name:
+        $crate::__restricted_vendor_hook! { $(#[$meta])* $vis struct $name:
             $hook as $id ($data: &$data_ty $(, $arg: $arg_ty)*) {
                 const _: fn(&$data_ty $(, $arg_ty)*) = $handler;
                 $handler($data $(, $arg)*)
@@ -544,7 +516,7 @@ macro_rules! restricted_vendor_hook {
     };
     ($(#[$meta:meta])* $vis:vis struct $name:ident:
      $hook:ident ($data:ident: &$data_ty:ty $(, $arg:ident: $arg_ty:ty)* $(,)?) => $handler:path;) => {
-        $crate::restricted_vendor_hook! { $(#[$meta])* $vis struct $name:
+        $crate::__restricted_vendor_hook! { $(#[$meta])* $vis struct $name:
             $hook as $hook ($data: &$data_ty $(, $arg: $arg_ty)*) {
                 const _: fn(&$data_ty $(, $arg_ty)*) = $handler;
                 $handler($data $(, $arg)*)
@@ -559,7 +531,7 @@ macro_rules! restricted_vendor_hook {
     };
     ($(#[$meta:meta])* $vis:vis struct $name:ident:
      $hook:ident ($data:ident: &$data_ty:ty, $($arg:ident),+ $(,)?) $body:block) => {
-        $crate::restricted_vendor_hook! { $(#[$meta])* $vis struct $name:
+        $crate::__restricted_vendor_hook! { $(#[$meta])* $vis struct $name:
             $hook as $hook ($data: &$data_ty, $($arg),+) $body }
     };
     (
@@ -603,7 +575,7 @@ macro_rules! restricted_vendor_hook {
             $hook:ident ( $data:ident : & $data_ty:ty $(, $arg:ident : $arg_ty:ty)* $(,)? )
             $body:block
     ) => {
-        $crate::restricted_vendor_hook! {
+        $crate::__restricted_vendor_hook! {
             $(#[$meta])*
             $vis struct $name: $hook as $hook ( $data: & $data_ty $(, $arg: $arg_ty)* ) $body
         }

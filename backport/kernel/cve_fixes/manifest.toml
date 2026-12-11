@@ -1,0 +1,18 @@
+name = "Core kernel security fixes"
+authors = ["LunarKernel Developers"]
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = [
+  "CVE-2026-90003: Mainline v7.3 a3b8d46fe401 futex: Prevent rcuwait use-after-free during requeue PI (6.12 244f301759fd, 6.18 7d1559126d86)",
+  "CVE-2026-90347: Mainline v7.3 88b839ce497c arm64: ptrace: Keep 'orig_x0' in-sync with x0 on syscall entry (6.12 ce17c651a90e, 6.18 e9e2854fcff5)",
+  "CVE-2026-97903: Mainline v7.3 cdd812d0683d exit: hold a reference to thread_pid across proc_flush_pid (6.18 bcb0936862f2)",
+  "CVE-2026-98256: Mainline v7.3 d2710c8d938a signal: Prevent exec() race (6.18 hand port)",
+  "CVE-2026-98258: Mainline v7.3 c21eaa72f02f posix-cpu-timers: Prevent freeing a timer which is queued on the expiry list (6.18 9971dac1a778)",
+]
+
+[preset]
+enable = true

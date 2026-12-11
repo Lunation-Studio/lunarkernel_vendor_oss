@@ -5,8 +5,8 @@
  * (battery) below the platform device lunar_coord_test. All start offline
  * and discharging. Process context.
  */
-#ifndef _LUNAR_COORD_SOFT_H
-#define _LUNAR_COORD_SOFT_H
+#ifndef LUNAR_TESTS_CORE_COORD_COORD_SOFT_H
+#define LUNAR_TESTS_CORE_COORD_COORD_SOFT_H
 
 #include <linux/types.h>
 
@@ -20,4 +20,4 @@ void lunar_coord_soft_bat(int status);
 /* get_property calls made from core/state's power_supply notifier. */
 u64 lunar_coord_soft_queries(void);
 
-#endif /* _LUNAR_COORD_SOFT_H */
+#endif /* LUNAR_TESTS_CORE_COORD_COORD_SOFT_H */

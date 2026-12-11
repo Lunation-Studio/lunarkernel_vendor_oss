@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0
 
-//! Cgroup references and a rename-safe current-cpuset name query.
+//! Cgroup references, a rename-safe current-cpuset name query and cgroup v1 [`files`].
 
 use crate::bindings;
+use core::ffi::CStr;
 use core::ptr::NonNull;
-use kernel::str::CStr;
 use kernel::types::Opaque;
 
 /// An owned memcg css reference. Dropping it releases exactly that reference.
@@ -99,7 +99,13 @@ impl MemCgroup {
         unsafe { MemCgroupRef::from_raw(self.0.get()) }.expect("non-NULL borrowed memcg")
     }
 
-    pub(crate) fn as_ptr(&self) -> *mut bindings::mem_cgroup {
+    /// The address of the C memcg, for reading fields that lunar does not wrap.
+    ///
+    /// ```ignore
+    /// // C: slot = &memcg->android_oem_data1[0];
+    /// let slot = unsafe { core::ptr::addr_of_mut!((*memcg.as_ptr()).android_oem_data1[0]) };
+    /// ```
+    pub fn as_ptr(&self) -> *mut bindings::mem_cgroup {
         self.0.get()
     }
 }
@@ -120,7 +126,7 @@ impl SchedGroupSnapshot {
             .position(|&c| c == 0)
             .unwrap_or(bytes.len() - 1);
         // SAFETY: C copied a terminated path into the zero-initialized buffer; first NUL selected.
-        unsafe { kernel::str::CStr::from_bytes_with_nul_unchecked(&bytes[..=end]) }
+        unsafe { CStr::from_bytes_with_nul_unchecked(&bytes[..=end]) }
     }
 
     /// Original cgroup level (one for successful snapshots).
@@ -182,10 +188,10 @@ fn cpuset_query(name: &CStr, cache_only: Option<bool>) -> i32 {
     // and, when they copy a name, kernfs rename protection.
     unsafe {
         match cache_only {
-            Some(prefix) => bindings::shim_cpuset_name_match(name.as_char_ptr(), prefix),
+            Some(prefix) => bindings::shim_cpuset_name_match(name.as_ptr().cast(), prefix),
             None => i32::from(bindings::shim_current_css_name_eq(
                 bindings::cgroup_subsys_id_cpuset_cgrp_id,
-                name.as_char_ptr(),
+                name.as_ptr().cast(),
             )),
         }
     }
@@ -304,3 +310,259 @@ impl Css {
         Some(&buf[..len])
     }
 }
+
+// Keep new impl blocks after the original impls: their order participates in Rust export names.
+impl Css {
+    /// The address of the C css, for reading fields that lunar does not wrap.
+    pub fn as_ptr(&self) -> *mut bindings::cgroup_subsys_state {
+        self.0.get()
+    }
+}
+
+// Keep new impl blocks after the original impls: their order participates in Rust export names.
+impl Css {
+    /// Copies the name of the css's cgroup into `buf` and returns it (C `cgroup_name()`).
+    ///
+    /// The copy is taken under kernfs's rename lock, so a concurrent rename cannot free the name
+    /// being read. The root cgroup is named `/`. A name longer than `buf.len() - 1` bytes is
+    /// truncated, as C `strscpy()` truncates it; an empty `buf` gives an empty name.
+    ///
+    /// ```ignore
+    /// // C: char name[16];
+    /// //    rcu_read_lock();
+    /// //    cgroup_name(task_css(current, cpuset_cgrp_id)->cgroup, name, sizeof(name));
+    /// //    rcu_read_unlock();
+    /// //    bg = !strncmp(name, "background", 10);
+    /// let mut name = [0; 16];
+    /// let rcu = lunar::sync::rcu::read_lock();
+    /// let task = lunar::task::current();
+    /// let bg = lunar::cgroup::task_css(&task, SubsysId::Cpuset, &rcu)
+    ///     .is_some_and(|css| css.name(&mut name).to_bytes().starts_with(b"background"));
+    /// ```
+    pub fn name<'b>(&self, buf: &'b mut [u8]) -> &'b CStr {
+        if buf.is_empty() {
+            return c"";
+        }
+        let (out, len) = (buf.as_mut_ptr().cast(), buf.len());
+        // SAFETY: the borrow keeps the css and its cgroup live; C writes at most len bytes, with
+        // the NUL, into the exclusive buffer and takes kernfs's rename lock.
+        unsafe { bindings::css_name(self.0.get(), out, len) };
+        CStr::from_bytes_until_nul(buf).unwrap_or(c"")
+    }
+}
+
+/// The css of `task` in the `subsys` hierarchy (C `task_css(task, subsys_id)`), borrowed for the
+/// RCU read section; `None` if C returns NULL.
+///
+/// ```ignore
+/// // C: rcu_read_lock(); css = task_css(current, cpuset_cgrp_id); ...; rcu_read_unlock();
+/// let rcu = lunar::sync::rcu::read_lock();
+/// let css = lunar::cgroup::task_css(&lunar::task::current(), SubsysId::Cpuset, &rcu);
+/// ```
+pub fn task_css<'a>(
+    task: &'a crate::task::Task,
+    subsys: SubsysId,
+    _rcu: &'a crate::sync::rcu::Guard,
+) -> Option<&'a Css> {
+    let id = match subsys {
+        SubsysId::Cpuset => bindings::cgroup_subsys_id_cpuset_cgrp_id,
+    };
+    // SAFETY: the task is live for 'a and the RCU read section keeps its css set and the css
+    // alive while the guard is borrowed.
+    let css = unsafe { bindings::task_css(task.as_ptr(), id as i32) };
+    // SAFETY: Css is a transparent wrapper of Opaque; RCU keeps a non-null css alive for 'a.
+    unsafe { css.cast::<Css>().as_ref() }
+}
+
+// Keep new impl blocks after the original impls: their order participates in Rust export names.
+impl MemCgroup {
+    /// The root memcg (C `root_mem_cgroup`), or `None` before the memory controller is set up.
+    ///
+    /// The root memcg is never freed, so the borrow has no lifetime limit.
+    pub fn root() -> Option<&'static MemCgroup> {
+        // SAFETY: root_mem_cgroup is written once during cgroup init and never freed.
+        let ptr = unsafe { bindings::memcg_root() };
+        // SAFETY: MemCgroup is a transparent wrapper of Opaque; a non-NULL root lives forever.
+        unsafe { ptr.cast::<MemCgroup>().as_ref() }
+    }
+
+    /// Takes a reference only while the memcg is online (C `css_tryget_online`).
+    ///
+    /// ```ignore
+    /// // C: if (css_tryget_online(&memcg->css)) { ... css_put(&memcg->css); }
+    /// if let Some(held) = memcg.tryget_online() { ... }
+    /// ```
+    pub fn tryget_online(&self) -> Option<MemCgroupRef> {
+        // SAFETY: the borrow keeps the memcg live; tryget only adds a reference on success.
+        if !unsafe { bindings::memcg_tryget_online(self.as_ptr()) } {
+            return None;
+        }
+        // The reference taken above now belongs to the returned value.
+        NonNull::new(self.as_ptr()).map(MemCgroupRef)
+    }
+}
+
+// Keep new impl blocks after the original impls: their order participates in Rust export names.
+impl MemCgroupRef {
+    /// Gives up ownership of the reference without putting it.
+    pub(crate) fn into_raw(self) -> *mut bindings::mem_cgroup {
+        let ptr = self.as_ptr();
+        core::mem::forget(self);
+        ptr
+    }
+}
+
+/// The memcg a folio is about to be charged to, from the `android_vh_mem_cgroup_charge` hook.
+///
+/// The hook caller holds one reference on the current memcg and puts whichever memcg the slot
+/// holds once the charge is done.
+///
+/// ```ignore
+/// // C: if (css_tryget_online(&target->css)) { css_put(&(*memcg)->css); *memcg = target; }
+/// if let Some(held) = target.tryget_online() {
+///     charge.set(held);
+/// }
+/// ```
+#[repr(transparent)]
+pub struct Charge(Opaque<*mut bindings::mem_cgroup>);
+
+impl Charge {
+    /// Borrows the slot of one hook call.
+    ///
+    /// # Safety
+    ///
+    /// `ptr` points to a memcg slot holding a non-NULL memcg with one reference that the caller
+    /// owns for `'a`, and the caller puts the slot's memcg when done.
+    #[doc(hidden)]
+    pub unsafe fn from_raw<'a>(ptr: *mut *mut bindings::mem_cgroup) -> &'a mut Self {
+        // SAFETY: the caller guarantees the slot for 'a; Opaque is transparent.
+        unsafe { &mut *ptr.cast() }
+    }
+
+    /// The memcg the folio will be charged to.
+    pub fn memcg(&self) -> &MemCgroup {
+        // SAFETY: the slot holds a non-NULL memcg with a reference for this borrow.
+        unsafe { MemCgroup::from_raw(*self.0.get()) }
+    }
+
+    /// Charges to `memcg` instead, handing its reference to the hook caller.
+    pub fn set(&mut self, memcg: MemCgroupRef) {
+        let new = memcg.into_raw();
+        // SAFETY: the slot is exclusively borrowed; the old reference is put exactly once and
+        // the caller will put the new one.
+        unsafe {
+            let old = core::ptr::replace(self.0.get(), new);
+            bindings::shim_memcg_put(old);
+        }
+    }
+}
+
+// Keep new impl blocks after the original impls: their order participates in Rust export names.
+impl MemCgroup {
+    /// The memcg id (C `mem_cgroup_id()`): 0 for none, else the id that swap and zram record.
+    ///
+    /// ```ignore
+    /// // C: seq_printf(m, "memcg_id  : %u\n", mem_cgroup_id(memcg));
+    /// seq_print!(m, "memcg_id  : {}\n", memcg.id());
+    /// ```
+    pub fn id(&self) -> u16 {
+        // SAFETY: the borrow keeps the memcg live; its id is read without a lock in C too.
+        unsafe { bindings::memcg_id(self.as_ptr()) }
+    }
+
+    /// Whether the memcg is being taken offline or is offline (C `css_is_dying(&memcg->css)`).
+    ///
+    /// ```ignore
+    /// // C: if (css_is_dying(&memcg->css)) continue;
+    /// if memcg.is_dying() {
+    ///     continue;
+    /// }
+    /// ```
+    pub fn is_dying(&self) -> bool {
+        // SAFETY: the borrow keeps the memcg live; the flag is read without a lock in C too.
+        unsafe { bindings::memcg_dying(self.as_ptr()) }
+    }
+
+    /// A page counter of the memcg, negative transient values read as zero (C
+    /// `memcg_page_state()`). Any context; the value is a snapshot.
+    ///
+    /// ```ignore
+    /// // C: nr_anon = memcg_page_state(memcg, NR_ACTIVE_ANON) +
+    /// //              memcg_page_state(memcg, NR_INACTIVE_ANON);
+    /// let anon = memcg.page_state(PageState::ActiveAnon)
+    ///     + memcg.page_state(PageState::InactiveAnon);
+    /// ```
+    pub fn page_state(&self, item: PageState) -> usize {
+        // SAFETY: the borrow keeps the memcg live; the item is a valid node counter and the
+        // helper reads the per-memcg counters atomically.
+        unsafe { bindings::memcg_node_stat(self.as_ptr(), item as bindings::node_stat_item) }
+    }
+}
+
+/// The counters that [`MemCgroup::page_state`] reads (C `enum node_stat_item`).
+///
+/// An exported function takes this type, so a new variant changes that export's CRC.
+#[derive(Copy, Clone)]
+#[repr(u32)]
+pub enum PageState {
+    /// Active anonymous pages.
+    ActiveAnon = bindings::node_stat_item_NR_ACTIVE_ANON,
+    /// Inactive anonymous pages.
+    InactiveAnon = bindings::node_stat_item_NR_INACTIVE_ANON,
+    /// Active file pages.
+    ActiveFile = bindings::node_stat_item_NR_ACTIVE_FILE,
+    /// Inactive file pages.
+    InactiveFile = bindings::node_stat_item_NR_INACTIVE_FILE,
+    /// Refaults of file pages (C `WORKINGSET_REFAULT_FILE`).
+    FileRefault = bindings::node_stat_item_WORKINGSET_REFAULT_FILE,
+}
+
+impl MemCgroupRef {
+    /// Takes a reference to the memcg at `ptr` if it is online (C `css_tryget_online()`), for a
+    /// pointer published to RCU readers; `None` for NULL or a memcg that is going offline.
+    ///
+    /// ```ignore
+    /// // C: rcu_read_lock();
+    /// // C: memcg = READ_ONCE(published);
+    /// // C: if (memcg && css_tryget_online(&memcg->css)) { ... }
+    /// // C: rcu_read_unlock();
+    /// let rcu = lunar::sync::rcu::read_lock();
+    /// // SAFETY: the publisher keeps a reference while the pointer is published.
+    /// let held = unsafe { MemCgroupRef::tryget_rcu(published.load(Ordering::Acquire), &rcu) };
+    /// ```
+    ///
+    /// # Safety
+    ///
+    /// `ptr` is NULL or was read under `rcu` from where it pointed to a memcg that had not been
+    /// freed yet: a memcg is freed only an RCU grace period after its last reference goes.
+    pub unsafe fn tryget_rcu(
+        ptr: *mut bindings::mem_cgroup,
+        _rcu: &crate::sync::rcu::Guard,
+    ) -> Option<Self> {
+        let ptr = NonNull::new(ptr)?;
+        // SAFETY: RCU keeps the memcg allocated; tryget only adds a reference while the css
+        // is online and its count is above zero.
+        if !unsafe { bindings::memcg_tryget_online(ptr.as_ptr()) } {
+            return None;
+        }
+        Some(Self(ptr))
+    }
+}
+
+// Keep new impl blocks after the original impls: their order participates in Rust export names.
+impl Css {
+    /// The css id (C `css->id`), unique among the live css of its controller; the root's is 1.
+    ///
+    /// ```ignore
+    /// // C: id = css->id;
+    /// let id = css.id();
+    /// ```
+    pub fn id(&self) -> i32 {
+        // SAFETY: the borrow keeps the css live; its id is set before it goes online and never
+        // changes.
+        unsafe { (*self.0.get()).id }
+    }
+}
+
+#[path = "cgroup/files.rs"]
+pub mod files;

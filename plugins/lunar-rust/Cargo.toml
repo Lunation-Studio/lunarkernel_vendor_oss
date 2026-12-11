@@ -1,0 +1,25 @@
+# The package root is this plugin directory. lunar fetches the locked dependencies with
+# `lunar plugin fetch` and builds the `lunar-rust` binary offline in its sandbox.
+[package]
+name = "lunar-rust"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-2.0-only"
+publish = false
+
+[[bin]]
+name = "lunar-rust"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+object = { version = "0.37.3", default-features = false, features = ["read_core", "elf", "std"] }
+
+[dev-dependencies]
+object = { version = "0.37.3", default-features = false, features = ["read_core", "elf", "std", "write"] }
+
+[lints.clippy]
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"

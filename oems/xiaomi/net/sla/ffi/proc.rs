@@ -32,6 +32,11 @@ const RING_SIZE: usize = core::mem::size_of::<Ring>();
 const PAGES: usize = RING_SIZE.div_ceil(PAGE_SIZE);
 const _: () = assert!(RING_SIZE == 20480);
 
+const NO_OPS: bindings::proc_ops = {
+    // SAFETY: All-zero proc_ops denotes absent callbacks and zero flags.
+    unsafe { core::mem::MaybeUninit::zeroed().assume_init() }
+};
+
 #[repr(C)]
 struct Ring {
     magic: AtomicU32,
@@ -75,7 +80,7 @@ impl Node {
 
     pub(super) fn root(name: &CStr) -> Result<Self> {
         // SAFETY: The C string is live for this registration in the top-level proc directory.
-        let raw = unsafe { bindings::shim_proc_mkdir(name.as_char_ptr(), core::ptr::null_mut()) };
+        let raw = unsafe { bindings::shim_proc_mkdir(name.as_ptr().cast(), core::ptr::null_mut()) };
         Ok(Self(NonNull::new(raw).ok_or(ENOMEM)?))
     }
 
@@ -87,7 +92,7 @@ impl Node {
         ops: &Ops,
         data: *mut c_void,
     ) -> Result<Self> {
-        let name = name.as_char_ptr();
+        let name = name.as_ptr().cast();
         // SAFETY: The caller retains the parent, operations and any private data.
         let raw = unsafe { bindings::shim_proc_create(name, 0o644, parent, &ops.0, data) };
         Ok(Self(NonNull::new(raw).ok_or(ENOMEM)?))
@@ -105,58 +110,6 @@ struct Ops(bindings::proc_ops);
 
 // SAFETY: These immutable operation tables contain only static function pointers.
 unsafe impl Sync for Ops {}
-
-const NO_OPS: bindings::proc_ops = {
-    // SAFETY: All-zero proc_ops denotes absent callbacks and zero flags.
-    unsafe { core::mem::MaybeUninit::zeroed().assume_init() }
-};
-
-static CONFIG_LOCK: StaticMutex<()> = StaticMutex::new(());
-
-static CONFIG: Ops = Ops(bindings::proc_ops {
-    proc_open: Some(config_open),
-    proc_read: Some(bindings::seq_read),
-    proc_write: Some(config_write),
-    proc_lseek: Some(bindings::seq_lseek),
-    proc_release: Some(bindings::single_release),
-    ..NO_OPS
-});
-
-static VOIP: Ops = Ops(bindings::proc_ops {
-    proc_read: Some(voip_read),
-    ..NO_OPS
-});
-
-static MMAP: Ops = Ops(bindings::proc_ops {
-    proc_open: Some(ring_open),
-    proc_read: Some(ring_read),
-    proc_lseek: Some(bindings::default_llseek),
-    proc_mmap: Some(ring_map),
-    ..NO_OPS
-});
-
-static COUNTER: Ops = Ops(bindings::proc_ops {
-    proc_open: Some(counter_open),
-    proc_read: Some(bindings::simple_attr_read),
-    proc_write: Some(bindings::simple_attr_write),
-    proc_lseek: Some(bindings::generic_file_llseek),
-    proc_release: Some(bindings::simple_attr_release),
-    ..NO_OPS
-});
-
-pub(super) fn init() -> Result {
-    CONFIG_LOCK.init(c_str!("sla_config"))
-}
-
-pub(super) fn config(root: *mut bindings::proc_dir_entry) -> Result<Node> {
-    // SAFETY: Driver retains the parent, and this entry uses a static table and no private data.
-    unsafe { Node::file(c_str!("config"), root, &CONFIG, core::ptr::null_mut()) }
-}
-
-pub(super) fn voip(root: *mut bindings::proc_dir_entry) -> Result<Node> {
-    // SAFETY: Driver retains the parent, and this entry uses a static table and no private data.
-    unsafe { Node::file(c_str!("sla_voip_state"), root, &VOIP, core::ptr::null_mut()) }
-}
 
 struct RingMemory(NonNull<Ring>);
 
@@ -261,6 +214,76 @@ impl Buffer {
     }
 }
 
+struct Text<const N: usize> {
+    bytes: [u8; N],
+    len: usize,
+}
+
+impl<const N: usize> Text<N> {
+    fn new(bytes: [u8; N]) -> Self {
+        Self { bytes, len: 0 }
+    }
+}
+
+impl<const N: usize> Write for Text<N> {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        let end = self.len.checked_add(text.len()).ok_or(fmt::Error)?;
+        self.bytes
+            .get_mut(self.len..end)
+            .ok_or(fmt::Error)?
+            .copy_from_slice(text.as_bytes());
+        self.len = end;
+        Ok(())
+    }
+}
+
+static CONFIG_LOCK: StaticMutex<()> = StaticMutex::new(());
+
+static CONFIG: Ops = Ops(bindings::proc_ops {
+    proc_open: Some(config_open),
+    proc_read: Some(bindings::seq_read),
+    proc_write: Some(config_write),
+    proc_lseek: Some(bindings::seq_lseek),
+    proc_release: Some(bindings::single_release),
+    ..NO_OPS
+});
+
+static VOIP: Ops = Ops(bindings::proc_ops {
+    proc_read: Some(voip_read),
+    ..NO_OPS
+});
+
+static MMAP: Ops = Ops(bindings::proc_ops {
+    proc_open: Some(ring_open),
+    proc_read: Some(ring_read),
+    proc_lseek: Some(bindings::default_llseek),
+    proc_mmap: Some(ring_map),
+    ..NO_OPS
+});
+
+static COUNTER: Ops = Ops(bindings::proc_ops {
+    proc_open: Some(counter_open),
+    proc_read: Some(bindings::simple_attr_read),
+    proc_write: Some(bindings::simple_attr_write),
+    proc_lseek: Some(bindings::generic_file_llseek),
+    proc_release: Some(bindings::simple_attr_release),
+    ..NO_OPS
+});
+
+pub(super) fn init() -> Result {
+    CONFIG_LOCK.init(c"sla_config")
+}
+
+pub(super) fn config(root: *mut bindings::proc_dir_entry) -> Result<Node> {
+    // SAFETY: Driver retains the parent, and this entry uses a static table and no private data.
+    unsafe { Node::file(c"config", root, &CONFIG, core::ptr::null_mut()) }
+}
+
+pub(super) fn voip(root: *mut bindings::proc_dir_entry) -> Result<Node> {
+    // SAFETY: Driver retains the parent, and this entry uses a static table and no private data.
+    unsafe { Node::file(c"sla_voip_state", root, &VOIP, core::ptr::null_mut()) }
+}
+
 unsafe extern "C" fn ring_open(inode: *mut bindings::inode, file: *mut bindings::file) -> i32 {
     // SAFETY: The opened proc node retains BufferData and the file is live and unopened.
     unsafe { (*file).private_data = bindings::shim_proc_inode_data(inode) };
@@ -319,7 +342,7 @@ unsafe extern "C" fn counter_open(inode: *mut bindings::inode, file: *mut bindin
             file,
             Some(counter_get),
             Some(counter_set),
-            c_str!("%llu\n").as_char_ptr(),
+            c"%llu\n".as_ptr().cast(),
         )
     }
 }
@@ -347,7 +370,7 @@ unsafe extern "C" fn config_open(_: *mut bindings::inode, file: *mut bindings::f
 
 unsafe extern "C" fn config_show(seq: *mut bindings::seq_file, _: *mut c_void) -> i32 {
     let mut text = Text::new([0; 896]);
-    let _ = crate::config_text(&mut text);
+    let _ = crate::proc::config_text(&mut text);
     // SAFETY: Seq is held by the proc file and text contains the initialized rendered prefix.
     unsafe { bindings::seq_write(seq, text.bytes.as_ptr().cast(), text.len) }
 }
@@ -375,7 +398,7 @@ unsafe extern "C" fn config_write(
     }
     match CONFIG_LOCK.lock() {
         Ok(_lock) => {
-            crate::command(&buffer[..len - 1]);
+            crate::proc::command(&buffer[..len - 1]);
             len as isize
         }
         Err(error) => error.to_errno() as isize,
@@ -389,7 +412,7 @@ unsafe extern "C" fn voip_read(
     pos: *mut i64,
 ) -> isize {
     let mut text = Text::new([0; 21]);
-    let _ = crate::voip_text(&mut text);
+    let _ = crate::proc::voip_text(&mut text);
     // SAFETY: VFS supplies the destination and position, and the text prefix is initialized.
     unsafe {
         bindings::simple_read_from_buffer(
@@ -399,28 +422,5 @@ unsafe extern "C" fn voip_read(
             text.bytes.as_ptr().cast(),
             text.len,
         )
-    }
-}
-
-struct Text<const N: usize> {
-    bytes: [u8; N],
-    len: usize,
-}
-
-impl<const N: usize> Text<N> {
-    fn new(bytes: [u8; N]) -> Self {
-        Self { bytes, len: 0 }
-    }
-}
-
-impl<const N: usize> Write for Text<N> {
-    fn write_str(&mut self, text: &str) -> fmt::Result {
-        let end = self.len.checked_add(text.len()).ok_or(fmt::Error)?;
-        self.bytes
-            .get_mut(self.len..end)
-            .ok_or(fmt::Error)?
-            .copy_from_slice(text.as_bytes());
-        self.len = end;
-        Ok(())
     }
 }

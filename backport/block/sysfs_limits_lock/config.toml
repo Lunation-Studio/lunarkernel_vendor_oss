@@ -1,0 +1,5 @@
+[enable]
+title = "Read block queue limits under limits_lock in sysfs (mainline 6.15)"
+depends = {
+  all = ["BLOCK"],
+}

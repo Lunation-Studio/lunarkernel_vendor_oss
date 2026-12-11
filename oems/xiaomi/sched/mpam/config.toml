@@ -1,0 +1,16 @@
+[enable]
+title = "Xiaomi MPAM task and cache policy"
+depends = {
+  all = [
+    "ARM64",
+    "ARM_SCMI_PROTOCOL",
+    "ANDROID_VENDOR_HOOKS",
+    "CGROUP_SCHED",
+    "OF",
+    "SMP",
+    "SYSFS",
+  ],
+}
+select = {
+  force = ["LUNAR_RUST_LUNAR_AFFINITY_SNAPSHOT"],
+}

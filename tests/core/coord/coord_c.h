@@ -3,8 +3,8 @@
  * C half of the core coordination test that uses the C headers of
  * core/stats, core/state and core/ctx, for its Rust half.
  */
-#ifndef _LUNAR_COORD_C_H
-#define _LUNAR_COORD_C_H
+#ifndef LUNAR_TESTS_CORE_COORD_COORD_C_H
+#define LUNAR_TESTS_CORE_COORD_COORD_C_H
 
 #include <linux/types.h>
 
@@ -20,4 +20,4 @@ int lunar_coord_c_seed(pid_t tid, u32 group);
 /* lunar_ctx_test_advance_ms(). */
 void lunar_coord_c_advance(u32 ms);
 
-#endif /* _LUNAR_COORD_C_H */
+#endif /* LUNAR_TESTS_CORE_COORD_COORD_C_H */

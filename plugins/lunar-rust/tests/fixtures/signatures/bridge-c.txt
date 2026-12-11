@@ -1,0 +1,36 @@
+# Trimmed llvm-dwarfdump --debug-info format (clang r536225); offsets are fixture-local.
+0x00000000: Compile Unit: length = 0x100, format = DWARF32, version = 0x0005, unit_type = DW_UT_compile, abbr_offset = 0, addr_size = 0x08
+0x0000000c: DW_TAG_compile_unit
+              DW_AT_language (DW_LANG_C11)
+0x00000010:   DW_TAG_subprogram
+                DW_AT_name ("lunar_rust_vh_probe_test")
+0x00000011:     DW_TAG_formal_parameter
+                  DW_AT_type (0x30 "void *")
+0x00000012:     DW_TAG_formal_parameter
+                  DW_AT_type (0x40 "seq_file *")
+0x00000013:     DW_TAG_formal_parameter
+                  DW_AT_type (0x50 "enum mode")
+0x00000014:     DW_TAG_formal_parameter
+                  DW_AT_type (0x70 "callback *")
+0x00000015:     NULL
+0x00000030:   DW_TAG_pointer_type
+                DW_AT_byte_size (0x08)
+0x00000040:   DW_TAG_pointer_type
+                DW_AT_type (0x45 "seq_file")
+0x00000045:   DW_TAG_structure_type
+                DW_AT_name ("seq_file")
+0x00000050:   DW_TAG_enumeration_type
+                DW_AT_name ("mode")
+                DW_AT_byte_size (0x04)
+                DW_AT_encoding (DW_ATE_signed)
+0x00000060:   DW_TAG_base_type
+                DW_AT_name ("int")
+                DW_AT_byte_size (0x04)
+                DW_AT_encoding (DW_ATE_signed)
+0x00000070:   DW_TAG_pointer_type
+                DW_AT_type (0x80 "int (int)")
+0x00000080:   DW_TAG_subroutine_type
+                DW_AT_type (0x60 "int")
+0x00000081:     DW_TAG_formal_parameter
+                  DW_AT_type (0x60 "int")
+0x00000082:     NULL

@@ -1,0 +1,3 @@
+2 module group checks failed (details in module-groups.json):
+  wlan on s: N3: vendor_dlkm/other is outside the group but imports exports of its members: kfree (plat)
+  wlan on s: N5: plat: kfree is also exported by this kernel

@@ -1,0 +1,3 @@
+2 module group checks failed (details in module-groups.json):
+  wlan on s: CRC (hwid): wl: hwid_x recorded 0x0000000a, the recomputed source has 0x0000000b
+  wlan on s: CRC (hwid source): hwid: hwid_x recomputed 0x0000000b, stock 0x0000000a

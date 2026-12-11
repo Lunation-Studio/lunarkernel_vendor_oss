@@ -1,0 +1,2 @@
+1 module group checks failed (details in module-groups.json):
+  wlan on s: N3: vendor_dlkm/other is outside the group but imports exports of its members: plat_x (plat)

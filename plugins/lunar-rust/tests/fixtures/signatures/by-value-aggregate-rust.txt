@@ -1,0 +1,19 @@
+# Trimmed llvm-dwarfdump --debug-info; offsets are fixture-local.
+0x00000000: Compile Unit: length = 0x200, format = DWARF32, version = 0x0005, unit_type = DW_UT_compile, abbr_offset = 0, addr_size = 0x08
+0x0000000c: DW_TAG_compile_unit
+              DW_AT_language (DW_LANG_Rust)
+0x00000010:   DW_TAG_subprogram
+                DW_AT_name ("lunar_rust_vh_test")
+0x00000011:     DW_TAG_formal_parameter
+                  DW_AT_type (0x30 "usize")
+0x00000012:     DW_TAG_formal_parameter
+                  DW_AT_type (0x40 "pair")
+0x00000013:     NULL
+0x00000030:   DW_TAG_base_type
+                DW_AT_name ("usize")
+                DW_AT_byte_size (0x08)
+                DW_AT_encoding (DW_ATE_unsigned)
+0x00000040:   DW_TAG_structure_type
+                DW_AT_name ("pair")
+                DW_AT_byte_size (0x10)
+                DW_AT_alignment (0x08)

@@ -1,0 +1,5 @@
+[enable]
+title = "No lru drain for reusable anon folios (mainline 7.3)"
+depends = {
+  all = ["MMU"],
+}

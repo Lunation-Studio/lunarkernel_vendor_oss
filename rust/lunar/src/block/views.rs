@@ -11,6 +11,10 @@ use core::{
     }, //
 };
 
+mod trace;
+
+pub use trace::DataOp;
+
 macro_rules! view {
     ($(#[$doc:meta])* $name:ident, $raw:ident) => {
         $(#[$doc])*
@@ -197,5 +201,15 @@ impl<'a> AllocData<'a> {
     pub fn set_shallow_depth(self, depth: u32) {
         // SAFETY: limit_depth owns the allocator's stack descriptor until return.
         unsafe { addr_of_mut!((*self.0).shallow_depth).write(depth) };
+    }
+}
+
+// Keep new impl blocks after the original impls: their order participates in Rust export names.
+impl Request<'_> {
+    /// Whether the block core may merge bios into the request (C `rq_mergeable()`).
+    #[inline]
+    pub fn mergeable(self) -> bool {
+        // SAFETY: the view's phase retains the request; rq_mergeable only reads its flags.
+        unsafe { bindings::block_rq_mergeable(self.0) }
     }
 }

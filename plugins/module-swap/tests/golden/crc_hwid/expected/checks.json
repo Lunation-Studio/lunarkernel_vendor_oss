@@ -1,0 +1,72 @@
+[
+  [
+    {
+      "module_set": "s",
+      "crc": {
+        "vmlinux": {
+          "equal": 3,
+          "differ": []
+        },
+        "built_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_modules": {
+          "equal": 1,
+          "differ": []
+        },
+        "stock_providers": {
+          "hwid": {
+            "equal": 0,
+            "differ": [
+              "wl: hwid_x recorded 0x0000000a, the recomputed source has 0x0000000b"
+            ],
+            "uncovered": [],
+            "source_vs_stock": {
+              "equal": 0,
+              "differ": [
+                "hwid: hwid_x recomputed 0x0000000b, stock 0x0000000a"
+              ]
+            },
+            "set_stock": {
+              "equal": 1,
+              "differ": []
+            }
+          },
+          "ipam": {
+            "equal": 1,
+            "differ": [],
+            "uncovered": [],
+            "source_vs_stock": {
+              "equal": 1,
+              "differ": []
+            },
+            "set_stock": {
+              "equal": 1,
+              "differ": []
+            }
+          }
+        },
+        "in_group": 1,
+        "no_provider": []
+      },
+      "n3": [],
+      "n4": [],
+      "n5": [],
+      "n6": [],
+      "new_parameters": [
+        "wl: new parameter extra"
+      ],
+      "replay": {
+        "equal": 3,
+        "differ": 0,
+        "missing": 0
+      },
+      "problems": [
+        "CRC (hwid): wl: hwid_x recorded 0x0000000a, the recomputed source has 0x0000000b",
+        "CRC (hwid source): hwid: hwid_x recomputed 0x0000000b, stock 0x0000000a"
+      ],
+      "passed": false
+    }
+  ]
+]

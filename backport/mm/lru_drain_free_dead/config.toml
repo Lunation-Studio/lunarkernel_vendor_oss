@@ -1,0 +1,5 @@
+[enable]
+title = "Free dead folios at lru_add drain (mainline 7.2)"
+depends = {
+  all = ["MMU"],
+}

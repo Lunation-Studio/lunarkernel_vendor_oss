@@ -1,0 +1,30 @@
+name = "Xiaomi two-group CPQ IO scheduler (Rust)"
+visibility = "public"
+
+[origin]
+kind = "reverse"
+basis = [
+  "aurora OS3.0.305.0.WNACNXM vendor_boot cpq.ko",
+  "MiCode bixi-v-oss block/cpq/cpq.c",
+]
+
+[support]
+branches = ["android17-6.18"]
+modes = [
+  "builtin",
+  "module",
+]
+
+[relations]
+conflicts = ["oems/xiaomi/block/cpq"]
+optional = ["core/ctx"]
+
+[stock]
+replaces = true
+
+[abi]
+cgroup = []
+# Elevator name and elevator alias cpq. Module alias cpq-iosched.
+
+[preset]
+enable = true

@@ -5,8 +5,8 @@
  * stay as they are. Every function is exported GPL-only as
  * lunar_rust_helper_<name>; bindgen strips the prefix.
  */
-#ifndef LUNAR_TASK_REF_H
-#define LUNAR_TASK_REF_H
+#ifndef LUNAR_RUST_LUNAR_CSRC_TASK_REF_H
+#define LUNAR_RUST_LUNAR_CSRC_TASK_REF_H
 
 struct pid;
 struct task_struct;

@@ -1,5 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-only
+# Environment: LUNAR_PROJECT selects the configuration repository.
 # usage: run.sh BUILD_ID OUT [deferred|loaded]
 # Runs the coord client in QEMU on a build of a ...-core profile (see README.md).
 set -euo pipefail
@@ -20,13 +21,16 @@ case "$mode" in
   loaded) defer=();;
   *) echo "unknown mode: $mode" >&2; exit 2;;
 esac
+# Default: the project (configuration) repository next to the build repository.
+project=${LUNAR_PROJECT:-}
+[ -n "$project" ] || for project in "$(dirname -- "$build")"/lunarkernel_config_*; do break; done
 source "$build/scripts/env.sh"
-export LUNAR_HOME=${LUNAR_HOME:-$build/.lunar}
+export LUNAR_HOME=${LUNAR_HOME:-$project/.lunar}
 lunar=${LUNAR_BIN:-$build/target/release/lunar}
 mkdir -p "$out"; out=$(cd -- "$out" && pwd)
 bash "$vendor/tests/compare/lib/build-nolibc.sh" "$here/qemu/coord_client.c" \
   "$out/coord_client" "$out/nolibc"
-"$lunar" --runner host qemu run "$id" --project "$build" --section "$here/qemu/coord-section.sh" \
+"$lunar" --runner host qemu run "$id" --project "$project" --section "$here/qemu/coord-section.sh" \
   --file "$out/coord_client" "${defer[@]}" --extra-timeout 400 --jobs all \
   --out "$out/qemu" > "$out/runner.log" 2>&1 || true
 grep -a 'COORD' "$out/qemu/qemu.log" | grep -av 'COORD test .* PASS' || true

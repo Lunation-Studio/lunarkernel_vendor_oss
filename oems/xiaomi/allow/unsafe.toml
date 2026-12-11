@@ -1,7 +1,8 @@
 # Source-level unsafe budgets of the lunar-xiaomi vendor features (check = "unsafe").
-# Entry format and counting rules: docs/spec/allow.md in the build repository.
-# Lower a count in the change that removes the unsafe code; adding an entry or raising a count
-# needs a maintainer first.
+# Entry format and counting rules: docs/en/spec/allow.md in the build repository.
+# "lunar vendor bless" writes the counts from the sources; review its diff. The reasons, the
+# dates and the entries of features without a registered ffi/ are written by hand. A new entry
+# or a raised count needs a maintainer first.
 
 budget = [
   {
@@ -10,13 +11,9 @@ budget = [
     items = {
       "ffi/cgroup.rs" = 46,
       "ffi/layout.rs" = 0,
-      "ffi/mod.rs" = 12,
-      "ffi/oem.rs" = 3,
-      "ffi/request.rs" = 22,
+      "ffi/mod.rs" = 37,
       "ffi/scheduler.rs" = 62,
     },
-    permanent_reason = "the feature calls C kernel interfaces, which Rust reaches only through unsafe code",
-    reason = "unsafe code stays in the registered ffi/ files, the boundary to the C kernel interfaces; every file there has its own count, files with no unsafe code included",
     reviewed = "2026-11-21",
     scope = "oems/xiaomi/block/cpq",
   },
@@ -25,15 +22,12 @@ budget = [
     check = "unsafe",
     expires = "never",
     items = {
-      "ffi/attrs.rs" = 4,
-      "ffi/mod.rs" = 26,
+      "ffi/mod.rs" = 44,
       "ffi/queue.rs" = 26,
-      "ffi/request.rs" = 20,
+      "ffi/settings.rs" = 4,
     },
-    permanent_reason = "the feature calls C kernel interfaces, which Rust reaches only through unsafe code",
-    reason = "unsafe code stays in the registered ffi/ files, the boundary to the C kernel interfaces; every file there has its own count, files with no unsafe code included",
     reviewed = "2026-11-21",
-    scope = "oems/xiaomi/block/cpq_legacy",
+    scope = "oems/xiaomi/block/cpq_two_group",
   },
 
   {
@@ -42,8 +36,6 @@ budget = [
     items = {
       "ffi/mod.rs" = 9,
     },
-    permanent_reason = "the feature calls C kernel interfaces, which Rust reaches only through unsafe code",
-    reason = "unsafe code stays in the registered ffi/ files, the boundary to the C kernel interfaces; every file there has its own count, files with no unsafe code included",
     reviewed = "2026-11-21",
     scope = "oems/xiaomi/block/mi_wq_dynamic_priority",
   },
@@ -52,86 +44,8 @@ budget = [
     check = "unsafe",
     expires = "never",
     items = {
-      "ffi/mod.rs" = 11,
-    },
-    permanent_reason = "the feature calls C kernel interfaces, which Rust reaches only through unsafe code",
-    reason = "unsafe code stays in the registered ffi/ files, the boundary to the C kernel interfaces; every file there has its own count, files with no unsafe code included",
-    reviewed = "2026-11-21",
-    scope = "oems/xiaomi/drivers/android/binder_prio",
-  },
-
-  {
-    check = "unsafe",
-    expires = "never",
-    items = {
-      "ffi/mod.rs" = 11,
-      "ffi/policy.rs" = 3,
-    },
-    permanent_reason = "the feature calls C kernel interfaces, which Rust reaches only through unsafe code",
-    reason = "unsafe code stays in the registered ffi/ files, the boundary to the C kernel interfaces; every file there has its own count, files with no unsafe code included",
-    reviewed = "2026-11-27",
-    scope = "oems/xiaomi/drivers/android/mpam",
-  },
-
-  {
-    check = "unsafe",
-    expires = "never",
-    items = {
-      "ffi/mod.rs" = 2,
-    },
-    permanent_reason = "the feature calls C kernel interfaces, which Rust reaches only through unsafe code",
-    reason = "unsafe code stays in the registered ffi/ files, the boundary to the C kernel interfaces; every file there has its own count, files with no unsafe code included",
-    reviewed = "2026-11-21",
-    scope = "oems/xiaomi/drivers/android/proc_exit",
-  },
-
-  {
-    check = "unsafe",
-    expires = "never",
-    items = {
-      "ffi/abi.rs" = 8,
-      "ffi/binder.rs" = 71,
-      "ffi/binder_bindings.rs" = 0,
-      "ffi/binder_events.rs" = 46,
-      "ffi/binder_private.rs" = 57,
-      "ffi/cgroup.rs" = 6,
-      "ffi/core.rs" = 43,
-      "ffi/handshake.rs" = 8,
-      "ffi/mod.rs" = 28,
-      "ffi/package.rs" = 30,
-      "ffi/signal.rs" = 18,
-    },
-    permanent_reason = "the feature calls C kernel interfaces, which Rust reaches only through unsafe code",
-    reason = "unsafe code stays in the registered ffi/ files, the boundary to the C kernel interfaces; every file there has its own count, files with no unsafe code included",
-    reviewed = "2026-11-21",
-    scope = "oems/xiaomi/drivers/mihw/millet",
-  },
-
-  {
-    check = "unsafe",
-    expires = "never",
-    items = {
-      "ffi/layout.rs" = 1,
-      "ffi/layout_checks.rs" = 0,
-      "ffi/mod.rs" = 2,
-      "ffi/panel.rs" = 17,
-      "ffi/providers.rs" = 20,
-      "ffi/zones.rs" = 19,
-    },
-    permanent_reason = "the feature calls C kernel interfaces, which Rust reaches only through unsafe code",
-    reason = "unsafe code stays in the registered ffi/ files, the boundary to the C kernel interfaces; every file there has its own count, files with no unsafe code included",
-    reviewed = "2026-11-21",
-    scope = "oems/xiaomi/drivers/thermal/mi_thermal_interface",
-  },
-
-  {
-    check = "unsafe",
-    expires = "never",
-    items = {
       "ffi/mod.rs" = 16,
     },
-    permanent_reason = "the feature calls C kernel interfaces, which Rust reaches only through unsafe code",
-    reason = "unsafe code stays in the registered ffi/ files, the boundary to the C kernel interfaces; every file there has its own count, files with no unsafe code included",
     reviewed = "2026-11-21",
     scope = "oems/xiaomi/hw/mi_memory",
   },
@@ -142,8 +56,6 @@ budget = [
     items = {
       "ffi/mod.rs" = 6,
     },
-    permanent_reason = "the feature calls C kernel interfaces, which Rust reaches only through unsafe code",
-    reason = "unsafe code stays in the registered ffi/ files, the boundary to the C kernel interfaces; every file there has its own count, files with no unsafe code included",
     reviewed = "2026-11-21",
     scope = "oems/xiaomi/hw/stmvl53l5",
   },
@@ -154,8 +66,6 @@ budget = [
     items = {
       "ffi/mod.rs" = 3,
     },
-    permanent_reason = "the feature calls C kernel interfaces, which Rust reaches only through unsafe code",
-    reason = "unsafe code stays in the registered ffi/ files, the boundary to the C kernel interfaces; every file there has its own count, files with no unsafe code included",
     reviewed = "2026-11-21",
     scope = "oems/xiaomi/hw/wifi_gpio",
   },
@@ -166,8 +76,6 @@ budget = [
     items = {
       "ffi/mod.rs" = 22,
     },
-    permanent_reason = "the feature calls C kernel interfaces, which Rust reaches only through unsafe code",
-    reason = "unsafe code stays in the registered ffi/ files, the boundary to the C kernel interfaces; every file there has its own count, files with no unsafe code included",
     reviewed = "2026-11-21",
     scope = "oems/xiaomi/mm/lb",
   },
@@ -178,8 +86,6 @@ budget = [
     items = {
       "ffi/mod.rs" = 3,
     },
-    permanent_reason = "the feature calls C kernel interfaces, which Rust reaches only through unsafe code",
-    reason = "unsafe code stays in the registered ffi/ files, the boundary to the C kernel interfaces; every file there has its own count, files with no unsafe code included",
     reviewed = "2026-11-21",
     scope = "oems/xiaomi/net/miicmpfilter",
   },
@@ -188,11 +94,9 @@ budget = [
     check = "unsafe",
     expires = "never",
     items = {
-      "ffi/flow.rs" = 3,
       "ffi/mod.rs" = 7,
+      "ffi/tracker.rs" = 3,
     },
-    permanent_reason = "the feature calls C kernel interfaces, which Rust reaches only through unsafe code",
-    reason = "unsafe code stays in the registered ffi/ files, the boundary to the C kernel interfaces; every file there has its own count, files with no unsafe code included",
     reviewed = "2026-11-21",
     scope = "oems/xiaomi/net/minet",
   },
@@ -202,14 +106,11 @@ budget = [
     expires = "never",
     items = {
       "ffi/control.rs" = 1,
-      "ffi/datapath.rs" = 12,
-      "ffi/device.rs" = 47,
-      "ffi/flow.rs" = 1,
-      "ffi/mod.rs" = 3,
-      "ffi/port.rs" = 5,
+      "ffi/link.rs" = 47,
+      "ffi/mod.rs" = 8,
+      "ffi/protocol.rs" = 12,
+      "ffi/tracker.rs" = 1,
     },
-    permanent_reason = "the feature calls C kernel interfaces, which Rust reaches only through unsafe code",
-    reason = "unsafe code stays in the registered ffi/ files, the boundary to the C kernel interfaces; every file there has its own count, files with no unsafe code included",
     reviewed = "2026-11-21",
     scope = "oems/xiaomi/net/miwill",
   },
@@ -221,9 +122,74 @@ budget = [
       "ffi/mod.rs" = 2,
       "ffi/proc.rs" = 36,
     },
-    permanent_reason = "the feature calls C kernel interfaces, which Rust reaches only through unsafe code",
-    reason = "unsafe code stays in the registered ffi/ files, the boundary to the C kernel interfaces; every file there has its own count, files with no unsafe code included",
     reviewed = "2026-11-21",
     scope = "oems/xiaomi/net/sla",
   },
+
+  {
+    check = "unsafe",
+    expires = "never",
+    items = {
+      "ffi/charger.rs" = 11,
+      "ffi/layout.rs" = 1,
+      "ffi/mod.rs" = 4,
+      "ffi/screen.rs" = 24,
+      "ffi/zones.rs" = 19,
+    },
+    reviewed = "2026-11-21",
+    scope = "oems/xiaomi/power/mi_thermal_interface",
+  },
+
+  {
+    check = "unsafe",
+    expires = "never",
+    items = {
+      "binder_gki/ffi/mod.rs" = 28,
+      "common/ffi/layout.rs" = 3,
+      "common/ffi/mod.rs" = 33,
+      "millet_binder/ffi/mod.rs" = 42,
+      "millet_core/ffi/mod.rs" = 39,
+      "millet_hs/ffi/mod.rs" = 6,
+      "millet_oem_cgroup/ffi/mod.rs" = 6,
+      "millet_pkg/ffi/mod.rs" = 27,
+      "millet_sig/ffi/mod.rs" = 15,
+    },
+    reviewed = "2026-11-21",
+    scope = "oems/xiaomi/power/millet",
+  },
+
+  {
+    check = "unsafe",
+    expires = "never",
+    items = {
+      "common/ffi/mod.rs" = 1,
+      "mpam_arch/ffi/mod.rs" = 11,
+      "mpam_policy/ffi/mod.rs" = 3,
+    },
+    reviewed = "2026-11-27",
+    scope = "oems/xiaomi/sched/mpam",
+  },
+
+  {
+    check = "unsafe",
+    expires = "never",
+    items = {
+      "ffi/mod.rs" = 2,
+    },
+    permanent_reason = "the native export prototypes take C callbacks, which Rust types only as unsafe extern fn pointers",
+    reason = "the two C callback typedefs of the export prototypes are unsafe extern fn pointer types in the registered ffi/; the feature has no other unsafe code",
+    reviewed = "2026-12-04",
+    scope = "oems/xiaomi/sched/perf_actuator",
+  },
+
+  {
+    check = "unsafe",
+    expires = "never",
+    items = {
+      "ffi/mod.rs" = 2,
+    },
+    reviewed = "2026-11-21",
+    scope = "oems/xiaomi/sched/proc_exit",
+  },
+
 ]

@@ -26,35 +26,16 @@ use lunar::{
     sync::StaticMutex, //
 };
 
-lunar::module_version!("miicmpfilter", "1.0");
-
-static FAMILY: genl::Family = genl::Family::new(Config {
-    name: c_str!("icmp_unreach"),
-    version: 1,
-    policy: &[
-        Policy::unspecified(0),
-        Policy::U16,
-        Policy::unspecified(16),
-        Policy::unspecified(16),
-    ],
-    reserved_start: 4,
-    all_namespaces: false,
-    commands: &[
-        Command::legacy_admin(1, open),
-        Command::legacy_admin(2, close),
-    ],
-    groups: &[MulticastGroup::const_new(c_str!("events"))],
-});
+lunar::module_version! {
+    miicmpfilter {
+        version: c"1.0",
+    },
+}
 
 struct HookState {
     stopping: bool,
     hook: Option<netfilter::Registration>,
 }
-
-static HOOK: StaticMutex<HookState> = StaticMutex::new(HookState {
-    stopping: false,
-    hook: None,
-});
 
 pub(crate) struct Family {
     _registration: genl::Registration,
@@ -62,7 +43,7 @@ pub(crate) struct Family {
 
 impl Family {
     pub(crate) fn register(module: &ThisModule) -> Result<Self> {
-        HOOK.init(c_str!("miicmpfilter_hook"))?;
+        HOOK.init(c"miicmpfilter_hook")?;
         // SAFETY: Family owns the registration and drops the hook before retiring the family.
         let registration = unsafe { FAMILY.register(module) }.map_err(|_| EPERM)?;
         Ok(Self {
@@ -79,6 +60,29 @@ impl Drop for Family {
         }
     }
 }
+
+static FAMILY: genl::Family = genl::Family::new(Config {
+    name: c"icmp_unreach",
+    version: 1,
+    policy: &[
+        Policy::unspecified(0),
+        Policy::U16,
+        Policy::unspecified(16),
+        Policy::unspecified(16),
+    ],
+    reserved_start: 4,
+    all_namespaces: false,
+    commands: &[
+        Command::legacy_admin(1, open),
+        Command::legacy_admin(2, close),
+    ],
+    groups: &[MulticastGroup::const_new(c"events")],
+});
+
+static HOOK: StaticMutex<HookState> = StaticMutex::new(HookState {
+    stopping: false,
+    hook: None,
+});
 
 fn open(_: &Request<'_>) -> Result {
     let mut state = HOOK.lock()?;

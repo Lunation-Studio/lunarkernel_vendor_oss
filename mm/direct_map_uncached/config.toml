@@ -1,12 +1,5 @@
 [enable]
-symbol = "LUNAR_DIRECT_MAP_UNCACHED"
-type = "bool"
 title = "set_direct_map_range_uncached() for UBWC-P"
 depends = {
   all = ["ARM64"],
 }
-description = """
-Marks a kernel built with set_direct_map_range_uncached(). The helper
-is in the patch, applied when the feature is in the profile; this
-option only records it in the configuration.
-"""

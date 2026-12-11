@@ -4,7 +4,7 @@
 
 use lunar::prelude::*;
 
-use crate::ffi::flow;
+use crate::ffi::tracker as sys;
 
 const FLOW_BYTES: usize = 56;
 const HEADER_BYTES: usize = 12;
@@ -135,7 +135,7 @@ pub(crate) fn set_apps(data: &[u8]) -> Result {
         .and_then(|len| len.checked_add(8))
         .ok_or(EINVAL)?;
     let uids = data.get(8..bytes).ok_or(EINVAL)?;
-    flow::with_apps(|apps| {
+    sys::with_apps(|apps| {
         for bytes in uids.chunks_exact(4) {
             let uid = word(bytes, 0).ok_or(EINVAL)?;
             let found = apps.0.iter().position(|app| app.uid == uid);
@@ -158,7 +158,7 @@ pub(crate) fn set_apps(data: &[u8]) -> Result {
 }
 
 pub(crate) fn clear() {
-    drop(flow::with_apps(|apps| core::mem::take(&mut apps.0)));
+    drop(sys::with_apps(|apps| core::mem::take(&mut apps.0)));
 }
 
 fn excluded_ipv4(addr: [u8; 16]) -> bool {
@@ -173,7 +173,7 @@ fn excluded_ipv4(addr: [u8; 16]) -> bool {
 }
 
 pub(crate) fn observe(
-    packet: flow::Packet<'_>,
+    packet: sys::Packet<'_>,
     family: u8,
     input: bool,
     name: &[u8; 16],
@@ -243,12 +243,12 @@ pub(crate) fn observe(
         remote: dest,
         local: source,
     };
-    flow::with_apps(|apps| apps.account(uid, key, packet.cpu, packet.skb_len, input));
+    sys::with_apps(|apps| apps.account(uid, key, packet.cpu, packet.skb_len, input));
     Some(())
 }
 
 pub(crate) fn flush() {
-    let batch = flow::with_apps(|apps| {
+    let batch = sys::with_apps(|apps| {
         let mut batch = KVec::new();
         for app in apps.0.iter_mut().filter(|app| !app.flows.is_empty()) {
             batch.reserve(1, GFP_ATOMIC).ok()?;
@@ -312,6 +312,6 @@ fn send(mut app: App) {
                 return;
             }
         }
-        flow::notify(&message);
+        sys::notify(&message);
     }
 }

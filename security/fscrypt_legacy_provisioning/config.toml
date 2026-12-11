@@ -1,0 +1,7 @@
+# vendor: security/fscrypt_legacy_provisioning/config.toml
+
+[enable]
+title = "Accept hardware-wrapped provisioning keys of older Android"
+depends = {
+  all = ["FS_ENCRYPTION"],
+}

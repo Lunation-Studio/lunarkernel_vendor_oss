@@ -8,11 +8,11 @@ use core::marker::PhantomData;
 use core::ptr::NonNull;
 use kernel::prelude::*;
 
-#[cfg(all(CONFIG_LUNAR_RUST_NETWORK, CONFIG_NETFILTER))]
+#[cfg(all(CONFIG_LUNAR_RUST_LUNAR_NETWORK, CONFIG_NETFILTER))]
 #[path = "netfilter_ext.rs"]
 mod ext;
 
-#[cfg(all(CONFIG_LUNAR_RUST_NETWORK, CONFIG_NETFILTER))]
+#[cfg(all(CONFIG_LUNAR_RUST_LUNAR_NETWORK, CONFIG_NETFILTER))]
 pub use ext::{
     Conntrack,
     ConntrackInfo,
@@ -104,7 +104,7 @@ impl Registration {
 
 impl Drop for Registration {
     fn drop(&mut self) {
-        #[cfg(all(CONFIG_LUNAR_RUST_NETWORK, CONFIG_NETFILTER))]
+        #[cfg(all(CONFIG_LUNAR_RUST_LUNAR_NETWORK, CONFIG_NETFILTER))]
         // SAFETY: The owner carries either the native aligned handle or the tagged batch owner.
         if unsafe { ext::drop_batch(self.0) } {
             return;
@@ -180,7 +180,7 @@ impl Socket<'_> {
     /// Returns a TCP_NEW_SYN_RECV request's listener, even if the request only borrows it.
     ///
     /// # Safety
-    /// The caller must ensure that any borrowed listener is live for the returned view.
+    /// Any borrowed listener must remain live for the lifetime of the returned view.
     /// A new RCU read section does not prove this after asynchronous reinjection.
     pub unsafe fn request_listener_unchecked(&self) -> Option<Socket<'_>> {
         // SAFETY: the caller establishes the borrowed listener's lifetime.

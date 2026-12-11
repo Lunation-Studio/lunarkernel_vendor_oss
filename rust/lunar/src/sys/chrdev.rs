@@ -22,7 +22,6 @@ use core::ptr::{
     NonNull, //
 };
 use kernel::{
-    c_str,
     error::{
         from_err_ptr,
         to_result, //
@@ -203,12 +202,16 @@ impl<T: FileOps> Table<T> {
     }
 }
 
-/// Declares an immutable character device operations table in the consuming module.
+#[doc(hidden)]
 #[macro_export]
 #[allow_internal_unsafe]
-macro_rules! chrdev_ops {
-    (static $name:ident : $ty:ty = $ops:expr;) => {
-        static $name: $crate::chrdev::Table<$ty> = {
+macro_rules! __chrdev_ops {
+    ($({ attrs: [$($attrs:tt)*], vis: [$vis:vis,], name: $name:ident, ty: ($ty:ty),
+        ioctl: ($ioctl:literal), compat_ptr: ($compat:literal), fasync: ($fasync:literal),
+        poll: ($poll:literal), },)*) => {
+        $($($attrs)*
+        /// Native operations table for the declared character device.
+        $vis static $name: $crate::chrdev::Table<$ty> = {
             #[cfg(MODULE)]
             extern "C" {
                 static __this_module: ::kernel::types::Opaque<$crate::bindings::module>;
@@ -220,8 +223,10 @@ macro_rules! chrdev_ops {
             #[cfg(not(MODULE))]
             let owner = ::core::ptr::null_mut();
             // SAFETY: the owner is the containing module, or NULL for built-in tables.
-            unsafe { $crate::chrdev::Table::build(owner, $ops) }
-        };
+            unsafe { $crate::chrdev::Table::build(owner, $crate::chrdev::Ops {
+                ioctl: $ioctl, compat_ptr: $compat, fasync: $fasync, poll: $poll,
+            }) }
+        };)*
     };
 }
 
@@ -231,7 +236,7 @@ impl Region {
     fn new(name: &CStr) -> Result<Self> {
         let mut devt = 0;
         // SAFETY: the output and terminated name are valid for this call.
-        to_result(unsafe { bindings::alloc_chrdev_region(&mut devt, 0, 1, name.as_char_ptr()) })?;
+        to_result(unsafe { bindings::alloc_chrdev_region(&mut devt, 0, 1, name.as_ptr().cast()) })?;
         Ok(Self(devt))
     }
 }
@@ -258,7 +263,7 @@ impl Class {
     /// Creates a class with a permanent name.
     pub fn new(name: &'static CStr) -> Result<Self> {
         // SAFETY: the name is valid for the entire class lifetime.
-        let raw = from_err_ptr(unsafe { bindings::class_create(name.as_char_ptr()) })?;
+        let raw = from_err_ptr(unsafe { bindings::class_create(name.as_ptr().cast()) })?;
         Ok(Self(Arc::new(
             ClassInner(NonNull::new(raw).ok_or(ENOMEM)?),
             GFP_KERNEL,
@@ -283,8 +288,8 @@ impl Class {
                 0,
                 ptr::null_mut(),
                 groups.as_ptr(),
-                c_str!("%s").as_char_ptr(),
-                name.as_char_ptr(),
+                c"%s".as_ptr().cast(),
+                name.as_ptr().cast::<crate::ffi::c_char>(),
             )
         })?;
         Ok(ClassDevice {
@@ -411,8 +416,8 @@ impl<T: FileOps> Registration<T> {
         unsafe {
             to_result(bindings::dev_set_name(
                 dev,
-                c_str!("%s").as_char_ptr(),
-                name.as_char_ptr(),
+                c"%s".as_ptr().cast(),
+                name.as_ptr().cast::<crate::ffi::c_char>(),
             ))?;
             bindings::cdev_init(cdev, &table.0);
             cdev.cast::<u8>()

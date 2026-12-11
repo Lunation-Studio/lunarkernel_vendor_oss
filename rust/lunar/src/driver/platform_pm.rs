@@ -41,7 +41,7 @@ unsafe impl<T: SleepOps> RegistrationOps for Adapter<T> {
 
     unsafe fn register(
         reg: &Opaque<Self::RegType>,
-        name: &'static CStr,
+        name: &'static crate::compat::DriverName,
         module: &'static ThisModule,
     ) -> Result {
         // SAFETY: the native adapter preserves pm. The unregistered storage is exclusively

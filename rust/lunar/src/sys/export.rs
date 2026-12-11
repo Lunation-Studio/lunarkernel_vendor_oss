@@ -1,64 +1,112 @@
 // SPDX-License-Identifier: GPL-2.0
 
-//! C-ABI exports whose public symbols, CRCs and namespaces are defined by C wrappers.
+//! C-ABI exports of Rust functions.
 //!
-//! Pair [`export!`](crate::export!) with `LUNAR_RUST_EXPORT[_GPL][_AS]` in the same module.
-//! The build checks each wrapper's DWARF signature against the Rust bridge before stripping.
-//! To preserve an existing CRC, include the original C declarations and use the exact original
-//! prototype, typedefs, export kind and namespace.
+//! A native [`#[lunar::export]`](crate::export) is the default: the build derives the C
+//! prototype from the Rust signature and generates the C export wrapper, its kind, namespace and
+//! CRC pin from the options. A legacy bridge takes `c_header`: the feature writes
+//! its C wrapper with `LUNAR_RUST_EXPORT[_GPL][_AS]` and takes the prototype from its own
+//! header. The build checks each wrapper's DWARF signature against the Rust bridge before
+//! stripping. To preserve an existing CRC, keep the original prototype, typedefs, export
+//! kind and namespace.
 
-/// Defines a C-ABI bridge, with an optional independent `as id` for builtin coexistence.
-/// Use `fn name(args) -> Result => handler;` to keep the body in an ordinary Rust function.
-/// Native handlers are safe; legacy C bridges also accept unsafe Rust handlers whose
-/// preconditions are satisfied by the C caller. Exact function-pointer types are checked.
-///
-/// Raw-pointer preconditions belong on the supplied function and its C caller. Use `unsafe fn`
-/// when its body relies on caller guarantees. Public function docs are preserved by the macro.
+/// The backend of [`#[lunar::export]`](crate::export): the native form, or the legacy bridge
+/// after `#[c_header]`.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __export {
+    (#[c_header] $($rest:tt)*) => {
+        $crate::__lunar_export_legacy! { @attrs [] $($rest)* }
+    };
+    ($($rest:tt)*) => {
+        $crate::__lunar_export_native! { @meta [] [] [] [] [] $($rest)* }
+    };
+}
+
+/// The legacy `c_header` bridges of [`#[lunar::export]`](crate::export).
+#[doc(hidden)]
 #[macro_export]
 #[allow_internal_unsafe]
-macro_rules! export {
+macro_rules! __lunar_export_legacy {
+    (@attrs [$($meta:tt)*] #[c_header] $($rest:tt)*) => {
+        ::core::compile_error!("#[lunar::export]: duplicate #[c_header]");
+    };
+    (@attrs [$($meta:tt)*] #[gpl] $($rest:tt)*) => {
+        ::core::compile_error!("#[lunar::export]: a #[c_header] bridge takes no #[gpl]; its C wrapper declares the export");
+    };
+    (@attrs [$($meta:tt)*] #[namespace $($value:tt)*] $($rest:tt)*) => {
+        ::core::compile_error!("#[lunar::export]: a #[c_header] bridge takes no #[namespace]; its C wrapper declares the export");
+    };
+    (@attrs [$($meta:tt)*] #[crc_pin $($value:tt)*] $($rest:tt)*) => {
+        ::core::compile_error!("#[lunar::export]: a #[c_header] bridge takes no #[crc_pin]; its C wrapper declares the export");
+    };
+    (@attrs [$($meta:tt)*] #[c_return $($value:tt)*] $($rest:tt)*) => {
+        ::core::compile_error!("#[lunar::export]: a #[c_header] bridge takes no #[c_return]; its C wrapper declares the export");
+    };
+    (@attrs [$($meta:tt)*] #[c_type $($value:tt)*] $($rest:tt)*) => {
+        ::core::compile_error!("#[lunar::export]: a #[c_header] bridge takes no #[c_type]; its C wrapper declares the export");
+    };
+    (@attrs [$($meta:tt)*] #[$attr:meta] $($rest:tt)*) => {
+        $crate::__lunar_export_legacy! { @attrs [$($meta)* #[$attr]] $($rest)* }
+    };
+    (@attrs [$($meta:tt)*] $($rest:tt)*) => {
+        $crate::__lunar_export_legacy! { @bridge [$($meta)*] [$($rest)*] $($rest)* }
+    };
     // Keep legacy bridges distinct from handlers so signature DWARF survives LLVM folding.
     // A safe declaration takes only a safe handler; `unsafe fn` declarations below opt in.
-    ($(#[$meta:meta])* $vis:vis fn $name:ident as $id:ident ($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? => $handler:path;) => {
-        $crate::export! { $(#[$meta])* #[inline(never)] $vis fn $name as $id ($($arg: $ty),*) $(-> $ret)? {
+    (@bridge [$($meta:tt)*] $all:tt $vis:vis fn $name:ident as $id:ident ($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? => $handler:path;) => {
+        $crate::__lunar_export_legacy! { @define [] [$($meta)* #[inline(never)]] [$vis] $name as $id ($($arg: $ty),*) $(-> $ret)? {
             const _: fn($($ty),*) $(-> $ret)? = $handler;
             $handler($($arg),*)
         } }
     };
-    ($(#[$meta:meta])* $vis:vis fn $name:ident ($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? => $handler:path;) => {
-        $crate::export! { $(#[$meta])* #[inline(never)] $vis fn $name as $name ($($arg: $ty),*) $(-> $ret)? {
+    (@bridge [$($meta:tt)*] $all:tt $vis:vis fn $name:ident ($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? => $handler:path;) => {
+        $crate::__lunar_export_legacy! { @define [] [$($meta)* #[inline(never)]] [$vis] $name as $name ($($arg: $ty),*) $(-> $ret)? {
             const _: fn($($ty),*) $(-> $ret)? = $handler;
             $handler($($arg),*)
         } }
     };
-    ($(#[$meta:meta])* $vis:vis unsafe fn $name:ident as $id:ident ($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? => $handler:path;) => {
-        $crate::export! { $(#[$meta])* #[inline(never)] $vis unsafe fn $name as $id ($($arg: $ty),*) $(-> $ret)? {
+    (@bridge [$($meta:tt)*] $all:tt $vis:vis unsafe fn $name:ident as $id:ident ($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? => $handler:path;) => {
+        $crate::__lunar_export_legacy! { @define [unsafe] [$($meta)* #[inline(never)]] [$vis] $name as $id ($($arg: $ty),*) $(-> $ret)? {
             const _: unsafe fn($($ty),*) $(-> $ret)? = $handler;
             // SAFETY: the C caller satisfies the declared bridge's existing contract.
             unsafe { $handler($($arg),*) }
         } }
     };
-    ($(#[$meta:meta])* $vis:vis unsafe fn $name:ident ($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? => $handler:path;) => {
-        $crate::export! { $(#[$meta])* #[inline(never)] $vis unsafe fn $name as $name ($($arg: $ty),*) $(-> $ret)? {
+    (@bridge [$($meta:tt)*] $all:tt $vis:vis unsafe fn $name:ident ($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? => $handler:path;) => {
+        $crate::__lunar_export_legacy! { @define [unsafe] [$($meta)* #[inline(never)]] [$vis] $name as $name ($($arg: $ty),*) $(-> $ret)? {
             const _: unsafe fn($($ty),*) $(-> $ret)? = $handler;
             // SAFETY: the C caller satisfies the declared bridge's existing contract.
             unsafe { $handler($($arg),*) }
         } }
     };
-    ($(#[$flag:ident $(= $value:literal)?])* c: $c:literal, $($rest:tt)*) => {
-        $crate::__lunar_export_native! { @meta [""] [""] [""] [] [$(#[$flag $(= $value)?])*] $c; $($rest)* }
+    (@bridge [$($meta:tt)*] $all:tt $vis:vis fn $name:ident as $id:ident ($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? $body:block) => {
+        $crate::__lunar_export_legacy! { @define [] [$($meta)*] [$vis] $name as $id ($($arg: $ty),*) $(-> $ret)? $body }
     };
-    ($(#[$meta:meta])* $vis:vis fn $name:ident as $id:ident ($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? $body:block) => {
-        $crate::export! { @define [] [$(#[$meta])*] [$vis] $name as $id ($($arg: $ty),*) $(-> $ret)? $body }
+    (@bridge [$($meta:tt)*] $all:tt $vis:vis unsafe fn $name:ident as $id:ident ($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? $body:block) => {
+        $crate::__lunar_export_legacy! { @define [unsafe] [$($meta)*] [$vis] $name as $id ($($arg: $ty),*) $(-> $ret)? $body }
     };
-    ($(#[$meta:meta])* $vis:vis unsafe fn $name:ident as $id:ident ($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? $body:block) => {
-        $crate::export! { @define [unsafe] [$(#[$meta])*] [$vis] $name as $id ($($arg: $ty),*) $(-> $ret)? $body }
+    (@bridge [$($meta:tt)*] $all:tt $vis:vis fn $name:ident ($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? $body:block) => {
+        $crate::__lunar_export_legacy! { @define [] [$($meta)*] [$vis] $name as $name ($($arg: $ty),*) $(-> $ret)? $body }
     };
-    ($(#[$meta:meta])* $vis:vis fn $name:ident ($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? $body:block) => {
-        $crate::export! { $(#[$meta])* $vis fn $name as $name($($arg: $ty),*) $(-> $ret)? $body }
+    (@bridge [$($meta:tt)*] $all:tt $vis:vis unsafe fn $name:ident ($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? $body:block) => {
+        $crate::__lunar_export_legacy! { @define [unsafe] [$($meta)*] [$vis] $name as $name ($($arg: $ty),*) $(-> $ret)? $body }
     };
-    ($(#[$meta:meta])* $vis:vis unsafe fn $name:ident ($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? $body:block) => {
-        $crate::export! { $(#[$meta])* $vis unsafe fn $name as $name($($arg: $ty),*) $(-> $ret)? $body }
+    // No form matched: name a parameter attribute, else let rustc report the syntax.
+    (@bridge [$($meta:tt)*] [$($all:tt)*] $($rest:tt)*) => {
+        $crate::__lunar_export_legacy! { @reject $($all)* }
+    };
+    (@reject ($($inner:tt)*) $($rest:tt)*) => {
+        $crate::__lunar_export_legacy! { @reject $($inner)* $($rest)* }
+    };
+    (@reject #[c_type $($value:tt)*] $($rest:tt)*) => {
+        ::core::compile_error!("#[lunar::export]: a #[c_header] bridge takes no #[c_type]; its C wrapper declares the export");
+    };
+    (@reject $first:tt $($rest:tt)*) => {
+        $crate::__lunar_export_legacy! { @reject $($rest)* }
+    };
+    (@reject) => {
+        ::core::compile_error!("#[lunar::export]: a #[c_header] bridge is [unsafe] fn name [as id](args) [-> R] with a body or => handler;");
     };
     (@define [$($safety:tt)*] [$($meta:tt)*] [$vis:vis] $name:ident as $id:ident ($($arg:ident: $ty:ty),*) $(-> $ret:ty)? $body:block) => {
         const _: () = {
@@ -69,28 +117,34 @@ macro_rules! export {
     };
 }
 
-/// Declares READ_ONCE/WRITE_ONCE access to a variable defined and exported by the C half.
-///
-/// The optional `as id` pairs with `LUNAR_RUST_EXPORT_VAR[_GPL]_AS`. Scalar types are the same
-/// sealed set as [`module_param!`](crate::module_param!). This creates no second storage.
-/// C uses the tokens `bool`, `int`, `uint`, `long`, or `ulong`; a storage type mismatch
-/// leaves an undefined type marker at link time.
+/// Names the C headers that the generated export file of the exporting object includes, in
+/// include order: the headers that declare the C types of the derived prototypes. Write it
+/// once in the Rust root of an object with native [`#[lunar::export]`](crate::export)s; the build
+/// reads it from the source, and the macro expands to nothing but a literal check.
 #[macro_export]
-macro_rules! export_var {
-    ($(#[$meta:meta])* $vis:vis $name:ident: $ty:ty = $symbol:ident as $id:ident $(;)?) => {
+macro_rules! export_headers {
+    ($($header:literal),+ $(,)?) => {
+        const _: &[&str] = &[$($header),+];
+    };
+}
+
+/// The backend of [`lunar::export_var!`](crate::export_var): READ_ONCE/WRITE_ONCE access to
+/// the C storage that the build generates for the entry.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __export_var {
+    ($(#[$meta:meta])* $vis:vis $name:ident: $ty:ty = $symbol:ident $(;)?) => {
         $(#[$meta])*
         $vis static $name: $crate::module_param::Param<$ty> = {
-            $crate::__lunar_storage_type!(@scalar "lunar_rust_export_var.", $id, $ty);
+            $crate::__lunar_storage_type!(@scalar "lunar_rust_export_var.", $symbol, $ty);
             extern "C" {
-                #[link_name = concat!("lunar_rust_export_var_", stringify!($id))]
+                #[link_name = concat!("lunar_rust_export_var_", stringify!($symbol))]
                 static mut STORAGE: $ty;
             }
-            // SAFETY: the matching C export macro defines the same scalar under this alias.
+            // SAFETY: the generated C definition of the entry holds the same scalar under
+            // this alias; the type marker above fails the link otherwise.
             unsafe { $crate::module_param::Param::new(|| ::core::ptr::addr_of_mut!(STORAGE)) }
         };
-    };
-    ($(#[$meta:meta])* $vis:vis $name:ident: $ty:ty = $symbol:ident $(;)?) => {
-        $crate::export_var! { $(#[$meta])* $vis $name: $ty = $symbol as $symbol; }
     };
 }
 

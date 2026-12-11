@@ -1,5 +1,0 @@
-description = """
-Mainline (6.15 and later) scheduler, locking and RCU fixes carried as
-built-in patches that leave the KMI unchanged. Off by default.
-"""
-title = "Mainline backports"

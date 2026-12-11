@@ -4,6 +4,12 @@ description = "LunarKernel's own features, hooks and Rust crate"
 id = "lunar"
 members = ["oems/xiaomi"]
 namespace = ""
+plugins = [
+  "plugins/force-module-load",
+  "plugins/lunar-rust",
+  "plugins/module-blocklist",
+  "plugins/module-swap",
+]
 schema = 1
 skip = ["scripts"]
 visibility = "public"

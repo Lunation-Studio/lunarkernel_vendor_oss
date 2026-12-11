@@ -6,8 +6,8 @@
  * they are. Every function is exported GPL-only as lunar_rust_helper_<name>;
  * bindgen strips the prefix.
  */
-#ifndef LUNAR_KERNEL_EXT_H
-#define LUNAR_KERNEL_EXT_H
+#ifndef LUNAR_RUST_LUNAR_CSRC_KERNEL_EXT_H
+#define LUNAR_RUST_LUNAR_CSRC_KERNEL_EXT_H
 
 #include <linux/types.h>
 
@@ -50,6 +50,14 @@ unsigned long lunar_rust_helper_totalram_pages(void);
 int lunar_rust_helper_css_kernfs_path(struct cgroup_subsys_state *css,
 				      char *buf, size_t len);
 
+/*
+ * linux/cgroup.h: cgroup_name() of the css's cgroup, copied under kernfs's
+ * rename lock: "/" for the root, truncated to len - 1 bytes and terminated
+ * when len is not 0.
+ */
+int lunar_rust_helper_css_name(struct cgroup_subsys_state *css, char *buf,
+			       size_t len);
+
 /* linux/of.h: of_node_get(), a static inline without CONFIG_OF_DYNAMIC. */
 struct device_node *lunar_rust_helper_node_get(struct device_node *node);
 
@@ -57,4 +65,4 @@ struct device_node *lunar_rust_helper_node_get(struct device_node *node);
 int lunar_rust_helper_kcfi_ref_notifier(struct notifier_block *nb,
 					unsigned long action, void *data);
 
-#endif /* LUNAR_KERNEL_EXT_H */
+#endif /* LUNAR_RUST_LUNAR_CSRC_KERNEL_EXT_H */

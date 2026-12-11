@@ -1,0 +1,5 @@
+[enable]
+title = "Build the ntsync driver into the kernel"
+select = {
+  force = ["NTSYNC"],
+}

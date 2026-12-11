@@ -2,6 +2,18 @@
 
 //! ROM boot and firmware upload for the two sensor revisions.
 
+use lunar::{
+    device::Device,
+    dma::DmaBuffer,
+    firmware::{
+        Firmware,
+        FirmwareRequest, //
+    },
+    prelude::*,
+    sync::aref::ARef,
+    time::tick_millis, //
+};
+
 use crate::{
     protocol::{
         self,
@@ -15,18 +27,6 @@ use crate::{
     signed,
     Sensor,
     THIS_MODULE, //
-};
-use lunar::{
-    device::Device,
-    dma::DmaBuffer,
-    firmware::{
-        Firmware,
-        FirmwareRequest, //
-    },
-    pr_raw,
-    prelude::*,
-    sync::aref::ARef,
-    time::tick_millis, //
 };
 
 impl Sensor {
@@ -82,10 +82,9 @@ impl Sensor {
                 .and_then(|request| {
                     let firmware = request.wait();
                     if firmware.is_err() {
-                        pr_raw!(
-                            err,
+                        pr_err!(
                             "_stmvl53l5_fw_complete: failed to load file {}\n",
-                            &**name
+                            lunar::str::display(&**name)
                         );
                     }
                     firmware
@@ -105,8 +104,7 @@ impl Sensor {
         let Some([major, minor, build, revision]) = protocol::outer_version(bytes) else {
             return EINVAL.to_errno();
         };
-        pr_raw!(
-            info,
+        pr_info!(
             "_stmvl53l5_load_fw: Binary ver {}.{}.{}.{}",
             major,
             minor,

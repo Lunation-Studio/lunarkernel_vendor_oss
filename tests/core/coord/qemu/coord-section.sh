@@ -13,7 +13,7 @@ cat /sys/kernel/lunar/core/ctx/stats
 echo "COORD-RUN boost-stats"
 cat /sys/kernel/lunar/core/boost/stats
 echo "COORD-RUN providers"
-for i in display charging thermal top_app category; do echo "$i: $(cat /sys/kernel/lunar/core/state/$i/providers | tr '\n' ';')"; done
+for i in display charging thermal top_app category power_mode; do echo "$i: $(cat /sys/kernel/lunar/core/state/$i/providers | tr '\n' ';')"; done
 echo "COORD-RUN dmesg"
 dmesg | grep -i -E "warn|bug:|oops|call trace|lunar|coord" | grep -v "LUNAR-" | tail -60
 echo "COORD-RUN end"

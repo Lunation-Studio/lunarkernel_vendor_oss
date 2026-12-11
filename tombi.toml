@@ -2,7 +2,7 @@
 # one space around equals signs (no alignment), width 100, no space inside
 # single-line array brackets. Key order, expanded inline tables, top-level tables as
 # sections, no [[x]], sub-table headers or dotted keys, comments on their own line, quotes
-# and lower-case hex are checked by lunar-style (crates/lunar-style), not by tombi.
+# and lower-case hex are checked by lunar-style (build repository crates/style), not by tombi.
 toml-version = "v1.1.0"
 
 # The TOML files that neither tombi nor lunar-style formats. lunar-style and the format

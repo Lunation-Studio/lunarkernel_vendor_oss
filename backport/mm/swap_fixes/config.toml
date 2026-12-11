@@ -1,0 +1,5 @@
+[enable]
+title = "Swap and shmem swap fixes (mainline 6.19 to 7.4)"
+depends = {
+  all = ["MMU"],
+}

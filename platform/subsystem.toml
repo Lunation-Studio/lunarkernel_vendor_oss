@@ -1,0 +1,4 @@
+title = "SoC platform"
+description = """
+SoC glue: features for SoC drivers and the stock SoC vendor modules.
+"""

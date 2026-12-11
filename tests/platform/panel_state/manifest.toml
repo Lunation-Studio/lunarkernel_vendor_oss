@@ -1,0 +1,37 @@
+name = "Qualcomm panel state source test, built in"
+authors = ["LunarKernel Developers"]
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[relations]
+# The test modules whose exports it lists and looks up, and whose header
+# declares them.
+corequires = ["tests/platform/panel_notifier"]
+requires = [
+  "platform/panel_state",
+  "rust/lunar",
+]
+
+[abi]
+# Test entries that the lookup refuses: a kernel export, an export of
+# another module and an export of a proprietary module; and a GPL export
+# of the listed module, which it grants.
+legacy_symbol_get = [
+  "lunar_test_no_such_module:lunar_test_panel_wrong_owner",
+  "lunar_test_no_such_module:of_drm_find_panel",
+  "lunar_test_panel_proprietary:lunar_test_panel_proprietary",
+  "panel_event_notifier:lunar_test_panel_gpl_listed",
+]
+# Test interface only: no product profile selects this fixture.
+proc = ["/proc/lunar_panel_state_test"]
+
+[preset]
+enable = true

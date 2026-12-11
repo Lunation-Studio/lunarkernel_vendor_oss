@@ -2,19 +2,19 @@
 
 //! External supplies and the sensor's register-controlled power states.
 
-use crate::{
-    protocol,
-    Sensor, //
-};
 use lunar::{
     device::Device,
-    pr_raw,
     prelude::*,
     regulator::Consumer,
     time::{
         delay_micros,
         tick_millis, //
     }, //
+};
+
+use crate::{
+    protocol,
+    Sensor, //
 };
 
 pub(crate) const ULP: u32 = 1;
@@ -24,19 +24,6 @@ pub(crate) const HP: u32 = 4;
 pub(crate) struct Rails {
     _low: Rail,
     _high: Rail,
-}
-
-struct Rail {
-    regulator: Consumer,
-    off_max: i32,
-}
-
-impl Drop for Rail {
-    fn drop(&mut self) {
-        let _ = self.regulator.disable();
-        let _ = self.regulator.set_load(0);
-        let _ = self.regulator.set_voltage_range(0, self.off_max);
-    }
 }
 
 impl Rails {
@@ -53,11 +40,24 @@ impl Rails {
     }
 }
 
+struct Rail {
+    regulator: Consumer,
+    off_max: i32,
+}
+
+impl Drop for Rail {
+    fn drop(&mut self) {
+        let _ = self.regulator.disable();
+        let _ = self.regulator.set_load(0);
+        let _ = self.regulator.set_voltage_range(0, self.off_max);
+    }
+}
+
 impl Rail {
     fn enable(dev: &Device, high: bool) -> Result<Self> {
         let (supply, name, label, on_uv, off_max, lines) = if high {
             (
-                c_str!("_3P0_power"),
+                c"_3P0_power",
                 "enable_regulator_3VX",
                 "3P0",
                 3_300_000,
@@ -66,7 +66,7 @@ impl Rail {
             )
         } else {
             (
-                c_str!("_1P8_power"),
+                c"_1P8_power",
                 "enable_regulator_1V8",
                 "1P8",
                 1_800_000,
@@ -75,11 +75,11 @@ impl Rail {
             )
         };
         let log_error = |stage: usize, error| {
-            pr_raw!(err, "stmvl53l5 : Error at {}({})\n", name, lines[stage]);
+            pr_err!("stmvl53l5 : Error at {}({})\n", name, lines[stage]);
             error
         };
         let mut regulator = Consumer::get(dev, supply).map_err(|err| log_error(0, err))?;
-        pr_raw!(info, "stmvl53l5 : {} successful found\n", label);
+        pr_info!("stmvl53l5 : {} successful found\n", label);
         regulator
             .set_voltage(on_uv)
             .map_err(|err| log_error(1, err))?;

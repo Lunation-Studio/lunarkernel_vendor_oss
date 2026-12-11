@@ -39,7 +39,7 @@ index 8a36876..ed30d20 100644
  #include <linux/bsearch.h>
  #include <linux/dynamic_debug.h>
  #include <linux/audit.h>
-+#include <linux/lunar_module_blocklist.h>
++#include <lunar/module_blocklist.h>
  #include <linux/cfi.h>
  #include <linux/codetag.h>
  #include <linux/debugfs.h>

@@ -1,0 +1,308 @@
+[enable]
+depends = {
+  all = [
+    "BLOCK",
+    "SYSFS",
+    "MMU",
+    "SWAP",
+  ],
+  any = [
+    "CRYPTO_LZO",
+    "CRYPTO_LZ4",
+    "CRYPTO_LZ4HC",
+    "CRYPTO_842",
+    "CRYPTO_ZSTD",
+  ],
+  not = [
+    "ZRAM=y",
+    "ZSMALLOC=y",
+    "ZPOOL",
+  ],
+}
+
+[def_comp]
+type = "string"
+default = [
+  {
+    value = "lz4l",
+    if = {
+      all = [
+        "lz4l",
+      ],
+    },
+  },
+  {
+    value = "lzo-rle",
+  },
+]
+
+[backend_lzo]
+type = "bool"
+default = [
+  {
+    value = true,
+    if = {
+      all = [
+        "enable",
+        "CRYPTO_LZO",
+      ],
+    },
+  },
+]
+select = {
+  force = [
+    "LZO_COMPRESS",
+    "LZO_DECOMPRESS",
+  ],
+}
+
+[backend_lz4]
+type = "bool"
+default = [
+  {
+    value = true,
+    if = {
+      all = [
+        "enable",
+        "CRYPTO_LZ4",
+      ],
+    },
+  },
+]
+select = {
+  force = [
+    "LZ4_COMPRESS",
+    "LZ4_DECOMPRESS",
+  ],
+}
+
+[lz4_neon]
+title = "Decompress lz4 with arm64 NEON"
+type = "bool"
+depends = {
+  all = [
+    "ARM64",
+    "KERNEL_MODE_NEON",
+  ],
+  # lz4l pages do not use NEON; lz4l stays here so that the lz4_neon
+  # parameter exists in every configuration that had it.
+  any = [
+    "backend_lz4",
+    "lz4l",
+  ],
+}
+select = {
+  force = ["LZ4_DECOMPRESS"],
+}
+description = """
+Decompress lz4 pages with the arm64 NEON loop of Huawei's EROFS
+lz4 acceleration, and the end of each page with
+lib/lz4. The stored data does not change. lz4l pages are not LZ4
+blocks and do not use it.
+
+It runs more instructions than lib/lz4 (11% more per page in the
+QEMU benchmark, kernel_neon_begin/end included) but copies 16 and
+32 bytes at a time; whether it is faster depends on the cpu. "0" in
+/sys/module/zram/parameters/lz4_neon goes back to lib/lz4 without
+a reboot, for comparing the two on a device.
+"""
+
+[backend_zstd]
+type = "bool"
+default = [
+  {
+    value = true,
+    if = {
+      all = [
+        "enable",
+        "CRYPTO_ZSTD",
+      ],
+    },
+  },
+]
+select = {
+  force = [
+    "ZSTD_COMPRESS",
+    "ZSTD_DECOMPRESS",
+  ],
+}
+
+[lz4l]
+title = "lz4l: LZ4-style compressor for zram pages"
+type = "bool"
+description = """
+Adds "lz4l" to comp_algorithm and makes it the default algorithm:
+an LZ4-style compressor for single pages (backend/lz4l). It finds
+matches like LZ4 but writes its own block format for 4 KiB pages:
+one offset byte for matches up to 256 bytes back, one byte and four
+token bits for the others. In a benchmark of heap pages they took
+about 13% less memory than with LZ4. Its blocks
+are not LZ4 blocks: the NEON lz4 decoder does not apply to them.
+"lz4" stays on lib/lz4.
+
+If unsure, say N.
+"""
+
+[zstdl]
+title = "zstdl: a page compressor for zram"
+type = "bool"
+depends = {
+  all = ["PAGE_SIZE_LESS_THAN_64KB"],
+}
+description = """
+Adds "zstdl" to comp_algorithm. It stores each page in one block
+in a format only zstdl can read, for pages of up to 32 KiB. The
+zstdl_level module parameter (default 2) sets the level when a
+device is set up. Levels 1 and below map to 1, and levels 3 and
+above map to 3. Level 4 is set only with level= in the
+algorithm_params of the device, where levels 4 and above map to 4.
+Level 1 is the fastest: it uses Golomb sequence
+codes unless a page has 384 sequences or more and tANS saves at
+least two bits per sequence. Level 2 uses tANS codes, and compares
+them with Golomb codes on pages of fewer than 64 sequences. Level 3
+adds a lazy match search and a larger hash table. Level 4 chooses
+the matches of each page by their coded size (an optimal parse),
+also with 3-byte matches. On test pages it stores about 13% less
+than level 2 but compresses about 35 times slower, and each
+compression stream takes about 117 KiB more memory with 4 KiB
+pages (about 437 KiB with 16 KiB pages). Its pages
+decompress about 20% slower than level-2 pages.
+
+Set bit 0 of zstdl_private (default 0) to force Golomb sequences
+for new compression contexts. Other bits are ignored.
+
+If unsure, say N.
+"""
+
+[writeback]
+title = "Write back idle or incompressible pages to backing_dev"
+type = "bool"
+description = """
+The upstream zram writeback (CONFIG_ZRAM_WRITEBACK): backing_dev,
+writeback, writeback_limit, writeback_limit_enable and bd_stat.
+
+An OEM layer may write objects back on its own as well: the upstream
+writeback then skips the slots that the OEM layer has moved out of
+the zspool or is writing.
+
+If unsure, say N.
+"""
+
+[track_entry_actime]
+title = "Track access time of zram entries"
+type = "bool"
+description = """
+CONFIG_ZRAM_TRACK_ENTRY_ACTIME: /sys/block/zramX/idle also takes
+an age in seconds. Costs 8 bytes per slot.
+
+If unsure, say N.
+"""
+
+[memory_tracking]
+title = "Track zram block status"
+type = "bool"
+depends = {
+  all = ["DEBUG_FS"],
+}
+select = {
+  force = ["track_entry_actime"],
+}
+description = """
+CONFIG_ZRAM_MEMORY_TRACKING: /sys/kernel/debug/zram/zramX/block_state.
+Objects that an OEM layer has moved out of the zspool show as
+ordinary allocated slots.
+
+If unsure, say N.
+"""
+
+[multi_comp]
+title = "Recompress pages with secondary algorithms"
+type = "bool"
+description = """
+CONFIG_ZRAM_MULTI_COMP: recomp_algorithm and recompress. Slots that
+an OEM layer is using are skipped, and the OEM layer is told about
+each recompressed object.
+
+If unsure, say N.
+"""
+
+[dedup]
+title = "Deduplicate the stored pages"
+type = "bool"
+select = {
+  force = ["CRC32"],
+}
+description = """
+Joonsoo Kim's zram dedup (2017, not in upstream), from the Xiaomi
+sm8250 4.19 kernel: a page written with the content of a stored
+object of the same memcg takes a reference to it instead of being
+compressed again (pages of different memcgs are never shared, so
+that an app cannot time its writes to learn the pages of another).
+Every stored object then has a 48 byte entry, so this saves memory
+only when enough of the pages are duplicates.
+
+It is on for every device; "0" written to /sys/block/zram<id>/use_dedup
+before the disk size is set turns it off for that device, and
+zram.dedup=0 on the kernel command line for all of them. Two columns
+after the upstream ones in mm_stat show the compressed bytes not
+stored again and the bytes of the entries; compr_data_size still
+counts every page.
+
+If unsure, say N.
+"""
+
+[oem_hooks]
+type = "bool"
+
+[oem_slot_bits]
+title = "zram slot flag bits for an OEM layer"
+type = "int"
+description = "Bits of each slot's flags, above the zram size bits, reserved for an OEM layer."
+default = 0
+range = [0, 24]
+
+[oem_dev_reserve]
+title = "zram device extension storage in bytes"
+type = "int"
+description = "Space reserved for an OEM layer on each zram device."
+default = 0
+range = [0, 256]
+
+[oem_zs_malloc]
+type = "bool"
+description = """
+An OEM layer exports zs_malloc() in its own form for the modules
+built against its stock zsmalloc.ko; the GKI zs_malloc() export is
+left out.
+"""
+
+[zsmalloc_stat]
+title = "Export zsmalloc statistics"
+type = "bool"
+depends = {
+  all = ["DEBUG_FS"],
+}
+description = """
+Collects zsmalloc statistics and exports them through debugfs.
+
+If unsure, say N.
+"""
+
+[zsmalloc_chain_size]
+title = "Maximum number of physical pages per-zspage"
+type = "int"
+default = 8
+range = [4, 16]
+description = """
+Same meaning as CONFIG_ZSMALLOC_CHAIN_SIZE.
+"""
+
+[zsmalloc_no_zone_normal]
+title = "Do not allocate zspages from ZONE_NORMAL"
+type = "bool"
+description = """
+Qualcomm's option for targets with a small ZONE_NORMAL: zspages
+are allocated from the DMA zone only (movable pages first).
+
+If unsure, say N.
+"""

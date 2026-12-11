@@ -1,16 +1,4 @@
 [enable]
-symbol = "LUNAR_CORE_CTX"
-type = "bool"
-title = "Task and process context of the lunar core"
-description = """
-Track the cpuset group, top-app entry and exit, cgroup freezing and
-render-chain name marks of every task and process for LunarKernel
-features, keep the render-chain hints that source features set on
-threads, and derive a reference tier from them. Only collects data;
-the counters are in /sys/kernel/lunar/core/ctx/stats.
-
-If unsure, say N.
-"""
 depends = {
   all = [
     "CPUSETS",
@@ -20,9 +8,8 @@ depends = {
 }
 
 [test_hooks]
-symbol = "LUNAR_CORE_CTX_TEST_HOOKS"
-type = "bool"
 title = "Test hooks of the lunar core context (testing only)"
+type = "bool"
 description = """
 Testing only. Add lunar_ctx_test_seed() and lunar_ctx_test_advance_ms()
 for test fixtures, which select this option. They have no run-time

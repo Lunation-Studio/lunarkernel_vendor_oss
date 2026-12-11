@@ -1,0 +1,26 @@
+# Registers the unsafe key [unsafe] force_module_load. The plugin has no entry and runs
+# nothing: lunar reads the key from the profiles and enforces the unsafe contract (suffix,
+# warning, build.json, installer banner, no module swap, CONFIG_MODULE_FORCE_LOAD check).
+name = "force-module-load"
+description = "Registers the unsafe key force_module_load"
+schema = 1
+version = "1.0.0"
+
+[keys]
+"unsafe.force_module_load" = {
+  banner = [
+    "Modversions and vermagic checks are disabled.",
+    "Use this build only on devices that need it.",
+  ],
+  default = false,
+  description = "Load every module without the modversions and vermagic checks",
+  doc = "README.md",
+  effects = [
+    "module_versions_ignored",
+    "module_signatures_invalid",
+  ],
+  selects = ["core/force_module_load"],
+  since = "1.0.0",
+  suffix = "forceload",
+  type = "bool",
+}

@@ -1,8 +1,5 @@
 [enable]
-symbol = "LUNAR_XIAOMI_STMVL53L5"
-type = "tristate"
 title = "Xiaomi ST VL53L5 and VL53L8 time-of-flight sensor"
-description = "Expose the ST VL53L5/L8 ToF sensor through the stock ranging ioctl ABI."
 depends = {
   all = [
     "OF_GPIO",
@@ -16,7 +13,7 @@ depends = {
 }
 select = {
   force = [
-    "LUNAR_RUST_BUS_IO",
-    "LUNAR_RUST_DEVICE_IO",
+    "LUNAR_RUST_LUNAR_BUS_IO",
+    "LUNAR_RUST_LUNAR_DEVICE_IO",
   ],
 }

@@ -25,9 +25,9 @@ use crate::ffi::{
 use crate::irq::flags::Flags;
 use crate::prelude::*;
 use crate::sync::aref::ARef;
+use core::ffi::CStr;
 use kernel::alloc::Allocator;
 use kernel::error::to_result;
-use kernel::str::CStr;
 use kernel::sync::Arc;
 
 /// `irqreturn_t` as clang sees it for kCFI.
@@ -176,7 +176,6 @@ impl<'a> IrqRequest<'a> {
 /// [`Completion::wait_for_completion()`]: kernel::sync::Completion::wait_for_completion
 ///
 /// ```ignore
-/// use kernel::c_str;
 /// use kernel::device::{Bound, Device};
 /// use kernel::irq::{self, Flags, IrqRequest, IrqReturn, Registration};
 /// use kernel::prelude::*;
@@ -204,7 +203,7 @@ impl<'a> IrqRequest<'a> {
 ///     handler: impl PinInit<Data, Error>,
 ///     request: IrqRequest<'_>,
 /// ) -> Result<Arc<Registration<Data>>> {
-///     let registration = Registration::new(request, Flags::SHARED, c_str!("my_device"), handler);
+///     let registration = Registration::new(request, Flags::SHARED, c"my_device", handler);
 ///
 ///     let registration = Arc::pin_init(registration, GFP_KERNEL)?;
 ///
@@ -265,7 +264,7 @@ impl<T: Handler + 'static> Registration<T> {
                                 request.irq,
                                 irq_handler(handle_irq_callback::<T>),
                                 flags.into_inner(),
-                                name.as_char_ptr(),
+                                name.as_ptr().cast(),
                                 this.as_ptr().cast::<c_void>(),
                             )
                         })?;
@@ -384,7 +383,6 @@ impl<T: ?Sized + ThreadedHandler, A: Allocator> ThreadedHandler for Box<T, A> {
 /// [`Mutex`](kernel::sync::Mutex) to provide interior mutability.
 ///
 /// ```ignore
-/// use kernel::c_str;
 /// use kernel::device::{Bound, Device};
 /// use kernel::irq::{
 ///   self, Flags, IrqRequest, IrqReturn, ThreadedHandler, ThreadedIrqReturn,
@@ -425,7 +423,7 @@ impl<T: ?Sized + ThreadedHandler, A: Allocator> ThreadedHandler for Box<T, A> {
 ///     request: IrqRequest<'_>,
 /// ) -> Result<Arc<ThreadedRegistration<Data>>> {
 ///     let registration =
-///         ThreadedRegistration::new(request, Flags::SHARED, c_str!("my_device"), handler);
+///         ThreadedRegistration::new(request, Flags::SHARED, c"my_device", handler);
 ///
 ///     let registration = Arc::pin_init(registration, GFP_KERNEL)?;
 ///
@@ -491,7 +489,7 @@ impl<T: ThreadedHandler + 'static> ThreadedRegistration<T> {
                                 irq_handler(handle_threaded_irq_callback::<T>),
                                 irq_handler(thread_fn_callback::<T>),
                                 flags.into_inner(),
-                                name.as_char_ptr(),
+                                name.as_ptr().cast(),
                                 this.as_ptr().cast::<c_void>(),
                             )
                         })?;

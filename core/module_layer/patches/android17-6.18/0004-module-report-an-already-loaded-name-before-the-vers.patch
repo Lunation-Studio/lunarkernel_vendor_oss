@@ -2,7 +2,7 @@ From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Cloud_Yun <yunfeng66645@gmail.com>
 Date: Sun, 15 Nov 2026 09:10:00 +0000
 Subject: [PATCH 4/4] module: report an already loaded name before the version
- checks with LUNAR_MODULE_BATCH
+ checks with LUNAR_CORE_MODULE_LAYER
 
 A boot-only install loads its own build of the vendor modules from the
 module layer. The stock second stage then runs vendor_modprobe.sh over
@@ -22,7 +22,7 @@ duplicate load returns anyway: -EEXIST for a live module, -EBUSY for one
 that is going away. Images whose name is not loaded take the normal path
 and still fail the checks.
 
-No change without CONFIG_LUNAR_MODULE_BATCH.
+No change without CONFIG_LUNAR_CORE_MODULE_LAYER.
 
 Signed-off-by: Cloud_Yun <yunfeng66645@gmail.com>
 ---
@@ -36,7 +36,7 @@ diff --git a/kernel/module/main.c b/kernel/module/main.c
  	return 0;
  }
  
-+#ifdef CONFIG_LUNAR_MODULE_BATCH
++#ifdef CONFIG_LUNAR_CORE_MODULE_LAYER
 +static int module_patient_check_exists(const char *name, enum fail_dup_mod_reason reason);
 +
 +/*
@@ -71,7 +71,7 @@ diff --git a/kernel/module/main.c b/kernel/module/main.c
  	err = elf_validity_cache_index_info(info);
  	if (err < 0)
  		return err;
-+#ifdef CONFIG_LUNAR_MODULE_BATCH
++#ifdef CONFIG_LUNAR_CORE_MODULE_LAYER
 +	err = lunar_module_check_dup_first(info);
 +	if (err < 0)
 +		return err;

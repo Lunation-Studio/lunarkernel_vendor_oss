@@ -4,20 +4,22 @@
 // (debugfs, firmware) build against both the r73 and the r75 `kernel` crate.
 
 use crate::ffi::c_void;
+
+pub(crate) use core::ffi::CStr as DriverName;
+
+pub(crate) fn driver_name(name: &core::ffi::CStr) -> &DriverName {
+    name
+}
+
 use crate::{
     bindings,
     device::Device, //
 };
 use kernel::{
     bindings as raw,
-    str::CStr,
+    types::Opaque,
     uaccess::UserPtr, //
 };
-
-#[inline]
-pub(crate) const fn sysctl_name(name: &CStr) -> *const crate::ffi::c_char {
-    kernel::str::as_char_ptr_in_const_context(name)
-}
 
 #[inline]
 pub(crate) unsafe fn register_sysctl(
@@ -29,11 +31,60 @@ pub(crate) unsafe fn register_sysctl(
     unsafe { bindings::register_sysctl_sz(path, entries, len) }
 }
 
-// The destination is exclusively writable and both masks have their full C allocation.
-pub(crate) unsafe fn cpumask_copy(dst: *mut bindings::cpumask, src: *const bindings::cpumask) {
+/// C `cpumask_copy()` through raw pointers: `dst` has one writer, but C code may read it on another
+/// CPU meanwhile and see old and new bits mixed, as in C, which a `&mut Cpumask` would deny. Both
+/// are full C masks for the call and do not overlap unless they are the same mask.
+pub unsafe fn cpumask_copy(dst: *mut bindings::cpumask, src: *const bindings::cpumask) {
     // SAFETY: the caller supplies valid masks; the C helper permits an unlocked source.
     unsafe { bindings::cpumask_copy(dst, src) }
 }
+
+/// The C cpumask operations of the shared `cpumask` port: the kernel crate's C helpers, which r75's
+/// `kernel::cpumask` calls.
+pub(crate) mod mask {
+    #[cfg(CONFIG_CPUMASK_OFFSTACK)]
+    pub(crate) use crate::bindings::free_cpumask_var as free;
+    pub(crate) use crate::bindings::{
+        __cpumask_clear_cpu as clear,
+        __cpumask_set_cpu as set,
+        cpumask_copy as copy,
+        cpumask_empty as empty,
+        cpumask_full as full,
+        cpumask_setall as setall,
+        cpumask_test_cpu as test,
+        cpumask_weight as weight, //
+    };
+}
+
+/// A `ForeignOwnable` pointer as C stores it: 6.18's `ForeignOwnable` hands out mutable pointers.
+pub(crate) fn foreign_to_c(ptr: *mut c_void) -> *mut c_void {
+    ptr
+}
+
+/// A pointer that C stored, as 6.18's `ForeignOwnable` takes it back (mutable).
+pub(crate) fn foreign_from_c(ptr: *mut c_void) -> *mut c_void {
+    ptr
+}
+
+/// The wrapped value of an `Opaque`: r75 names `Opaque::raw_get()` `Opaque::cast_into()`.
+pub(crate) fn opaque_get<T>(this: *const Opaque<T>) -> *mut T {
+    Opaque::cast_into(this)
+}
+
+/// An initializer from a closure, which 6.18 has in `pin_init`.
+pub(crate) use pin_init::init_from_closure;
+
+/// The marker of types that may start all zero, which 6.18 has in `pin_init`.
+pub(crate) use pin_init::Zeroable;
+
+/// The `remove` callback of a `struct platform_driver`.
+macro_rules! platform_remove {
+    ($drv:expr) => {
+        $drv.remove
+    };
+}
+
+pub(crate) use platform_remove;
 
 /// # Safety
 /// The file must be live and non-null for the lifetime of the returned path pointer.
@@ -47,28 +98,22 @@ pub(crate) fn user_ptr(ptr: *mut c_void) -> UserPtr {
     UserPtr::from_ptr(ptr)
 }
 
-pub(crate) const fn cstr_bytes_with_nul(s: &CStr) -> &[u8] {
+pub(crate) const fn kernel_cstr_bytes(s: &kernel::str::CStr) -> &[u8] {
     s.to_bytes_with_nul()
 }
 
-// Device and Opaque are transparent wrappers around the C device.
 pub(crate) fn device_raw<Ctx: crate::device::DeviceContext>(
     dev: &Device<Ctx>,
 ) -> *mut bindings::device {
-    core::ptr::from_ref(dev).cast_mut().cast()
+    dev.as_raw()
 }
 
-/// The `driver::Adapter` items of a bus adapter in lunar's shared sources. 6.18's
-/// `kernel::driver::Adapter` also wants an ACPI table; lunar's buses have none (6.12 has no
-/// ACPI support in lunar), so it is always `None`.
+/// The `driver::Adapter` items of a bus adapter in lunar's shared sources. lunar's
+/// `driver::Adapter` has no ACPI table.
 macro_rules! driver_adapter_tables {
     ($of:expr) => {
         fn of_id_table() -> Option<crate::of::IdTable<Self::IdInfo>> {
             $of
-        }
-
-        fn acpi_id_table() -> Option<kernel::acpi::IdTable<Self::IdInfo>> {
-            None
         }
     };
 }
@@ -121,11 +166,11 @@ impl crate::task::CurrentExt for kernel::task::CurrentTask {
         crate::task::CurrentExt::prio(&crate::task::current())
     }
 
-    fn comm_eq(&self, name: &CStr) -> bool {
+    fn comm_eq(&self, name: &core::ffi::CStr) -> bool {
         crate::task::CurrentExt::comm_eq(&crate::task::current(), name)
     }
 
-    fn leader_comm_eq(&self, name: &CStr) -> bool {
+    fn leader_comm_eq(&self, name: &core::ffi::CStr) -> bool {
         crate::task::CurrentExt::leader_comm_eq(&crate::task::current(), name)
     }
 

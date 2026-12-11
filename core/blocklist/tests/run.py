@@ -64,7 +64,7 @@ TEST = r"""
 #include <stdatomic.h>
 #include <pthread.h>
 #include <linux/errno.h>
-#include <linux/lunar_module_blocklist.h>
+#include <lunar/module_blocklist.h>
 
 atomic_int errors;
 static atomic_int calls, second_calls, failed_calls, returned, published;
@@ -188,17 +188,17 @@ def main():
         inc.mkdir(parents=True)
         for name, content in SHIMS.items():
             (inc / name).write_text(content)
-        (inc / "lunar_module_blocklist.h").symlink_to(
-            ROOT / "include/lunar_module_blocklist.h"
+        (inc / "module_blocklist.h").symlink_to(
+            ROOT / "include/module_blocklist.h"
         )
         cc = [os.environ.get("CC", "cc"), "-std=gnu11", "-Wall", "-Wextra",
               "-Werror", "-Wno-unused-parameter", "-pthread", "-I", str(inc.parent)]
         test = tmp / "test.c"
         test.write_text(TEST)
         binary = tmp / "test"
-        subprocess.run(cc + ["-DCONFIG_LUNAR_MODULE_BLOCKLIST=1",
-                       '-DCONFIG_LUNAR_MODULE_BLOCKLIST_NAMES="sched_walt,second,failed"',
-                       str(ROOT / "lunar_module_blocklist.c"), str(test), "-o", str(binary)],
+        subprocess.run(cc + ["-DCONFIG_LUNAR_CORE_BLOCKLIST=1",
+                       '-DCONFIG_LUNAR_CORE_BLOCKLIST_NAMES="sched_walt,second,failed"',
+                       str(ROOT / "module_blocklist.c"), str(test), "-o", str(binary)],
                        check=True)
         subprocess.run([str(binary)], check=True, timeout=20)
     print("blocklist: concurrent/repeated loads, failure, nested different name, "

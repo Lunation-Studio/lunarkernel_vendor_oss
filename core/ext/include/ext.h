@@ -35,8 +35,8 @@
  * signal_free may run in any context, hard interrupts and scheduler locks
  * included, so they may only do atomic operations. None of them may sleep.
  */
-#ifndef _LUNAR_EXT_H
-#define _LUNAR_EXT_H
+#ifndef LUNAR_EXT_H
+#define LUNAR_EXT_H
 
 #include <linux/align.h>
 #include <linux/build_bug.h>
@@ -134,4 +134,4 @@ void lunar_ext_signal_free(struct signal_struct *sig);
 void lunar_ext_exec(struct task_struct *p);
 int lunar_ext_check_modinfo(const char *name, const char *hash);
 
-#endif /* _LUNAR_EXT_H */
+#endif /* LUNAR_EXT_H */

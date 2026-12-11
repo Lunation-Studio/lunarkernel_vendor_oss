@@ -1,0 +1,5 @@
+[enable]
+title = "Block layer security fix (CVE-2026-89584)"
+depends = {
+  all = ["BLOCK"],
+}

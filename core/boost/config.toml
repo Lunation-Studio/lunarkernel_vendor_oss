@@ -1,24 +1,11 @@
 [enable]
-symbol = "LUNAR_CORE_BOOST"
-type = "bool"
-title = "Boost accounting of the lunar core"
-description = """
-Count and trace which mechanism boosts which task and which system-wide
-boost is held, for how long, and how often several hold at once, as the
-source features report them. Only collects data; the counters are in
-/sys/kernel/lunar/core/boost/stats and the events are lunar:lunar_boost_grant
-and lunar:lunar_boost_drop.
-
-If unsure, say N.
-"""
 depends = {
   all = ["TRACEPOINTS"],
 }
 
 [test_hooks]
-symbol = "LUNAR_CORE_BOOST_TEST_HOOKS"
-type = "bool"
 title = "Test hooks of the lunar core boost accounting (testing only)"
+type = "bool"
 description = """
 Testing only. Add lunar_boost_test_advance_us() for test fixtures, which
 select this option. It has no run-time interface of its own. Never

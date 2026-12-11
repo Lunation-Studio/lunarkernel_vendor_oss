@@ -1,13 +1,4 @@
 [enable]
-symbol = "LUNAR_TEST_CORE_COORD"
-type = "bool"
-title = "Read-only layer test of the lunar core, built in"
-description = """
-Test only. Exercises core/stats, core/state, core/ctx and core/boost
-with fake providers, power supplies and a boosted kernel thread,
-controlled through /proc/lunar_coord_test and /proc/lunar_coord_boost.
-Enables the test hooks of core/ctx and core/boost.
-"""
 select = {
   force = [
     "LUNAR_CORE_BOOST_TEST_HOOKS",

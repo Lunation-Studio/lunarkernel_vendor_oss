@@ -29,7 +29,7 @@ compressed file, so MODULE_INIT_COMPRESSED_FILE is cleared and the final
 free_copy() vfree()s the copy.
 
 lunar_module_swap() is provided by the core/module_swap feature; the
-code is under #ifdef CONFIG_LUNAR_MODULE_SWAP. Only static code in
+code is under #ifdef CONFIG_LUNAR_CORE_MODULE_SWAP. Only static code in
 kernel/module/main.c changes, no structure, exported symbol or vendor
 hook.
 
@@ -46,8 +46,8 @@ index 8cc13c2..9ee9686 100644
  #include <linux/kmemleak.h>
  #include <linux/jump_label.h>
  #include <linux/pfn.h>
-+#ifdef CONFIG_LUNAR_MODULE_SWAP
-+#include <linux/lunar_module_swap.h>
++#ifdef CONFIG_LUNAR_CORE_MODULE_SWAP
++#include <lunar/module_swap.h>
 +#endif
  #include <linux/bsearch.h>
  #include <linux/dynamic_debug.h>
@@ -56,7 +56,7 @@ index 8cc13c2..9ee9686 100644
  	return 0;
  }
  
-+#ifdef CONFIG_LUNAR_MODULE_SWAP
++#ifdef CONFIG_LUNAR_CORE_MODULE_SWAP
 +/* A module of this name is loaded and running. */
 +static bool lunar_module_live(const char *name)
 +{
@@ -78,7 +78,7 @@ index 8cc13c2..9ee9686 100644
  static int load_module(struct load_info *info, const char __user *uargs,
  		       int flags)
  {
-+#ifdef CONFIG_LUNAR_MODULE_SWAP
++#ifdef CONFIG_LUNAR_CORE_MODULE_SWAP
 +	char lunar_name[MODULE_NAME_LEN];
 +	bool lunar_swapped = false;
 +#endif
@@ -89,7 +89,7 @@ index 8cc13c2..9ee9686 100644
  	 * off the sig length at the end of the module, making
  	 * checks against info->len more correct.
  	 */
-+#ifdef CONFIG_LUNAR_MODULE_SWAP
++#ifdef CONFIG_LUNAR_CORE_MODULE_SWAP
 +lunar_recheck:
 +#endif
  	err = module_sig_check(info, flags);
@@ -99,7 +99,7 @@ index 8cc13c2..9ee9686 100644
  	if (err)
  		goto free_copy;
  
-+#ifdef CONFIG_LUNAR_MODULE_SWAP
++#ifdef CONFIG_LUNAR_CORE_MODULE_SWAP
 +	if (lunar_swapped) {
 +		/* The replacement must carry the name of the module it replaces. */
 +		if (strcmp(info->name, lunar_name)) {

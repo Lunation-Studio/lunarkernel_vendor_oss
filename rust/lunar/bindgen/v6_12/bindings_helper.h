@@ -9,6 +9,8 @@
  * bindings crate, so lunar and kernel share one bindings::device and so on.
  * A generated name that the bindings crate already has fails the build.
  */
+#ifndef LUNAR_RUST_LUNAR_BINDGEN_V6_12_BINDINGS_HELPER_H
+#define LUNAR_RUST_LUNAR_BINDGEN_V6_12_BINDINGS_HELPER_H
 
 #include <linux/completion.h>
 #include <linux/device.h>
@@ -32,21 +34,34 @@
 /* Common helpers are visible to bindgen, independently of the legacy helper C TU. */
 #include "../../csrc/common.h"
 #include "../hooks_bindings.h"
+#include "../topology.h"
 
 #include "../../csrc/task_context.h"
 #include "../../csrc/kernel_ext.h"
+#include "../../csrc/mm_ext.h"
+#include "../../csrc/mm_v6_12.h"
+#include "../../csrc/cache_v6_12.h"
 #include "../../csrc/sync.h"
+#include "../../csrc/bit_lock.h"
+#include "../../csrc/kernel_inline.h"
+#include <linux/input.h>
+#include "../../csrc/input.h"
 #include "../../csrc/task_ref.h"
+#include "../../csrc/task_io.h"
+#include "../../csrc/ufs.h"
 #include <linux/reboot.h>
 
 #include "../../csrc/subsystems.h"
 
 /* Always present: the build installs an empty slot unless a v2 consumer supplies metadata. */
-#include <linux/lunar_optional_abi.h>
+#include <lunar/optional_abi.h>
 
 #include "../../csrc/sched.h"
 #include "../../csrc/block.h"
+#include "../../csrc/block_ext.h"
 #include "../block.h"
+#include "../block_io.h"
+#include "../../csrc/block_io.h"
 #include "../cpufreq_governor.h"
 
 /* Extension areas; core/ext installs the header only when it is selected. */
@@ -67,4 +82,9 @@
 #endif
 #ifdef CONFIG_LUNAR_CORE_BOOST
 #include <lunar/boost.h>
+#endif
+
+/* Runqueue field layout; last, as it pulls in the scheduler internals. */
+#include "../sched.h"
+
 #endif

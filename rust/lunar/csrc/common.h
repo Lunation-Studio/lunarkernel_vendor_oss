@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0 */
-#ifndef _LUNAR_RUST_HELPERS_COMMON_H
-#define _LUNAR_RUST_HELPERS_COMMON_H
+#ifndef LUNAR_RUST_LUNAR_CSRC_COMMON_H
+#define LUNAR_RUST_LUNAR_CSRC_COMMON_H
 
 #include <linux/version.h>
 #include <linux/cpufreq.h>
@@ -43,6 +43,8 @@ lunar_rust_helper_shim_kthread_run_get(int (*threadfn)(void *), void *data,
 void lunar_rust_helper_shim_set_current_state(unsigned int state);
 /* Any context; returned CPU may become stale immediately after migration. */
 unsigned int lunar_rust_helper_shim_raw_cpu(void);
+/* Process context, may sleep; freezes the calling task if a freeze is pending for it. */
+bool lunar_rust_helper_shim_try_to_freeze(void);
 
 /* Current process context only; no caller-held lock or task reference required. */
 unsigned int lunar_rust_helper_shim_current_flags(void);
@@ -98,6 +100,25 @@ void lunar_rust_helper_shim_online_mask(struct cpumask *dst);
 /* Current process context; mask is readable for this call. May sleep. */
 int lunar_rust_helper_shim_set_current_affinity(const struct cpumask *mask);
 
+/* Process context, no hotplug lock held; cpus is NULL or readable for this call. Sleeps. */
+int lunar_rust_helper_shim_stop_machine(int (*fn)(void *), void *data,
+					const struct cpumask *cpus);
+/* Process context; cpu is possible. Sleeps until fn returned on cpu. */
+int lunar_rust_helper_shim_stop_one_cpu(unsigned int cpu, int (*fn)(void *),
+					void *arg);
+/*
+ * No rq or pi lock held; cpu is possible; work (a struct cpu_stop_work, see
+ * src/kernel/cpu/stop.rs) is unused and stays untouched until fn starts.
+ */
+bool lunar_rust_helper_shim_stop_one_cpu_nowait(unsigned int cpu,
+						int (*fn)(void *), void *arg,
+						void *work);
+/*
+ * Process context, no hotplug lock held; cpu is possible. Sleeps until the stopper of cpu has
+ * returned from every work queued before the call.
+ */
+int lunar_rust_helper_shim_stop_flush(unsigned int cpu);
+
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 18, 0)
 /* Exclusively owned mask; cpu is below nr_cpu_ids. Non-atomic. */
 void lunar_rust_helper_shim_cpumask_set(unsigned int cpu, struct cpumask *mask);
@@ -113,7 +134,7 @@ bool lunar_rust_helper_shim_cpumask_empty(const struct cpumask *mask);
 bool lunar_rust_helper_shim_cpumask_full(const struct cpumask *mask);
 /* Readable mask; no caller-held lock. */
 unsigned int lunar_rust_helper_shim_cpumask_weight(const struct cpumask *mask);
-/* Readable src and exclusively owned dst, non-overlapping or identical. */
+/* Readable src; dst: one writer, racy readers as in C; disjoint or same. */
 void lunar_rust_helper_shim_cpumask_copy(struct cpumask *dst,
 					 const struct cpumask *src);
 /* Caller owns an off-stack allocation compatible with free_cpumask_var(). */
@@ -150,4 +171,4 @@ LUNAR_SHIM_SCALAR_DECL(unsigned long, ulong);
 /* Parameter's charp pointer storage is live; caller holds kernel_param_lock for string use. */
 const char *lunar_rust_helper_shim_read_charp(char *const *ptr);
 
-#endif /* _LUNAR_RUST_HELPERS_COMMON_H */
+#endif /* LUNAR_RUST_LUNAR_CSRC_COMMON_H */

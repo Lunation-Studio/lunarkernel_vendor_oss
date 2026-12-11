@@ -1,0 +1,6 @@
+{
+  "schema_version": 2,
+  "errors": [
+    "profile gki-android16-6.12: feature core/blocklist is enabled but the kernel blocklist is empty; remove the feature or add blocked modules"
+  ]
+}

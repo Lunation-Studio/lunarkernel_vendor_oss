@@ -18,6 +18,9 @@ use kernel::{
 
 #[path = "io/mem.rs"]
 pub mod mem;
+
+pub use crate::boxed::iomap;
+
 #[path = "io/resource.rs"]
 pub mod resource;
 

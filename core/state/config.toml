@@ -1,18 +1,4 @@
 [enable]
-symbol = "LUNAR_CORE_STATE"
-type = "bool"
-title = "State center of the lunar core"
-description = """
-Keep the display, charging, thermal, top_app and category state of
-the system in one place for LunarKernel features, with providers of
-different priorities and change notifications in process context.
-Charging comes from the power_supply notifier. A provider_mask per item
-(/proc/sys/lunar/core/state/<item>/provider_mask) chooses the provider
-classes that take part. Only collects data, under
-/sys/kernel/lunar/core/state/.
-
-If unsure, say N.
-"""
 depends = {
   all = ["POWER_SUPPLY"],
 }

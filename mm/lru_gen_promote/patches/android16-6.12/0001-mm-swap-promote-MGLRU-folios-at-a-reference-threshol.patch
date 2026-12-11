@@ -46,7 +46,7 @@ diff --git a/mm/swap.c b/mm/swap.c
  
  #ifdef CONFIG_LRU_GEN
  
-+#ifdef CONFIG_LUNAR_LRU_GEN_PROMOTE
++#ifdef CONFIG_LUNAR_MM_LRU_GEN_PROMOTE
 +/*
 + * Access-time promotion for folios accessed through file descriptors.
 + *
@@ -172,7 +172,7 @@ diff --git a/mm/swap.c b/mm/swap.c
 +	return 0;
 +}
 +late_initcall(lru_gen_promote_init);
-+#endif /* CONFIG_LUNAR_LRU_GEN_PROMOTE */
++#endif /* CONFIG_LUNAR_MM_LRU_GEN_PROMOTE */
 +
  static void lru_gen_inc_refs(struct folio *folio)
  {
@@ -182,7 +182,7 @@ diff --git a/mm/swap.c b/mm/swap.c
  		new_flags = old_flags + BIT(LRU_REFS_PGOFF);
  	} while (!try_cmpxchg(&folio->flags, &old_flags, new_flags));
 +
-+#ifdef CONFIG_LUNAR_LRU_GEN_PROMOTE
++#ifdef CONFIG_LUNAR_MM_LRU_GEN_PROMOTE
 +	if (static_branch_unlikely(&lru_gen_promote_key))
 +		lru_gen_promote(folio, new_flags);
 +#endif

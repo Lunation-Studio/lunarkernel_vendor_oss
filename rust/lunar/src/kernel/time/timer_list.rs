@@ -3,15 +3,14 @@
 //! Typed owners of embedded kernel timers.
 
 use crate::bindings;
+use core::ffi::CStr;
 use core::{
     marker::PhantomData,
     ptr::NonNull, //
 };
-use kernel::{
-    str::CStr,
-    time::Jiffies,
-    types::Opaque, //
-};
+use kernel::types::Opaque;
+
+use super::Jiffies;
 
 /// Driver data that embeds one `timer_list` at a fixed offset.
 ///
@@ -62,7 +61,7 @@ impl<Owner: TimerOwner> Timer<Owner> {
                 owner.as_ptr().byte_add(Owner::OFFSET).cast(),
                 Some(expire::<Owner>),
                 0,
-                name.as_char_ptr(),
+                name.as_ptr().cast(),
                 key.0.get(),
             );
         }
@@ -83,7 +82,7 @@ impl<Owner: TimerOwner> Timer<Owner> {
         unsafe {
             bindings::mod_timer(
                 self.0.get(),
-                (super::time::jiffies64() as crate::ffi::c_ulong).wrapping_add(delay),
+                (super::jiffies64() as crate::ffi::c_ulong).wrapping_add(delay),
             )
         };
     }

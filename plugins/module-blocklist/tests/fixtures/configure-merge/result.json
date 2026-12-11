@@ -1,0 +1,41 @@
+{
+  "schema_version": 2,
+  "options": {
+    "core/blocklist": {
+      "names": "extra,mi_log,qcom_iommu_debug,rdbg,sched_walt"
+    }
+  },
+  "expect": {
+    "modules_not_loaded": [
+      {
+        "name": "extra",
+        "origin": "profile"
+      },
+      {
+        "name": "mi_log",
+        "origin": "list:mi"
+      },
+      {
+        "name": "qcom_iommu_debug",
+        "origin": "list:qcom-debug"
+      },
+      {
+        "name": "qcom_iommu_debug",
+        "origin": "profile"
+      },
+      {
+        "name": "rdbg",
+        "origin": "list:mi"
+      },
+      {
+        "name": "rdbg",
+        "origin": "list:qcom-debug"
+      },
+      {
+        "name": "sched_walt",
+        "origin": "feature:sched/walt"
+      }
+    ],
+    "not_loaded_log": "lunar: module {name} is blocked by the kernel blocklist"
+  }
+}

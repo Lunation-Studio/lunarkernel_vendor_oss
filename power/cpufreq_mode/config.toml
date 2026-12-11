@@ -1,0 +1,16 @@
+[enable]
+depends = {
+  all = ["CPU_FREQ"],
+}
+
+[cap_pct]
+title = "Boot value of powersave_cap_pct"
+type = "int"
+default = 0
+range = [0, 100]
+description = """
+The cap in powersave, in percent of each policy's hardware maximum
+frequency: the highest table frequency at or below it applies, or the
+lowest one. 0 caps nothing. Device profiles set it; user space can change
+it at run time.
+"""

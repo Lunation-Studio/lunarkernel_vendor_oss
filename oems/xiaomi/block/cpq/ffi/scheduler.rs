@@ -1,21 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 //! CPQ queue state, request ownership, and scheduler callbacks.
 
-use super::{
-    allocate,
-    cgroup,
-    free,
-    ms_to_ticks,
-    now,
-    oem,
-    request::*,
-    ticks_to_ms,
-    with_lock, //
-};
-use crate::{
-    Handle,
-    LEVELS, //
-};
 use core::{
     cell::{
         Cell,
@@ -28,13 +13,11 @@ use core::{
     },
     sync::atomic::{
         AtomicBool,
-        AtomicI32,
         AtomicU32,
-        AtomicU64,
         Ordering::Relaxed, //
     }, //
 };
-use kernel::c_str;
+
 use lunar::ffi::c_void;
 use lunar::{
     bindings::{
@@ -56,6 +39,46 @@ use lunar::{
     prelude::*, //
 };
 
+use super::{
+    allocate,
+    blk_mq_sched_try_insert_merge,
+    blk_mq_sched_try_merge,
+    cgroup,
+    clear_tree,
+    elv_bio_merge_ok,
+    elv_rb_add,
+    elv_rb_del,
+    elv_rb_find,
+    elv_rqhash_add,
+    elv_rqhash_del,
+    free,
+    in_tree,
+    link,
+    linked,
+    list_first,
+    list_init,
+    node_request,
+    now,
+    private,
+    set_private,
+    task_level,
+    view,
+    with_lock,
+    EMPTY_LIST,
+    EMPTY_TREE, //
+};
+use crate::{
+    scheduler::{
+        depth_exempt,
+        hash_eligible,
+        Tunables, //
+    },
+    Handle,
+    LEVELS, //
+};
+
+type Ctx = Context<QueueState>;
+
 struct Level {
     // Index 0: priority dispatch; indices 1/2: read/write FIFO.
     lists: [UnsafeCell<bindings::list_head>; 3],
@@ -65,12 +88,11 @@ struct Level {
     merged: AtomicU32,
     dispatched: AtomicU32,
     completed: AtomicU32,
-    budget: AtomicU32,
     used: Cell<u32>,
 }
 
 impl Level {
-    const fn new(budget: u32) -> Self {
+    const fn new() -> Self {
         Self {
             lists: [EMPTY_LIST; 3],
             roots: [EMPTY_TREE; 2],
@@ -79,7 +101,6 @@ impl Level {
             merged: AtomicU32::new(0),
             dispatched: AtomicU32::new(0),
             completed: AtomicU32::new(0),
-            budget: AtomicU32::new(budget),
             used: Cell::new(0),
         }
     }
@@ -106,49 +127,17 @@ struct State {
     last_dir: Cell<usize>,
     batching: Cell<u32>,
     starved: Cell<u32>,
-    expire: [AtomicI32; 2],
-    fifo_batch: AtomicI32,
-    writes_starved: AtomicI32,
-    front_merges: AtomicI32,
-    async_depth: AtomicU32,
-    aging: [AtomicU64; LEVELS],
-    depth_pct: [AtomicU32; LEVELS],
-    log: AtomicI32,
+    tunables: Tunables,
 }
 
 impl State {
     const fn new() -> Self {
         Self {
-            levels: [
-                Level::new(8),
-                Level::new(4),
-                Level::new(2),
-                Level::new(1),
-                Level::new(1),
-            ],
+            levels: [const { Level::new() }; LEVELS],
             last_dir: Cell::new(1),
             batching: Cell::new(0),
             starved: Cell::new(0),
-            expire: [AtomicI32::new(1), AtomicI32::new(2)],
-            fifo_batch: AtomicI32::new(16),
-            writes_starved: AtomicI32::new(2),
-            front_merges: AtomicI32::new(1),
-            async_depth: AtomicU32::new(0),
-            aging: [
-                AtomicU64::new(1),
-                AtomicU64::new(2),
-                AtomicU64::new(4),
-                AtomicU64::new(8),
-                AtomicU64::new(16),
-            ],
-            depth_pct: [
-                AtomicU32::new(100),
-                AtomicU32::new(100),
-                AtomicU32::new(100),
-                AtomicU32::new(75),
-                AtomicU32::new(50),
-            ],
-            log: AtomicI32::new(0),
+            tunables: Tunables::new(),
         }
     }
 }
@@ -169,7 +158,133 @@ impl Drop for QueueState {
     }
 }
 
-type Ctx = Context<QueueState>;
+struct CpqSysfs;
+
+impl lunar::sysfs::ElevatorAttrs for CpqSysfs {
+    fn show(
+        elevator: &lunar::sysfs::Elevator,
+        id: u32,
+        output: &mut lunar::sysfs::SysfsBuf<'_>,
+    ) -> Result<usize> {
+        // SAFETY: these callbacks come exclusively from the CPQ table.
+        let ctx = unsafe { Ctx::from_sysfs(elevator) };
+        state(ctx).tunables.show(id, output)
+    }
+
+    fn store(elevator: &lunar::sysfs::Elevator, id: u32, bytes: &[u8]) -> Result<usize> {
+        // SAFETY: these callbacks come exclusively from the CPQ table.
+        let ctx = unsafe { Ctx::from_sysfs(elevator) };
+        state(ctx)
+            .tunables
+            .store(id, bytes, |update| locked(ctx, update))
+    }
+}
+
+pub(crate) struct Ops;
+
+// SAFETY: CPQ drains the incoming list, returns only its own requests and keeps merge reentry
+// under the caller's existing lock. Request private pointers stay live until core queue drain.
+unsafe impl ElevatorOps for Ops {
+    type Data = QueueState;
+
+    const RB_NEIGHBORS: bool = true;
+    const SINGLE_QUEUE: bool = true;
+
+    fn init(queue: Queue<'_>) -> Result<QueueState> {
+        // SAFETY: this is the core's sleepable init_sched. The context owns the allocation.
+        let state = unsafe { allocate(State::new(), bindings::GFP_KERNEL, queue.node()) };
+        Ok(QueueState {
+            lock: UnsafeCell::new(MaybeUninit::uninit()),
+            state: state.ok_or(ENOMEM)?,
+        })
+    }
+
+    fn start(ctx: &Ctx) -> Result {
+        // SAFETY: this context and its state are pinned, still unpublished, and initialization
+        // runs once. The disk stays live and the core serializes policy activation and teardown.
+        unsafe {
+            bindings::block_spin_init(ctx.data().lock.get().cast());
+            for level in &state(ctx).levels {
+                for list in &level.lists {
+                    list_init(list.get());
+                }
+            }
+            cgroup::POLICY.activate(ctx.queue())
+        }
+    }
+
+    fn exit(ctx: &Ctx) {
+        stats(ctx);
+        // SAFETY: core has drained scheduler I/O and sysfs. The disk and registration remain live.
+        unsafe { cgroup::POLICY.deactivate(ctx.queue()) };
+    }
+
+    fn init_hctx(ctx: &Ctx, hctx: HardwareContext<'_>, _index: u32) -> Result {
+        update_depth(ctx, hctx);
+        Ok(())
+    }
+
+    fn depth_updated(ctx: &Ctx, hctx: Option<HardwareContext<'_>>) {
+        if let Some(hctx) = hctx {
+            update_depth(ctx, hctx);
+        }
+    }
+
+    fn bio_merge(ctx: &Ctx, bio: Bio<'_>, segments: u32) -> bool {
+        bio_merge(ctx, bio, segments)
+    }
+
+    fn request_merge<'a>(ctx: &'a Ctx, bio: Bio<'_>) -> Option<(Request<'a>, u32)> {
+        // SAFETY: this callback is only reentered through the locked bio-merge path.
+        unsafe { request_merge(ctx, bio) }
+    }
+
+    fn request_merged(ctx: &Ctx, rq: Request<'_>, kind: u32) {
+        // SAFETY: this callback is synchronous under CPQ's existing merge lock.
+        unsafe { request_merged(ctx, rq.as_ptr(), kind) };
+    }
+
+    fn requests_merged(ctx: &Ctx, rq: Request<'_>, next: Request<'_>) {
+        // SAFETY: the core retains the requests through reentry under CPQ's merge lock.
+        unsafe { requests_merged(ctx, rq.as_ptr(), next.as_ptr()) };
+    }
+
+    fn limit_depth(ctx: &Ctx, flags: u32, data: AllocData<'_>) {
+        limit_depth(ctx, flags, data);
+    }
+
+    extern "C" fn prepare_request(rq: Request<'_>) {
+        // SAFETY: the core gives prepare exclusive access to the new request and its slots.
+        unsafe {
+            set_private::<0>(rq.as_ptr(), ptr::null_mut());
+            set_private::<1>(rq.as_ptr(), ptr::null_mut());
+        }
+    }
+
+    extern "C" fn finish_request(rq: Request<'_>) {
+        // SAFETY: the prepared slot and its owner remain live under the request's queue-use pin.
+        if let Some(level) = unsafe { private::<0>(rq.as_ptr()).cast::<Level>().as_ref() } {
+            level.completed.fetch_add(1, Relaxed);
+        }
+    }
+
+    fn insert_requests(ctx: &Ctx, list: &mut Incoming<'_>, flags: u32) {
+        // SAFETY: core transfers exclusive access to the incoming list and pins its requests.
+        unsafe { insert(ctx, list.as_ptr(), flags) };
+    }
+
+    fn dispatch(ctx: &Ctx) -> Option<Request<'_>> {
+        dispatch(ctx)
+    }
+
+    fn has_work(ctx: &Ctx) -> bool {
+        has_work(ctx)
+    }
+}
+
+static WARNED_STATS: AtomicBool = AtomicBool::new(false);
+
+static ELEVATOR: Table<Ops> = Table::new();
 
 #[inline(always)]
 fn state(ctx: &Ctx) -> &State {
@@ -184,28 +299,8 @@ fn locked<T>(ctx: &Ctx, f: impl FnOnce() -> T) -> T {
     unsafe { with_lock(ctx.data().lock.get().cast(), f) }
 }
 
-fn stock_background() -> bool {
-    if let Some(matched) = lunar::cgroup::current_cpuset_name_matches(c_str!("background"), false) {
-        return matched;
-    }
-    let mut name = [0; 11];
-    !cgroup::cpuset_name(&mut name) || &name == b"background\0"
-}
-
-/// Whether the current task counts as background: the stock check, or what `bg_source` selects.
-fn background() -> bool {
-    #[cfg(CONFIG_LUNAR_CORE_CTX)]
-    {
-        crate::bg::background(stock_background)
-    }
-    #[cfg(not(CONFIG_LUNAR_CORE_CTX))]
-    {
-        stock_background()
-    }
-}
-
 unsafe fn classify(rq: Option<Request<'_>>) -> usize {
-    if let Some(level) = oem::task_level() {
+    if let Some(level) = task_level() {
         return level;
     }
     if let Some(rq) = rq {
@@ -214,7 +309,7 @@ unsafe fn classify(rq: Option<Request<'_>>) -> usize {
             match first.ioprio() >> 13 {
                 1 => return 0,
                 3 => {
-                    if background() {
+                    if crate::cgroup::background() {
                         return 4;
                     }
                     // The stock code reloads rq->bio after its first RCU section.
@@ -234,7 +329,7 @@ unsafe fn classify(rq: Option<Request<'_>>) -> usize {
             }
         }
     }
-    if background() {
+    if crate::cgroup::background() {
         3
     } else {
         2
@@ -256,11 +351,6 @@ unsafe fn cached_level(rq: *mut RawRequest) -> Option<usize> {
     } else {
         None
     }
-}
-
-fn hash_eligible(opf: u32, flags: u32) -> bool {
-    let op = opf & 0xff;
-    op & 0xfe != 0x22 && !matches!(op, 2 | 7 | 9) && opf & 0x64000 == 0 && flags & 0x100b == 0
 }
 
 unsafe fn insert(ctx: &Ctx, list: *mut bindings::list_head, flags: u32) {
@@ -307,7 +397,8 @@ unsafe fn insert(ctx: &Ctx, list: *mut bindings::list_head, flags: u32) {
                     }
                 }
                 let dir = (initial_opf & 1) as usize;
-                (*rq).fifo_time = now().wrapping_add(s.expire[dir].load(Relaxed) as i64 as u64);
+                (*rq).fifo_time =
+                    now().wrapping_add(s.tunables.expire[dir].load(Relaxed) as i64 as u64);
                 bindings::block_list_add(link(rq), level.list(dir + 1), false);
             }
         }
@@ -351,7 +442,7 @@ fn bio_merge(ctx: &Ctx, bio: Bio<'_>, segs: u32) -> bool {
 
 unsafe fn request_merge<'a>(ctx: &'a Ctx, bio: Bio<'_>) -> Option<(Request<'a>, u32)> {
     let state = state(ctx);
-    if state.front_merges.load(Relaxed) == 0 {
+    if state.tunables.front_merges.load(Relaxed) == 0 {
         return None;
     }
     let sector = bio.end_sector();
@@ -469,7 +560,7 @@ unsafe fn eligible(s: &State, rq: *mut RawRequest, cutoff: u64) -> bool {
     let expires = unsafe { (*rq).fifo_time };
     (cutoff
         .wrapping_sub(expires)
-        .wrapping_add(s.expire[dir].load(Relaxed) as i64 as u64) as i64)
+        .wrapping_add(s.tunables.expire[dir].load(Relaxed) as i64 as u64) as i64)
         >= 0
 }
 
@@ -512,7 +603,7 @@ unsafe fn select(s: &State, level: &Level, cutoff: u64) -> *mut RawRequest {
         } else {
             lower_bound(level, dir)
         };
-        if !rq.is_null() && s.batching.get() < s.fifo_batch.load(Relaxed) as u32 {
+        if !rq.is_null() && s.batching.get() < s.tunables.fifo_batch.load(Relaxed) as u32 {
             dir = direction(rq);
         } else {
             let read = list_first(level.list(1));
@@ -522,7 +613,7 @@ unsafe fn select(s: &State, level: &Level, cutoff: u64) -> *mut RawRequest {
                 if !write.is_null() {
                     let old = s.starved.get();
                     s.starved.set(old.wrapping_add(1));
-                    if old >= s.writes_starved.load(Relaxed) as u32 {
+                    if old >= s.tunables.writes_starved.load(Relaxed) as u32 {
                         dir = 1;
                     }
                 }
@@ -568,7 +659,11 @@ fn dispatch(ctx: &Ctx) -> Option<Request<'_>> {
         let mut rq = ptr::null_mut();
         for (index, level) in s.levels.iter().enumerate() {
             if level.active() {
-                rq = select(s, level, now.wrapping_sub(s.aging[index].load(Relaxed)));
+                rq = select(
+                    s,
+                    level,
+                    now.wrapping_sub(s.tunables.aging[index].load(Relaxed)),
+                );
                 if !rq.is_null() {
                     break;
                 }
@@ -580,7 +675,7 @@ fn dispatch(ctx: &Ctx) -> Option<Request<'_>> {
                 if !level.active() {
                     continue;
                 }
-                if index == 0 || level.used.get() < level.budget.load(Relaxed) {
+                if index == 0 || level.used.get() < s.tunables.budget[index].load(Relaxed) {
                     rq = select(s, level, now);
                     if !rq.is_null() {
                         break;
@@ -615,7 +710,7 @@ fn dispatch(ctx: &Ctx) -> Option<Request<'_>> {
 
 fn update_depth(ctx: &Ctx, hctx: HardwareContext<'_>) {
     let s = state(ctx);
-    s.async_depth.store(ctx.queue().depth(), Relaxed);
+    s.tunables.async_depth.store(ctx.queue().depth(), Relaxed);
     // SAFETY: both init_hctx and depth_updated serialize tag updates with I/O.
     unsafe { hctx.set_min_shallow_depth(1) };
 }
@@ -623,108 +718,14 @@ fn update_depth(ctx: &Ctx, hctx: HardwareContext<'_>) {
 fn limit_depth(ctx: &Ctx, opf: u32, data: AllocData<'_>) {
     let s = state(ctx);
     // Snapshot precedes the exemption and classification checks.
-    let depth = s.async_depth.load(Relaxed);
-    if opf & 1 == 0 && (opf & 0xff == 0 || opf & 0x60800 != 0) {
+    let depth = s.tunables.async_depth.load(Relaxed);
+    if depth_exempt(opf) {
         return;
     }
     // SAFETY: the no-request classification cannot read any bio or policy data.
     let index = unsafe { classify(None) };
-    // Preserve u32 wrap, truncation to zero, and classify(NULL)'s missing L4.
-    let depth = depth.wrapping_mul(s.depth_pct[index].load(Relaxed)) / 100;
-    data.set_shallow_depth(depth);
+    data.set_shallow_depth(s.tunables.depth(depth, index));
 }
-
-struct CpqSysfs;
-
-impl lunar::sysfs::ElevatorAttrs for CpqSysfs {
-    fn show(
-        elevator: &lunar::sysfs::Elevator,
-        id: u32,
-        output: &mut lunar::sysfs::SysfsBuf<'_>,
-    ) -> Result<usize> {
-        // SAFETY: these callbacks come exclusively from the CPQ table.
-        let ctx = unsafe { Ctx::from_sysfs(elevator) };
-        let s = state(ctx);
-        let value = match id {
-            0 | 1 => (ticks_to_ms(s.expire[id as usize].load(Relaxed) as i64 as u64)) as i32,
-            2 => s.writes_starved.load(Relaxed),
-            3 => s.front_merges.load(Relaxed),
-            4 => s.async_depth.load(Relaxed) as i32,
-            5 => s.fifo_batch.load(Relaxed),
-            9 => s.log.load(Relaxed),
-            6..=8 => {
-                let mut values = [0; LEVELS];
-                for (n, value) in values.iter_mut().enumerate() {
-                    *value = match id {
-                        6 => ticks_to_ms(s.aging[n].load(Relaxed)),
-                        7 => s.levels[n].budget.load(Relaxed),
-                        _ => s.depth_pct[n].load(Relaxed),
-                    };
-                }
-                return output.write_fmt(format_args!(
-                    "{},{},{},{},{}\n",
-                    values[0], values[1], values[2], values[3], values[4]
-                ));
-            }
-            _ => return Err(EINVAL),
-        };
-        output.write_fmt(format_args!("{}\n", value))
-    }
-
-    fn store(elevator: &lunar::sysfs::Elevator, id: u32, bytes: &[u8]) -> Result<usize> {
-        // SAFETY: these callbacks come exclusively from the CPQ table.
-        let ctx = unsafe { Ctx::from_sysfs(elevator) };
-        let count = bytes.len();
-        let input = lunar::parse::Input::new(bytes)?;
-        let s = state(ctx);
-        if (6..=8).contains(&id) {
-            let mut values = [0; LEVELS];
-            if lunar::parse::sscanf_u32_five(input.cstr(), &mut values) != 5
-                || (id == 7 && values.contains(&0))
-                || (id == 8 && values.iter().any(|value| *value > 100))
-            {
-                return Err(EINVAL);
-            }
-            if id == 7 {
-                locked(ctx, || {
-                    for (level, value) in s.levels.iter().zip(values) {
-                        level.budget.store(value, Relaxed);
-                    }
-                });
-            } else {
-                // Deviation: atomic elements remove data races. Separate stores
-                // preserve the stock mixed-generation array visibility.
-                for (n, value) in values.into_iter().enumerate() {
-                    if id == 6 {
-                        s.aging[n].store(ms_to_ticks(value), Relaxed);
-                    } else {
-                        s.depth_pct[n].store(value, Relaxed);
-                    }
-                }
-            }
-            return Ok(count);
-        }
-        let value = lunar::parse::kstrtoint(input.cstr(), 0)?;
-        match id {
-            0 | 1 => s.expire[id as usize].store(ms_to_ticks(value.max(0) as u32) as i32, Relaxed),
-            2 => s.writes_starved.store(value, Relaxed),
-            3 => s.front_merges.store(i32::from(value > 0), Relaxed),
-            4 => s.async_depth.store(value.max(1) as u32, Relaxed),
-            5 => s.fifo_batch.store(value.max(0), Relaxed),
-            9 => s.log.store(value.max(0), Relaxed),
-            _ => return Err(EINVAL),
-        }
-        Ok(count)
-    }
-}
-
-lunar::elevator_attrs! { static CPQ_ATTRS as "cpq_attrs" for CpqSysfs {
-    read_expire: 0, write_expire: 1, writes_starved: 2, front_merges: 3,
-    async_depth: 4, fifo_batch: 5, prio_aging_expire: 6, level_budget: 7,
-    level_depth_pct: 8, cpq_log: 9,
-} }
-
-static WARNED_STATS: AtomicBool = AtomicBool::new(false);
 
 fn stats(ctx: &Ctx) {
     for (index, level) in state(ctx).levels.iter().enumerate() {
@@ -748,7 +749,9 @@ fn stats(ctx: &Ctx) {
                 bindings::scnprintf(
                     message.as_mut_ptr().cast(),
                     message.len(),
-                    c_str!("statistics for level %d: i %u m %u d %u c %u\n").as_char_ptr(),
+                    c"statistics for level %d: i %u m %u d %u c %u\n"
+                        .as_ptr()
+                        .cast(),
                     index as i32,
                     inserted,
                     merged,
@@ -761,119 +764,44 @@ fn stats(ctx: &Ctx) {
     }
 }
 
-pub(crate) struct Ops;
-
-// SAFETY: CPQ drains the incoming list, returns only its own requests and keeps merge reentry
-// under the caller's existing lock. Request private pointers stay live until core queue drain.
-unsafe impl ElevatorOps for Ops {
-    type Data = QueueState;
-
-    const RB_NEIGHBORS: bool = true;
-    const SINGLE_QUEUE: bool = true;
-
-    fn init(queue: Queue<'_>) -> Result<QueueState> {
-        // SAFETY: this is the core's sleepable init_sched. The context owns the allocation.
-        let state = unsafe { allocate(State::new(), bindings::GFP_KERNEL, queue.node()) };
-        Ok(QueueState {
-            lock: UnsafeCell::new(MaybeUninit::uninit()),
-            state: state.ok_or(ENOMEM)?,
-        })
-    }
-
-    fn start(ctx: &Ctx) -> Result {
-        // SAFETY: this context and its state are pinned, still unpublished, and initialization
-        // runs once. The disk stays live and the core serializes policy activation and teardown.
-        unsafe {
-            bindings::block_spin_init(ctx.data().lock.get().cast());
-            for level in &state(ctx).levels {
-                for list in &level.lists {
-                    list_init(list.get());
-                }
-            }
-            cgroup::POLICY.activate(ctx.queue())
-        }
-    }
-
-    fn exit(ctx: &Ctx) {
-        stats(ctx);
-        // SAFETY: core has drained scheduler I/O and sysfs. The disk and registration remain live.
-        unsafe { cgroup::POLICY.deactivate(ctx.queue()) };
-    }
-
-    fn init_hctx(ctx: &Ctx, hctx: HardwareContext<'_>, _index: u32) -> Result {
-        update_depth(ctx, hctx);
-        Ok(())
-    }
-
-    fn depth_updated(ctx: &Ctx, hctx: Option<HardwareContext<'_>>) {
-        if let Some(hctx) = hctx {
-            update_depth(ctx, hctx);
-        }
-    }
-
-    fn bio_merge(ctx: &Ctx, bio: Bio<'_>, segments: u32) -> bool {
-        bio_merge(ctx, bio, segments)
-    }
-
-    fn request_merge<'a>(ctx: &'a Ctx, bio: Bio<'_>) -> Option<(Request<'a>, u32)> {
-        // SAFETY: this callback is only reentered through the locked bio-merge path.
-        unsafe { request_merge(ctx, bio) }
-    }
-
-    fn request_merged(ctx: &Ctx, rq: Request<'_>, kind: u32) {
-        // SAFETY: this callback is synchronous under CPQ's existing merge lock.
-        unsafe { request_merged(ctx, rq.as_ptr(), kind) };
-    }
-
-    fn requests_merged(ctx: &Ctx, rq: Request<'_>, next: Request<'_>) {
-        // SAFETY: the core retains the requests through reentry under CPQ's merge lock.
-        unsafe { requests_merged(ctx, rq.as_ptr(), next.as_ptr()) };
-    }
-
-    fn limit_depth(ctx: &Ctx, flags: u32, data: AllocData<'_>) {
-        limit_depth(ctx, flags, data);
-    }
-
-    extern "C" fn prepare_request(rq: Request<'_>) {
-        // SAFETY: the core gives prepare exclusive access to the new request and its slots.
-        unsafe {
-            set_private::<0>(rq.as_ptr(), ptr::null_mut());
-            set_private::<1>(rq.as_ptr(), ptr::null_mut());
-        }
-    }
-
-    extern "C" fn finish_request(rq: Request<'_>) {
-        // SAFETY: the prepared slot and its owner remain live under the request's queue-use pin.
-        if let Some(level) = unsafe { private::<0>(rq.as_ptr()).cast::<Level>().as_ref() } {
-            level.completed.fetch_add(1, Relaxed);
-        }
-    }
-
-    fn insert_requests(ctx: &Ctx, list: &mut Incoming<'_>, flags: u32) {
-        // SAFETY: core transfers exclusive access to the incoming list and pins its requests.
-        unsafe { insert(ctx, list.as_ptr(), flags) };
-    }
-
-    fn dispatch(ctx: &Ctx) -> Option<Request<'_>> {
-        dispatch(ctx)
-    }
-
-    fn has_work(ctx: &Ctx) -> bool {
-        has_work(ctx)
-    }
-}
-
-static ELEVATOR: Table<Ops> = Table::new();
-
 pub(crate) fn register_elevator(module: &'static ThisModule) -> Result<Registration<Ops>> {
     // SAFETY: module init owns registration and the core pins the module until queue drain.
     // The static attribute table is the CPQ table and is retained through exit.
-    unsafe {
-        ELEVATOR.register(
-            module,
-            c_str!("cpq"),
-            c_str!("cpq"),
-            CPQ_ATTRS.0.as_ptr().cast_mut(),
-        )
-    }
+    unsafe { ELEVATOR.register(module, c"cpq", c"cpq", CPQ_ATTRS.0.as_ptr().cast_mut()) }
+}
+
+lunar::elevator_attrs! {
+    CPQ_ATTRS: CpqSysfs {
+        symbol: cpq_attrs,
+        read_expire {
+            index: 0,
+        },
+        write_expire {
+            index: 1,
+        },
+        writes_starved {
+            index: 2,
+        },
+        front_merges {
+            index: 3,
+        },
+        async_depth {
+            index: 4,
+        },
+        fifo_batch {
+            index: 5,
+        },
+        prio_aging_expire {
+            index: 6,
+        },
+        level_budget {
+            index: 7,
+        },
+        level_depth_pct {
+            index: 8,
+        },
+        cpq_log {
+            index: 9,
+        },
+    },
 }

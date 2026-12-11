@@ -11,6 +11,7 @@ use crate::{
         Device, //
     },
     gpio::GpioIrq,
+    irq::IrqReturn,
     prelude::*, //
 };
 use core::sync::atomic::{
@@ -19,7 +20,6 @@ use core::sync::atomic::{
 };
 use kernel::{
     error::to_result,
-    irq::IrqReturn,
     sync::{
         aref::ARef,
         Arc,
@@ -163,7 +163,7 @@ impl<T: Handler> Threaded<T> {
                 None,
                 raw_handler(thread_fn::<T>),
                 (flags.0 | bindings::IRQF_ONESHOT) as _,
-                name.as_char_ptr(),
+                name.as_ptr().cast(),
                 data,
             )
         })?;

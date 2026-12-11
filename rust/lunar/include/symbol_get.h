@@ -8,8 +8,8 @@
  * the feature's manifest; the build compares the section with those
  * declarations.
  */
-#ifndef _LUNAR_SYMBOL_GET_H
-#define _LUNAR_SYMBOL_GET_H
+#ifndef LUNAR_SYMBOL_GET_H
+#define LUNAR_SYMBOL_GET_H
 
 #include <linux/build_bug.h>
 #include <linux/compiler.h>
@@ -53,4 +53,4 @@ void *lunar_symbol_get_legacy(const char *symbol);
 	static_assert(0, "LUNAR_SYMBOL_GET_ALLOW is for built-in code only")
 #endif
 
-#endif /* _LUNAR_SYMBOL_GET_H */
+#endif /* LUNAR_SYMBOL_GET_H */

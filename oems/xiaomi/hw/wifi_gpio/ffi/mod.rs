@@ -17,28 +17,11 @@ use lunar::{
     prelude::*, //
 };
 
-#[cfg(MODULE)]
-extern "C" {
+lunar::import! {
+    stock: "hwid",
+    #[cfg(MODULE)]
     fn get_hw_country_version() -> u32;
 }
-
-#[cfg(MODULE)]
-pub(crate) fn country() -> u32 {
-    // SAFETY: the module loader pins the provider of this native, argument-free symbol.
-    unsafe { get_hw_country_version() }
-}
-
-static SAR: genl::Family = genl::Family::new(Config {
-    name: c_str!("wifi_sar"),
-    version: 1,
-    policy: &[Policy::unspecified(0), Policy::U32],
-    reserved_start: 3,
-    all_namespaces: false,
-    commands: &[Command::legacy_admin(1, |_| {
-        lunar::error::to_result(crate::sample())
-    })],
-    groups: &[MulticastGroup::const_new(c_str!("sar_event"))],
-});
 
 pub(crate) struct Family(
     #[expect(
@@ -53,6 +36,24 @@ impl Family {
         // SAFETY: The driver owns the family and drains platform callbacks before dropping it.
         Ok(Self(unsafe { SAR.register(module) }?))
     }
+}
+
+static SAR: genl::Family = genl::Family::new(Config {
+    name: c"wifi_sar",
+    version: 1,
+    policy: &[Policy::unspecified(0), Policy::U32],
+    reserved_start: 3,
+    all_namespaces: false,
+    commands: &[Command::legacy_admin(1, |_| {
+        lunar::error::to_result(crate::sample())
+    })],
+    groups: &[MulticastGroup::const_new(c"sar_event")],
+});
+
+#[cfg(MODULE)]
+pub(crate) fn country() -> u32 {
+    // SAFETY: the module loader pins the provider of this native, argument-free symbol.
+    unsafe { get_hw_country_version() }
 }
 
 pub(crate) fn multicast(level: u32) -> i32 {

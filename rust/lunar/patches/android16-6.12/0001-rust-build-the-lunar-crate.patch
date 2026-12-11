@@ -1,19 +1,21 @@
 From: LunarKernel <lunarkernel@localhost>
-Subject: [PATCH] rust: build the lunar crate
+Subject: [PATCH] rust: build the lunar and lunar_core crates
 
 Add a second library crate, lunar, next to the kernel crate when
-CONFIG_LUNAR_RUST is set. Its sources come from lunar/rust/lunar/ (the
+CONFIG_LUNAR_RUST_LUNAR is set. Its sources come from lunar/rust/lunar/ (the
 vendor feature rust/lunar). It has its own incremental bindgen output,
 its own C helpers and its own exports, so the core, ffi, bindings, uapi,
-macros, kernel and helpers objects do not change. Without
-CONFIG_LUNAR_RUST the build is the same as before.
+macros, kernel and helpers objects do not change. A third
+crate, lunar_core, follows lunar: the Rust facades of the lunar core
+features, from lunar/rust/lunar/core/, exported the same way. Without
+CONFIG_LUNAR_RUST_LUNAR the build is the same as before.
 
 ---
 diff --git a/rust/Makefile b/rust/Makefile
 index d9dee49..4e5e6d1 100644
 --- a/rust/Makefile
 +++ b/rust/Makefile
-@@ -530,4 +530,77 @@ $(obj)/kernel.o: private link_helper = 1
+@@ -530,4 +530,120 @@ $(obj)/kernel.o: private link_helper = 1
  $(obj)/kernel.o: $(obj)/helpers/helpers.bc
  endif
  
@@ -24,13 +26,17 @@ index d9dee49..4e5e6d1 100644
 +# bindgen output, its own C helpers (lunar_rust_helper_*, built and exported as
 +# plain C by lunar/rust/lunar/Makefile) and its own exports, so nothing that
 +# the core, ffi, bindings, uapi, macros, kernel or helpers objects contain
-+# changes. Without CONFIG_LUNAR_RUST this block adds nothing.
-+ifdef CONFIG_LUNAR_RUST
++# changes. Without CONFIG_LUNAR_RUST_LUNAR this block adds nothing.
++ifdef CONFIG_LUNAR_RUST_LUNAR
 +LUNAR_RUST_SRC := $(srctree)/lunar/rust/lunar
 +
 +always-y += lunar/bindings_generated.rs lunar/bindings_helpers_generated.rs
-+always-y += exports_lunar_generated.h
++always-y += exports_lunar_generated.h liblunar_macros.so
++no-clean-files += liblunar_macros.so
 +obj-y += lunar.o lunar_exports.o
++
++$(obj)/liblunar_macros.so: $(LUNAR_RUST_SRC)/macros/lib.rs FORCE
++	+$(call if_changed_dep,rustc_procmacro)
 +
 +lunar_bindgen_allowlist := $(shell grep -Ev '^#|^$$' $(LUNAR_RUST_SRC)/bindgen/v6_12/allowlist)
 +ifeq ($(strip $(lunar_bindgen_allowlist)),)
@@ -75,8 +81,9 @@ index d9dee49..4e5e6d1 100644
 +
 +$(obj)/lunar.o: private rustc_target_flags = --extern ffi \
 +    --extern build_error --extern macros --extern bindings --extern uapi \
-+    --extern kernel
++    --extern kernel --extern lunar_macros
 +$(obj)/lunar.o: $(LUNAR_RUST_SRC)/src/lib.rs $(obj)/kernel.o $(obj)/libmacros.so \
++    $(obj)/liblunar_macros.so \
 +    $(obj)/lunar/bindings_generated.rs \
 +    $(obj)/lunar/bindings_helpers_generated.rs FORCE
 +	+$(call if_changed_rule,rustc_library)
@@ -88,7 +95,45 @@ index d9dee49..4e5e6d1 100644
 +$(obj)/lunar.o: private link_helper = 1
 +$(obj)/lunar.o: $(obj)/helpers/helpers.bc
 +endif
-+endif # CONFIG_LUNAR_RUST
++
++# The lunar_core crate (lunar/rust/lunar/core/): the Rust facades of the lunar
++# core features, built after lunar. Each facade module builds only when its
++# core feature is configured (CONFIG_LUNAR_CORE_*); every global symbol is
++# exported like lunar's.
++always-y += exports_lunar_core_generated.h
++obj-y += lunar_core.o
++
++$(obj)/exports_lunar_core_generated.h: $(obj)/lunar_core.o FORCE
++	$(call if_changed,exports)
++
++$(obj)/lunar_exports.o: $(obj)/exports_lunar_core_generated.h
++
++$(obj)/lunar_core.o: private rustc_target_flags = --extern ffi \
++    --extern build_error --extern macros --extern bindings --extern uapi \
++    --extern kernel --extern lunar
++# gendwarfksyms of this branch fails on an object without debugging
++# information, which lunar_core is when no core feature is configured: run it
++# only when lunar_core exports symbols (later versions of gendwarfksyms skip an
++# empty export list by themselves).
++ifdef CONFIG_MODVERSIONS
++cmd_gendwarfksyms_lunar_core = \
++	if $(call rust_exports,$@,"%s\n") | grep -q .; then $(cmd_gendwarfksyms); fi
++endif
++
++define rule_rustc_lunar_core
++	$(call cmd_and_fixdep,rustc_library)
++	$(call cmd,gen_objtooldep)
++	$(call cmd,gendwarfksyms_lunar_core)
++endef
++
++$(obj)/lunar_core.o: $(LUNAR_RUST_SRC)/core/lib.rs $(obj)/lunar.o FORCE
++	+$(call if_changed_rule,rustc_lunar_core)
++
++ifdef CONFIG_RUST_INLINE_HELPERS
++$(obj)/lunar_core.o: private link_helper = 1
++$(obj)/lunar_core.o: $(obj)/helpers/helpers.bc
++endif
++endif # CONFIG_LUNAR_RUST_LUNAR
 +
  endif # CONFIG_RUST
 diff --git a/rust/lunar_exports.c b/rust/lunar_exports.c
@@ -96,14 +141,15 @@ new file mode 100644
 index 0000000..fc21a87
 --- /dev/null
 +++ b/rust/lunar_exports.c
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,16 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
-+ * Exports of the lunar crate (LunarKernel vendor feature rust/lunar), done the
-+ * same way as rust/exports.c does it for the kernel crate. Rust generics and
-+ * inline functions of lunar are instantiated in modules, so every global
-+ * symbol of rust/lunar.o is exported GPL-only. Symbol versions come from
-+ * rust/lunar.o (gendwarfksyms), not from this file.
++ * Exports of the lunar and lunar_core crates (LunarKernel vendor feature
++ * rust/lunar), done the same way as rust/exports.c does it for the kernel
++ * crate. Rust generics and inline functions of both are instantiated in
++ * modules, so every global symbol of rust/lunar.o and rust/lunar_core.o is
++ * exported GPL-only. Symbol versions come from those objects
++ * (gendwarfksyms), not from this file.
 + */
 +
 +#include <linux/export.h>
@@ -111,3 +157,4 @@ index 0000000..fc21a87
 +#define EXPORT_SYMBOL_RUST_GPL(sym) extern int sym; EXPORT_SYMBOL_GPL(sym)
 +
 +#include "exports_lunar_generated.h"
++#include "exports_lunar_core_generated.h"

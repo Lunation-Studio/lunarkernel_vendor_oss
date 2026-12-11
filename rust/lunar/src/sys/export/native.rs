@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0
 //! Native, source-declared exports. The build supplies independently typed ABI assertions.
-use crate::bindings;
-use kernel::{
-    task::Task,
-    types::Opaque, //
+use crate::{
+    bindings,
+    task::Task, //
 };
+use kernel::types::Opaque;
 
 #[doc(hidden)]
 pub(crate) mod sealed_argument {
@@ -244,46 +244,73 @@ pub const fn record_bytes<const N: usize>(text: &str) -> [u8; N] {
 }
 
 /// Internal expansion of audited arguments; user bodies retain their own unsafe lint.
+///
+/// `@meta [gpl] [namespace] [pin] [c_return] [docs]` accumulates the attributes of a native
+/// [`#[lunar::export]`](crate::export); each bracket is empty until its attribute is seen once.
 #[doc(hidden)]
 #[macro_export]
 #[allow_internal_unsafe]
 macro_rules! __lunar_export_native {
-    (@meta [$gpl:literal] [$ns:literal] [$pin:literal] [$($docs:tt)*] [#[doc = $text:literal] $($attrs:tt)*] $c:literal; $($rest:tt)*) => {
-        $crate::__lunar_export_native! { @meta [$gpl] [$ns] [$pin] [$($docs)* #[doc = $text]] [$($attrs)*] $c; $($rest)* }
+    (@meta $gpl:tt $ns:tt $pin:tt $cr:tt [$($docs:tt)*] #[doc = $text:literal] $($rest:tt)*) => {
+        $crate::__lunar_export_native! { @meta $gpl $ns $pin $cr [$($docs)* #[doc = $text]] $($rest)* }
     };
-    (@define [$gpl:literal] [$ns:literal] [$pin:literal] [$($docs:tt)*] $c:literal; $ctx:tt;
-     $vis:vis fn $name:ident ($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? => $handler:path;) => {
-        $crate::__lunar_export_native! { @define [$gpl] [$ns] [$pin] [$($docs)*] $c; $ctx;
-            $vis fn $name($($arg: $ty),*) $(-> $ret)? {
+    (@meta [] $ns:tt $pin:tt $cr:tt $docs:tt #[gpl] $($rest:tt)*) => {
+        $crate::__lunar_export_native! { @meta ["GPL"] $ns $pin $cr $docs $($rest)* }
+    };
+    (@meta [$gpl:literal] $ns:tt $pin:tt $cr:tt $docs:tt #[gpl] $($rest:tt)*) => {
+        ::core::compile_error!("#[lunar::export]: duplicate #[gpl]");
+    };
+    (@meta $gpl:tt [] $pin:tt $cr:tt $docs:tt #[namespace = $value:literal] $($rest:tt)*) => {
+        $crate::__lunar_export_native! { @meta $gpl [$value] $pin $cr $docs $($rest)* }
+    };
+    (@meta $gpl:tt [$ns:literal] $pin:tt $cr:tt $docs:tt #[namespace = $value:literal] $($rest:tt)*) => {
+        ::core::compile_error!("#[lunar::export]: duplicate #[namespace]");
+    };
+    (@meta $gpl:tt $ns:tt [] $cr:tt $docs:tt #[crc_pin = $value:literal] $($rest:tt)*) => {
+        $crate::__lunar_export_native! { @meta $gpl $ns [$value] $cr $docs $($rest)* }
+    };
+    (@meta $gpl:tt $ns:tt [$pin:literal] $cr:tt $docs:tt #[crc_pin = $value:literal] $($rest:tt)*) => {
+        ::core::compile_error!("#[lunar::export]: duplicate #[crc_pin]");
+    };
+    (@meta $gpl:tt $ns:tt $pin:tt [] $docs:tt #[c_return = $value:literal] $($rest:tt)*) => {
+        $crate::__lunar_export_native! { @meta $gpl $ns $pin [$value] $docs $($rest)* }
+    };
+    (@meta $gpl:tt $ns:tt $pin:tt [$cr:literal] $docs:tt #[c_return = $value:literal] $($rest:tt)*) => {
+        ::core::compile_error!("#[lunar::export]: duplicate #[c_return]");
+    };
+    (@meta $gpl:tt $ns:tt $pin:tt $cr:tt $docs:tt #[c_header] $($rest:tt)*) => {
+        ::core::compile_error!("#[lunar::export]: #[c_header] must be the first token, before documentation and attributes");
+    };
+    (@meta $gpl:tt $ns:tt $pin:tt $cr:tt $docs:tt #[$($attr:tt)*] $($rest:tt)*) => {
+        ::core::compile_error!("#[lunar::export]: unsupported attribute; a native export takes documentation, #[gpl], #[namespace = \"..\"], #[crc_pin = \"..\"] and #[c_return = \"..\"]");
+    };
+    (@meta $gpl:tt $ns:tt $pin:tt $cr:tt $docs:tt c: $($rest:tt)*) => {
+        ::core::compile_error!("#[lunar::export]: the c: field is gone; the C prototype is derived from the Rust signature, with #[c_type] or #[c_return] where it needs a C name");
+    };
+    (@meta $gpl:tt $ns:tt $pin:tt $cr:tt $docs:tt context: $ctx:ident, $($rest:tt)*) => {
+        $crate::__lunar_export_native! { @define $gpl $ns $pin $cr $docs $ctx; [$($rest)*] $($rest)* }
+    };
+    (@meta $gpl:tt $ns:tt $pin:tt $cr:tt $docs:tt $($rest:tt)*) => {
+        $crate::__lunar_export_native! { @define $gpl $ns $pin $cr $docs 0; [$($rest)*] $($rest)* }
+    };
+    (@define $gpl:tt $ns:tt $pin:tt $cr:tt $docs:tt $ctx:tt; $all:tt
+     $vis:vis fn $name:ident ($($(#[c_type = $ct:literal])? $arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? => $handler:path;) => {
+        $crate::__lunar_export_native! { @define $gpl $ns $pin $cr $docs $ctx; $all
+            $vis fn $name($($(#[c_type = $ct])? $arg: $ty),*) $(-> $ret)? {
                 const _: fn($($ty),*) $(-> $ret)? = $handler;
                 $handler($($arg),*)
             }
         }
     };
-    (@meta [$gpl:literal] [$ns:literal] [$pin:literal] [$($docs:tt)*] [#[gpl] $($attrs:tt)*] $c:literal; $($rest:tt)*) => {
-        $crate::__lunar_export_native! { @meta ["GPL"] [$ns] [$pin] [$($docs)*] [$($attrs)*] $c; $($rest)* }
-    };
-    (@meta [$gpl:literal] [$ns:literal] [$pin:literal] [$($docs:tt)*] [#[namespace = $value:literal] $($attrs:tt)*] $c:literal; $($rest:tt)*) => {
-        $crate::__lunar_export_native! { @meta [$gpl] [$value] [$pin] [$($docs)*] [$($attrs)*] $c; $($rest)* }
-    };
-    (@meta [$gpl:literal] [$ns:literal] [$pin:literal] [$($docs:tt)*] [#[crc_pin = $value:literal] $($attrs:tt)*] $c:literal; $($rest:tt)*) => {
-        $crate::__lunar_export_native! { @meta [$gpl] [$ns] [$value] [$($docs)*] [$($attrs)*] $c; $($rest)* }
-    };
-    (@meta [$gpl:literal] [$ns:literal] [$pin:literal] [$($docs:tt)*] [] $c:literal; context: $ctx:ident, $($rest:tt)*) => {
-        $crate::__lunar_export_native! { @define [$gpl] [$ns] [$pin] [$($docs)*] $c; $ctx; $($rest)* }
-    };
-    (@meta [$gpl:literal] [$ns:literal] [$pin:literal] [$($docs:tt)*] [] $c:literal; $($rest:tt)*) => {
-        $crate::__lunar_export_native! { @define [$gpl] [$ns] [$pin] [$($docs)*] $c; 0; $($rest)* }
-    };
-    (@define [$gpl:literal] [$ns:literal] [$pin:literal] [$($docs:tt)*] $c:literal; $ctx:tt;
-     $vis:vis fn $name:ident ($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? $body:block) => {
+    (@define [$($gpl:literal)?] [$($ns:literal)?] [$($pin:literal)?] [$($cr:literal)?] [$($docs:tt)*] $ctx:tt; $all:tt
+     $vis:vis fn $name:ident ($($(#[c_type = $ct:literal])? $arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? $body:block) => {
         $($docs)*
         $vis fn $name($($arg: $ty),*) $(-> $ret)? $body
         const _: () = {
             #[export_name = concat!("__lunar_rs_", stringify!($name))]
             extern "C" fn bridge($($arg: <$ty as $crate::export::Argument>::Raw),*) $(-> $ret)? {
                 if !(true $(&& <$ty as $crate::export::Argument>::valid($arg))*) {
-                    $crate::hooks::warn_null(::kernel::c_str!(stringify!($name)));
+                    $crate::hooks::warn_null($crate::__c_str!(stringify!($name)));
                     return $crate::export::invalid_result();
                 }
                 let _scope = ();
@@ -294,11 +321,46 @@ macro_rules! __lunar_export_native {
                 unsafe { $name($(<$ty as $crate::export::Argument>::from_raw($arg, $ctx, &_scope)),*) }
             }
             const _: crate::__lunar_export_types::$name = bridge;
-            const TEXT: &str = concat!("LEX1\0", stringify!($name), "\0", $gpl, "\0", $ns, "\0", $c, "\0", $pin, "\0");
+            // The record: name, kind, namespace, pin and the signature as written, from which
+            // the build derives the C prototype again. Each parameter is \x1e, its #[c_type],
+            // \x1f and its Rust type; then \x1d, the #[c_return], \x1f and the return type.
+            const TEXT: &str = concat!(
+                "LEX2\0", stringify!($name), "\0", $($gpl,)? "\0", $($ns,)? "\0", $($pin,)? "\0",
+                $("\x1e", $($ct,)? "\x1f", stringify!($ty),)*
+                "\x1d", $($cr,)? "\x1f", $(stringify!($ret),)? "\0"
+            );
             #[used]
             #[link_section = ".rodata..lunar_export"]
             static RECORD: [u8; TEXT.len()] = $crate::export::record_bytes(TEXT);
         };
+    };
+    // No form matched: name the first reason, else let rustc report the syntax.
+    (@define $gpl:tt $ns:tt $pin:tt $cr:tt $docs:tt $ctx:tt; [$($all:tt)*] $($rest:tt)*) => {
+        $crate::__lunar_export_native! { @reject $($all)* }
+    };
+    (@reject $vis:vis $qualifier:ident fn $($rest:tt)*) => {
+        ::core::compile_error!("#[lunar::export]: native exports require a safe fn without qualifiers; a #[c_header] bridge takes unsafe fn");
+    };
+    (@reject $vis:vis fn $name:ident as $($rest:tt)*) => {
+        ::core::compile_error!("#[lunar::export]: native exports take no `as` name; a #[c_header] bridge takes one");
+    };
+    (@reject $vis:vis fn $name:ident ($($params:tt)*) $($rest:tt)*) => {
+        $crate::__lunar_export_native! { @params $($params)* }
+    };
+    (@reject $($rest:tt)*) => {
+        ::core::compile_error!("#[lunar::export]: a native export is [attributes] [context: CMD,] fn name(args) [-> R] with a body or => handler;");
+    };
+    (@params #[c_type = $value:literal] $($rest:tt)*) => {
+        $crate::__lunar_export_native! { @params $($rest)* }
+    };
+    (@params #[$($attr:tt)*] $($rest:tt)*) => {
+        ::core::compile_error!("#[lunar::export]: unsupported parameter attribute; a parameter takes #[c_type = \"..\"] only");
+    };
+    (@params $first:tt $($rest:tt)*) => {
+        $crate::__lunar_export_native! { @params $($rest)* }
+    };
+    (@params) => {
+        ::core::compile_error!("#[lunar::export]: a native export is [attributes] [context: CMD,] fn name(args) [-> R] with a body or => handler;");
     };
 }
 

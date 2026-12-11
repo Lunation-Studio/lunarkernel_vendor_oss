@@ -1,0 +1,5 @@
+[enable]
+title = "Stock zram driver fixes (mainline 6.19 to 7.4)"
+depends = {
+  all = ["MMU"],
+}

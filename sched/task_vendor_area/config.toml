@@ -1,0 +1,5 @@
+[enable]
+title = "Always reserve the whole task vendor area"
+depends = {
+  all = ["GKI_DYNAMIC_TASK_STRUCT_SIZE"],
+}

@@ -1,0 +1,5 @@
+[enable]
+title = "Transparent huge page and mTHP fixes (mainline 6.19 to 7.4)"
+depends = {
+  all = ["MMU"],
+}

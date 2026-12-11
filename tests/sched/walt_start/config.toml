@@ -1,10 +1,1 @@
 [enable]
-symbol = "LUNAR_TEST_SCHED_WALT_START"
-type = "bool"
-title = "Start of the built-in WALT"
-description = """
-Test only. A write to /proc/lunar_test_walt_start starts the built-in WALT
-through the kernel blocklist, as the first load of the stock sched-walt.ko
-does on a phone; the writer needs CAP_SYS_MODULE. Only for QEMU test
-profiles: do not build it for a phone.
-"""

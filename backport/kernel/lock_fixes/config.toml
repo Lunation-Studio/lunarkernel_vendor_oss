@@ -1,0 +1,5 @@
+[enable]
+title = "Locking, RCU and futex fixes (mainline 6.15 to 7.4)"
+depends = {
+  all = ["SMP"],
+}

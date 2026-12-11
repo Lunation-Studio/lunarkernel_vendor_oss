@@ -22,6 +22,21 @@ lunar_rust_helper_debugfs_create_file(const char *name, umode_t mode,
 }
 EXPORT_SYMBOL_GPL(lunar_rust_helper_debugfs_create_file);
 
+/* linux/platform_device.h */
+
+struct device *
+lunar_rust_helper_platform_device_dev(struct platform_device *pdev)
+{
+	return &pdev->dev;
+}
+EXPORT_SYMBOL_GPL(lunar_rust_helper_platform_device_dev);
+
+struct platform_device *lunar_rust_helper_to_platform_device(struct device *dev)
+{
+	return to_platform_device(dev);
+}
+EXPORT_SYMBOL_GPL(lunar_rust_helper_to_platform_device);
+
 /* linux/pwm.h */
 
 /*

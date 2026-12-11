@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 // Ported from ACK android17-6.18-2026-06_r75 (ca332eba048a) rust/kernel/time.rs.
-// Changes: Use lunar bindings and kernel ffi types; ignore examples.
+// Changes: Use lunar bindings and kernel ffi types; ignore examples; lunar's jiffies64() and
+// boot_ms(), and the bus and timer-list helpers of the 6.18-only lunar options.
 
 //! Time related primitives.
 //!
@@ -34,6 +35,25 @@ use core::ops;
 pub mod delay;
 #[path = "time/hrtimer.rs"]
 pub mod hrtimer;
+
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
+#[path = "time/bus.rs"]
+mod bus;
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_NETWORK)]
+#[path = "time/timer_list.rs"]
+mod timer_list;
+
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
+pub use bus::{
+    delay_micros,
+    tick_millis, //
+};
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_NETWORK)]
+pub use timer_list::{
+    Timer,
+    TimerKey,
+    TimerOwner, //
+};
 
 /// The number of nanoseconds per microsecond.
 pub const NSEC_PER_USEC: i64 = bindings::NSEC_PER_USEC as i64;
@@ -202,8 +222,9 @@ impl<C: ClockSource> Instant<C> {
         Self::now() - *self
     }
 
+    /// The clock's reading in nanoseconds (the C `ktime_t`), never negative.
     #[inline]
-    pub(crate) fn as_nanos(&self) -> i64 {
+    pub fn as_nanos(&self) -> i64 {
         self.inner
     }
 
@@ -493,4 +514,18 @@ pub fn jiffies64() -> u64 {
 /// 0. Not in NMI.
 pub fn boot_ms() -> u32 {
     (Instant::<BootTime>::now().as_nanos() / 1_000_000) as u32
+}
+
+/// Converts jiffies to milliseconds, truncated to 32 bits (C `jiffies_to_msecs()`).
+#[inline]
+pub fn jiffies_to_msecs(jiffies: Jiffies) -> Msecs {
+    // SAFETY: a pure conversion of its argument.
+    unsafe { bindings::jiffies_to_msecs(jiffies) }
+}
+
+/// The wall-clock time in seconds since the epoch (C `ktime_get_real_seconds()`). Any context.
+#[inline]
+pub fn real_seconds() -> i64 {
+    // SAFETY: the timekeeper read takes no lock and accepts any context.
+    unsafe { bindings::ktime_get_real_seconds() }
 }

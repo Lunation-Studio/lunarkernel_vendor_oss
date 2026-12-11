@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LunarKernel <lunarkernel@localhost>
+Date: Fri, 11 Dec 2026 02:00:00 +0900
+Subject: [PATCH] mm: page_io: add lunar_rvh_swap_write_direct
+
+A synchronous swap device (zram) completes a write inside
+submit_bio_wait(), but the bio still goes through the block layer:
+blkcg throttling and accounting, I/O statistics, the completion and
+the device's own bio walk, once per swapped folio. A storage engine
+behind such a device can store the folio directly instead.
+
+Give swap_writepage_bdev_sync() a restricted hook at the place of
+submit_bio_wait(). The folio is under writeback and unlocked, as for
+the bio. A handler that takes the write sets *handled and *err; the
+bio is then never submitted, so it is uninitialised to drop its blkg
+reference, and its status carries the error. Everything after stays
+on the core path: __end_swap_bio_write() re-dirties a folio that
+failed and ends writeback, and the swap counters were already counted
+before the hook; what submit_bio() would count (PGPGOUT, diskstats) is
+not. The sector passed includes get_start_sect(), as for
+android_rvh_swap_read_folio_bdev_sync. A handler that finds *handled
+already set leaves the call to the probe that took it.
+
+Without a handler the hook is a disabled static call and the bio is
+submitted as before. No structure, exported symbol or existing vendor
+hook changes.
+---
+ mm/page_io.c | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/mm/page_io.c b/mm/page_io.c
+index 4e8f1ad..5de27c3 100644
+--- a/mm/page_io.c
++++ b/mm/page_io.c
+@@ -29,6 +29,7 @@
+ 
+ #undef CREATE_TRACE_POINTS
+ #include <trace/hooks/mm.h>
++#include <trace/hooks/lunar.h>
+ #include <trace/hooks/vmscan.h>
+ 
+ static void __end_swap_bio_write(struct bio *bio)
+@@ -418,6 +419,8 @@ static void swap_writepage_bdev_sync(struct folio *folio,
+ {
+ 	struct bio_vec bv;
+ 	struct bio bio;
++	bool handled = false;
++	int err = 0;
+ 
+ 	bio_init(&bio, sis->bdev, &bv, 1, REQ_OP_WRITE | REQ_SWAP);
+ 	bio.bi_iter.bi_sector = swap_folio_sector(folio);
+@@ -430,7 +433,17 @@ static void swap_writepage_bdev_sync(struct folio *folio,
+ 	trace_android_vh_shrink_folio_lock_owner_clear(folio);
+ 	folio_unlock(folio);
+ 
+-	submit_bio_wait(&bio);
++	/* A handler may store the folio itself, in place of the bio. */
++	trace_lunar_rvh_swap_write_direct(sis->bdev,
++		bio.bi_iter.bi_sector + get_start_sect(sis->bdev), folio,
++		&err, &handled);
++	if (handled) {
++		bio.bi_status = errno_to_blk_status(err);
++		/* never submitted: drop its blkg reference here */
++		bio_uninit(&bio);
++	} else {
++		submit_bio_wait(&bio);
++	}
+ 	__end_swap_bio_write(&bio);
+ }
+ 

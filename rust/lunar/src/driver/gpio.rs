@@ -17,7 +17,6 @@ use core::{
     ptr::NonNull, //
 };
 use kernel::{
-    c_str,
     error::to_result,
     sync::Arc,
     types::ForeignOwnable, //
@@ -73,13 +72,13 @@ impl Line {
     }
 
     /// Looks up the numeric GPIO without taking ownership.
-    #[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+    #[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
     pub fn named_number(node: &DeviceNode<'_>, property: &CStr, index: i32) -> Result<u32> {
         Self::named_number_inner(node, property, index)
     }
 
     /// Requests a numeric GPIO with an explicit consumer name.
-    #[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+    #[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
     pub fn request_number(number: u32, label: &CStr) -> Result<Self> {
         Self::request_inner(number, label)
     }
@@ -87,14 +86,14 @@ impl Line {
     fn named_number_inner(node: &DeviceNode<'_>, property: &CStr, index: i32) -> Result<u32> {
         let number =
             // SAFETY: the OF node and terminated property name are live for the lookup.
-            unsafe { bindings::of_get_named_gpio(node.as_ptr(), property.as_char_ptr(), index) };
+            unsafe { bindings::of_get_named_gpio(node.as_ptr(), property.as_ptr().cast(), index) };
         to_result(number)?;
         Ok(number as u32)
     }
 
     fn request_inner(number: u32, label: &CStr) -> Result<Self> {
         // SAFETY: GPIO core validates the number and copies the consumer label.
-        to_result(unsafe { bindings::gpio_request(number, label.as_char_ptr()) })?;
+        to_result(unsafe { bindings::gpio_request(number, label.as_ptr().cast()) })?;
         // SAFETY: our successful request keeps the descriptor allocation live.
         let desc = unsafe { bindings::gpio_to_desc(number) };
         let Some(desc) = NonNull::new(desc) else {
@@ -126,7 +125,7 @@ impl Line {
                 device_raw(dev),
                 Some(release_managed),
                 reference,
-                c_str!("lunar_gpio_release").as_char_ptr(),
+                c"lunar_gpio_release".as_ptr().cast(),
             )
         };
         if let Err(error) = to_result(ret) {
@@ -241,7 +240,7 @@ pub struct GpioIrq {
     _line: Arc<Requested>,
 }
 
-#[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
 impl GpioIrq {
     /// The mapped native number for diagnostics.
     pub fn number(&self) -> u32 {

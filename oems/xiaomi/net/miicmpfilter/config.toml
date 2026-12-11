@@ -1,8 +1,5 @@
 [enable]
-symbol = "LUNAR_XIAOMI_MIICMPFILTER"
-type = "tristate"
 title = "Xiaomi ICMP unreachable notifications"
-description = "Send stock icmp_unreach notifications for WLAN IPv4 traffic."
 depends = {
   all = [
     "INET",
@@ -10,5 +7,5 @@ depends = {
   ],
 }
 select = {
-  force = ["LUNAR_RUST_NETWORK"],
+  force = ["LUNAR_RUST_LUNAR_NETWORK"],
 }

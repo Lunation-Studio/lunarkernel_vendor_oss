@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 //! CPQ policy objects and their block-cgroup and kernfs lifetime contracts.
 
-use super::{
-    allocate,
-    free,
-    layout::*,
-    with_lock, //
-};
-use crate::DEFAULT;
 use core::{
     cell::UnsafeCell,
     mem::MaybeUninit,
@@ -15,13 +8,9 @@ use core::{
         self,
         addr_of,
         NonNull, //
-    },
-    sync::atomic::{
-        AtomicU32,
-        Ordering::Relaxed, //
     }, //
 };
-use kernel::c_str;
+
 use lunar::ffi::{
     c_char,
     c_void, //
@@ -45,14 +34,32 @@ use lunar::{
     prelude::*, //
 };
 
-struct Cgroup {
-    level: AtomicU32,
-}
+use super::{
+    allocate,
+    free,
+    layout::*,
+    with_lock, //
+};
+use crate::{
+    cgroup::{
+        Cgroup,
+        Group, //
+    },
+    DEFAULT, //
+};
 
-struct Group {
-    device: AtomicU32,
-    effective: AtomicU32,
-}
+const PATH_LEN: usize = 256;
+
+type Show = unsafe extern "C" fn(*mut seq_file, *mut c_void) -> i32;
+
+type Write =
+    unsafe extern "C" fn(*mut kernfs_open_file, *mut c_char, usize, bindings::loff_t) -> isize;
+
+type WriteU64 = unsafe extern "C" fn(*mut cgroup_subsys_state, *mut cftype, u64) -> i32;
+
+// SAFETY: the C sentinel uses an empty name; the other zeroed fields are nullable pointers,
+// optional C function pointers, integer fields or kernel lockdep initialization storage.
+const EMPTY_FILE: cftype = unsafe { MaybeUninit::<cftype>::zeroed().assume_init() };
 
 #[repr(C)]
 struct Cpd {
@@ -66,6 +73,37 @@ struct Pd {
     state: NonNull<Group>,
 }
 
+struct Files<const N: usize>(UnsafeCell<[cftype; N]>);
+
+// SAFETY: only the registered policy exposes the writable array; cgroup core serializes updates.
+unsafe impl<const N: usize> Sync for Files<N> {}
+
+static LEGACY_FILES: Files<3> = Files(UnsafeCell::new([
+    file(b"cpq.level", legacy_show, None, Some(legacy_write)),
+    file(b"cpq.level_device", level_show, Some(level_write), None),
+    EMPTY_FILE,
+]));
+
+static DEFAULT_FILES: Files<2> = Files(UnsafeCell::new([
+    file(b"cpq.level", level_show, Some(level_write), None),
+    EMPTY_FILE,
+]));
+
+pub(super) static POLICY: policy::Policy = policy::Policy::new(bindings::blkcg_policy {
+    plid: 0,
+    dfl_cftypes: DEFAULT_FILES.0.get().cast(),
+    legacy_cftypes: LEGACY_FILES.0.get().cast(),
+    cpd_alloc_fn: Some(cpd_alloc),
+    cpd_free_fn: Some(cpd_free),
+    pd_alloc_fn: Some(pd_alloc),
+    pd_init_fn: Some(pd_init),
+    pd_online_fn: None,
+    pd_offline_fn: None,
+    pd_free_fn: Some(pd_free),
+    pd_reset_stats_fn: None,
+    pd_stat_fn: None,
+});
+
 // The block core writes these prefixes before calling any consumer. The prefixes contain only
 // pointers and scalars, so their zero values are valid before those writes.
 unsafe extern "C" fn cpd_alloc(flags: bindings::gfp_t) -> *mut blkcg_policy_data {
@@ -76,13 +114,7 @@ unsafe extern "C" fn cpd_alloc(flags: bindings::gfp_t) -> *mut blkcg_policy_data
         ) else {
             return ptr::null_mut();
         };
-        let Some(state) = allocate(
-            Cgroup {
-                level: AtomicU32::new(DEFAULT),
-            },
-            flags,
-            -1,
-        ) else {
+        let Some(state) = allocate(Cgroup::new(), flags, -1) else {
             bindings::kfree(raw.as_ptr().cast());
             return ptr::null_mut();
         };
@@ -120,14 +152,7 @@ unsafe extern "C" fn pd_alloc(
         ) else {
             return ptr::null_mut();
         };
-        let Some(state) = allocate(
-            Group {
-                device: AtomicU32::new(DEFAULT),
-                effective: AtomicU32::new(DEFAULT),
-            },
-            flags,
-            node,
-        ) else {
+        let Some(state) = allocate(Group::new(), flags, node) else {
             bindings::kfree(raw.as_ptr().cast());
             return ptr::null_mut();
         };
@@ -179,10 +204,8 @@ unsafe fn group<'a>(blkg: *mut blkcg_gq) -> Option<&'a Group> {
 pub(super) unsafe fn bio_level(bio: Bio<'_>) -> Option<u32> {
     // SAFETY: bio_uninit releases the blkg reference only after the bio drains. Deactivation
     // separately waits for the request's queue-use pin before freeing this policy's pd.
-    unsafe { group((*bio.as_ptr()).bi_blkg).map(|group| group.effective.load(Relaxed)) }
+    unsafe { group((*bio.as_ptr()).bi_blkg).map(Group::effective) }
 }
-
-const PATH_LEN: usize = 256;
 
 /// The caller pins kn (or supplies null) and holds exclusive path storage until using the result.
 unsafe fn basename(
@@ -207,10 +230,10 @@ unsafe fn basename(
     }
 }
 
-pub(super) fn cpuset_name(output: &mut [u8; 11]) -> bool {
+pub(crate) fn cpuset_name(output: &mut [u8; 11]) -> bool {
     let mut path = MaybeUninit::uninit();
     let guard = lunar::sync::rcu::read_lock();
-    let current = kernel::current!().as_ptr();
+    let current = lunar::task::current().as_ptr();
     // SAFETY: current is live; the read-side section pins its css_set and cgroup. The
     // basename helper copies the potentially renamed name while holding kernfs protection.
     let name = unsafe {
@@ -256,40 +279,30 @@ unsafe extern "C" fn pd_init(base: *mut blkg_policy_data) {
             .map_or(ptr::null_mut(), |cg| (*cg.as_ptr()).kn);
         (group, cgroup(cg), basename(kn, &mut path))
     };
-    let level = if name.is_null() {
-        cpd.map_or(DEFAULT, |cpd| cpd.level.load(Relaxed))
+    let name = if name.is_null() {
+        None
     } else {
         // SAFETY: this name points into the terminated stack path from basename.
-        let name = unsafe { kernel::str::CStr::from_char_ptr(name) };
-        crate::name_level(name)
+        Some(unsafe { lunar::str::CStr::from_ptr(name.cast()) })
     };
-    group.effective.store(level, Relaxed);
-    if !name.is_null() {
-        if let Some(cpd) = cpd {
-            cpd.level.store(level, Relaxed);
-        }
-    }
-    group.device.store(DEFAULT, Relaxed);
+    group.init(cpd, name);
 }
 
 /// The kernfs operation must retain the io CSS and exclude policy unregistration.
 unsafe fn set_default(cg: *mut blkcg, value: u64) -> Result {
     // SAFETY: kernfs retains the cgroup and policy until this callback returns.
     let cpd = unsafe { cgroup(cg) }.ok_or(ENODEV)?;
-    if value > 4 {
-        return Err(ERANGE);
-    }
+    let value = crate::cgroup::default_level(value)?;
     // SAFETY: cg is non-null after the positive cpd lookup. blkcg->lock protects its hlist
     // and each pd against deactivation; deferred free only touches entries off this list.
     unsafe {
         with_lock(cg.byte_add(CG_LOCK).cast(), || {
-            cpd.level.store(value as u32, Relaxed);
+            cpd.set_level(value);
             let mut node = (*cg.byte_add(CG_LIST).cast::<bindings::hlist_head>()).first;
             while !node.is_null() {
                 let blkg = node.byte_sub(BLKG_NODE).cast();
                 if let Some(group) = group(blkg) {
-                    group.device.store(DEFAULT, Relaxed);
-                    group.effective.store(value as u32, Relaxed);
+                    group.reset(value);
                 }
                 node = (*node).next;
             }
@@ -301,11 +314,9 @@ unsafe fn set_default(cg: *mut blkcg, value: u64) -> Result {
 unsafe extern "C" fn prfill(sf: *mut seq_file, pd: *mut blkg_policy_data, _: i32) -> u64 {
     // SAFETY: blkcg_print_blkgs holds the queue lock for the active policy and valid seq_file.
     unsafe {
-        let device = (*pd.cast::<Pd>()).state.as_ref().device.load(Relaxed);
-        if device == DEFAULT {
-            0
-        } else {
-            bindings::__blkg_prfill_u64(sf, pd, device.into())
+        match (*pd.cast::<Pd>()).state.as_ref().device() {
+            None => 0,
+            Some(device) => bindings::__blkg_prfill_u64(sf, pd, device.into()),
         }
     }
 }
@@ -319,16 +330,8 @@ unsafe fn show(sf: *mut seq_file, legacy: bool) -> Result {
         if cpd.is_none() && !legacy {
             return Err(ENODEV);
         }
-        let format = if legacy {
-            c_str!("%u\n")
-        } else {
-            c_str!("default %u\n")
-        };
-        bindings::seq_printf(
-            sf,
-            format.as_char_ptr(),
-            cpd.map_or(0, |cpd| cpd.level.load(Relaxed)),
-        );
+        let format = if legacy { c"%u\n" } else { c"default %u\n" };
+        bindings::seq_printf(sf, format.as_ptr().cast(), cpd.map_or(0, Cgroup::level));
         if !legacy {
             bindings::blkcg_print_blkgs(sf, cg, Some(prfill), POLICY.as_ptr(), 0, false);
         }
@@ -371,7 +374,7 @@ unsafe extern "C" fn level_write(
         if end.read() == 0
             || bindings::sscanf(
                 text,
-                c_str!("default %llu").as_char_ptr(),
+                c"default %llu".as_ptr().cast(),
                 &mut value as *mut u64,
             ) == 1
         {
@@ -392,11 +395,12 @@ unsafe fn write_device(cg: *mut blkcg, text: *mut c_char, value: &mut u64) -> Re
     let body = conf.body();
     // SAFETY: successful prep sets body to a terminated suffix of the exclusive kernfs input.
     unsafe {
-        if bindings::sscanf(body, c_str!("%llu").as_char_ptr(), value as *mut u64) == 1 {
+        if bindings::sscanf(body, c"%llu".as_ptr().cast(), value as *mut u64) == 1 {
             if *value == 0 && bindings::strim(body).read() != b'0' as c_char {
                 return Err(ERANGE);
             }
-        } else if kernel::str::CStr::from_char_ptr(bindings::strim(body)).as_bytes() == b"default" {
+        } else if lunar::str::CStr::from_ptr(bindings::strim(body).cast()).to_bytes() == b"default"
+        {
             *value = DEFAULT.into();
         } else {
             return Err(EINVAL);
@@ -404,25 +408,8 @@ unsafe fn write_device(cg: *mut blkcg, text: *mut c_char, value: &mut u64) -> Re
     }
     // SAFETY: successful prep keeps the queue lock, which excludes pd removal until drop(conf).
     let group = unsafe { group(conf.group()) }.ok_or(ENODEV)?;
-    if *value >= 6 {
-        return Err(ERANGE);
-    }
-    group.device.store(*value as u32, Relaxed);
-    let effective = if *value == DEFAULT.into() {
-        group.effective.load(Relaxed)
-    } else {
-        *value as u32
-    };
-    group.effective.store(effective & 0xffff, Relaxed);
-    Ok(())
+    group.set_device(*value)
 }
-
-type Show = unsafe extern "C" fn(*mut seq_file, *mut c_void) -> i32;
-
-type Write =
-    unsafe extern "C" fn(*mut kernfs_open_file, *mut c_char, usize, bindings::loff_t) -> isize;
-
-type WriteU64 = unsafe extern "C" fn(*mut cgroup_subsys_state, *mut cftype, u64) -> i32;
 
 const fn file(
     name: &[u8],
@@ -442,41 +429,6 @@ const fn file(
     file.write_u64 = write_u64;
     file
 }
-
-// SAFETY: the C sentinel uses an empty name; the other zeroed fields are nullable pointers,
-// optional C function pointers, integer fields or kernel lockdep initialization storage.
-const EMPTY_FILE: cftype = unsafe { MaybeUninit::<cftype>::zeroed().assume_init() };
-
-struct Files<const N: usize>(UnsafeCell<[cftype; N]>);
-
-// SAFETY: only the registered policy exposes the writable array; cgroup core serializes updates.
-unsafe impl<const N: usize> Sync for Files<N> {}
-
-static LEGACY_FILES: Files<3> = Files(UnsafeCell::new([
-    file(b"cpq.level", legacy_show, None, Some(legacy_write)),
-    file(b"cpq.level_device", level_show, Some(level_write), None),
-    EMPTY_FILE,
-]));
-
-static DEFAULT_FILES: Files<2> = Files(UnsafeCell::new([
-    file(b"cpq.level", level_show, Some(level_write), None),
-    EMPTY_FILE,
-]));
-
-pub(super) static POLICY: policy::Policy = policy::Policy::new(bindings::blkcg_policy {
-    plid: 0,
-    dfl_cftypes: DEFAULT_FILES.0.get().cast(),
-    legacy_cftypes: LEGACY_FILES.0.get().cast(),
-    cpd_alloc_fn: Some(cpd_alloc),
-    cpd_free_fn: Some(cpd_free),
-    pd_alloc_fn: Some(pd_alloc),
-    pd_init_fn: Some(pd_init),
-    pd_online_fn: None,
-    pd_offline_fn: None,
-    pd_free_fn: Some(pd_free),
-    pd_reset_stats_fn: None,
-    pd_stat_fn: None,
-});
 
 pub(crate) fn register_policy() -> Result<policy::Registration> {
     // SAFETY: only module init publishes these native callbacks and writable file arrays.

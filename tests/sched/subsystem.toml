@@ -1,4 +1,4 @@
-description = """
-Test fixtures for the scheduler features under kernel/sched/. Only test profiles use them.
-"""
 title = "Scheduler tests"
+description = """
+Test fixtures for the scheduler features under sched/. Only test profiles use them.
+"""

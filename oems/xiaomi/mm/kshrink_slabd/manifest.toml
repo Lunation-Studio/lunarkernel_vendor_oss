@@ -1,22 +1,9 @@
 name = "Xiaomi asynchronous slab shrinking (Rust)"
-authors = ["LunarKernel Developers"]
-description = """
-Rust rewrite of Xiaomi kshrink_slabd on the lunar crate. The first slab
-shrink after a quiet interval goes to a kernel thread. The default
-rule (popsicle stock) also bypasses shrinking for foreground direct reclaim.
-The optional policy_affinity rule (aurora stock) sets affinity from CPU
-frequency policies.
-"""
-schema = 2
 visibility = "public"
-
-[license]
-spdx = "GPL-2.0"
 
 [origin]
 kind = "reverse"
 basis = ["popsicle OS4.0.0.44 vendor_boot kshrink_slabd.ko (sha256 c52fa2c6…36de)"]
-vendor = "xiaomi"
 
 [support]
 branches = [
@@ -30,9 +17,8 @@ modes = [
   "module",
 ]
 
-[relations]
-replaces_modules = ["kshrink_slabd"]
-requires = ["rust/lunar"]
+[stock]
+replaces = true
 
 [preset]
-enable = "y"
+enable = true

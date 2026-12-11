@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 // Ported from ACK android17-6.18-2026-06_r75 (ca332eba048a) rust/kernel/cpumask.rs.
-// Changes: lunar bindings/helpers, local CpuId port, KBox allocation (r73 Flags::as_raw is private).
+// Changes: lunar bindings/helpers, the C mask operations through crate::compat (lunar's helpers on
+// 6.12), local CpuId port, KBox allocation (r73 Flags::as_raw is private).
 
 //! CPU Mask abstractions.
 //!
@@ -21,9 +22,25 @@ mod cpuid;
 
 pub use cpuid::CpuId;
 
+#[path = "cpumask/global.rs"]
+mod global;
+#[path = "cpumask/ops.rs"]
+mod ops;
 #[path = "cpumask/stack.rs"]
 mod stack;
 
+pub use crate::compat::cpumask_copy as copy_raw;
+pub use global::{
+    active,
+    online,
+    possible,
+    present,
+    Static, //
+};
+pub use ops::{
+    intersects,
+    Iter, //
+};
 pub use stack::StackCpumask;
 
 #[cfg(CONFIG_CPUMASK_OFFSTACK)]
@@ -116,7 +133,7 @@ impl Cpumask {
     #[inline]
     pub fn set(&mut self, cpu: CpuId) {
         // SAFETY: By the type invariant, `self.as_raw` is a valid argument to `__cpumask_set_cpu`.
-        unsafe { bindings::shim_cpumask_set(u32::from(cpu), self.as_raw()) };
+        unsafe { crate::compat::mask::set(u32::from(cpu), self.as_raw()) };
     }
 
     /// Clear `cpu` in the cpumask.
@@ -128,7 +145,7 @@ impl Cpumask {
     pub fn clear(&mut self, cpu: CpuId) {
         // SAFETY: By the type invariant, `self.as_raw` is a valid argument to
         // `__cpumask_clear_cpu`.
-        unsafe { bindings::shim_cpumask_clear(i32::from(cpu), self.as_raw()) };
+        unsafe { crate::compat::mask::clear(i32::from(cpu), self.as_raw()) };
     }
 
     /// Test `cpu` in the cpumask.
@@ -137,7 +154,7 @@ impl Cpumask {
     #[inline]
     pub fn test(&self, cpu: CpuId) -> bool {
         // SAFETY: By the type invariant, `self.as_raw` is a valid argument to `cpumask_test_cpu`.
-        unsafe { bindings::shim_cpumask_test(i32::from(cpu), self.as_raw()) }
+        unsafe { crate::compat::mask::test(i32::from(cpu), self.as_raw()) }
     }
 
     /// Set all CPUs in the cpumask.
@@ -146,7 +163,7 @@ impl Cpumask {
     #[inline]
     pub fn setall(&mut self) {
         // SAFETY: By the type invariant, `self.as_raw` is a valid argument to `cpumask_setall`.
-        unsafe { bindings::shim_cpumask_setall(self.as_raw()) };
+        unsafe { crate::compat::mask::setall(self.as_raw()) };
     }
 
     /// Checks if cpumask is empty.
@@ -155,7 +172,7 @@ impl Cpumask {
     #[inline]
     pub fn empty(&self) -> bool {
         // SAFETY: By the type invariant, `self.as_raw` is a valid argument to `cpumask_empty`.
-        unsafe { bindings::shim_cpumask_empty(self.as_raw()) }
+        unsafe { crate::compat::mask::empty(self.as_raw()) }
     }
 
     /// Checks if cpumask is full.
@@ -164,7 +181,7 @@ impl Cpumask {
     #[inline]
     pub fn full(&self) -> bool {
         // SAFETY: By the type invariant, `self.as_raw` is a valid argument to `cpumask_full`.
-        unsafe { bindings::shim_cpumask_full(self.as_raw()) }
+        unsafe { crate::compat::mask::full(self.as_raw()) }
     }
 
     /// Get weight of the cpumask.
@@ -173,7 +190,7 @@ impl Cpumask {
     #[inline]
     pub fn weight(&self) -> u32 {
         // SAFETY: By the type invariant, `self.as_raw` is a valid argument to `cpumask_weight`.
-        unsafe { bindings::shim_cpumask_weight(self.as_raw()) }
+        unsafe { crate::compat::mask::weight(self.as_raw()) }
     }
 
     /// Copy cpumask.
@@ -182,7 +199,7 @@ impl Cpumask {
     #[inline]
     pub fn copy(&self, dstp: &mut Self) {
         // SAFETY: By the type invariant, `Self::as_raw` is a valid argument to `cpumask_copy`.
-        unsafe { bindings::shim_cpumask_copy(dstp.as_raw(), self.as_raw()) };
+        unsafe { crate::compat::mask::copy(dstp.as_raw(), self.as_raw()) };
     }
 }
 
@@ -352,7 +369,7 @@ impl Drop for CpumaskVar {
         #[cfg(CONFIG_CPUMASK_OFFSTACK)]
         // SAFETY: By the type invariant, `self.as_raw` is a valid argument to `free_cpumask_var`.
         unsafe {
-            bindings::shim_cpumask_free(self.as_raw())
+            crate::compat::mask::free(self.as_raw())
         };
     }
 }

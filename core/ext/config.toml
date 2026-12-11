@@ -1,13 +1,1 @@
 [enable]
-symbol = "LUNAR_CORE_EXT"
-type = "bool"
-title = "Extension areas of tasks, processes and run queues"
-description = """
-Grow the task_struct and signal_struct slab objects past the stock
-layout and add a per-CPU block, so that LunarKernel features can keep
-per-task, per-process and per-CPU state there. The areas are the ones
-that the selected features declare; with none declared, the objects
-keep their stock size.
-
-If unsure, say N.
-"""

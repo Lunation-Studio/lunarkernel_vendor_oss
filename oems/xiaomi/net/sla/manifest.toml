@@ -1,11 +1,5 @@
 name = "Xiaomi SLA statistics (Rust)"
-authors = ["LunarKernel Developers"]
-description = "Collect Xiaomi SLA packet statistics and VoIP endpoint state."
-schema = 2
 visibility = "public"
-
-[license]
-spdx = "GPL-2.0-only"
 
 [origin]
 kind = "reverse"
@@ -13,7 +7,6 @@ basis = [
   "aurora OS3.0.305.0 sla.ko",
   "MiCode dijun-v-oss@0b42621 mi_net/slm",
 ]
-vendor = "xiaomi"
 
 [support]
 branches = ["android17-6.18"]
@@ -22,9 +15,8 @@ modes = [
   "module",
 ]
 
-[relations]
-replaces_modules = ["sla"]
-requires = ["rust/lunar"]
+[stock]
+replaces = true
 
 [abi]
 proc = [
@@ -36,4 +28,4 @@ proc = [
 # init_net IPv4 PRE_ROUTING at -198 and POST_ROUTING at INT_MAX.
 
 [preset]
-enable = "y"
+enable = true

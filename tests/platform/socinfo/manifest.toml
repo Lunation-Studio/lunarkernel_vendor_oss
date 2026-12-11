@@ -1,0 +1,20 @@
+name = "Stand-in for the Qualcomm socinfo module"
+authors = ["LunarKernel Developers"]
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["module"]
+
+[abi]
+# Test interface only: no product profile selects this fixture. Its C export
+# socinfo_get_id_string (EXPORT_SYMBOL, the stock prototype and CRC) is not
+# listed in exports, which holds Rust and glue exports only.
+
+[preset]
+enable = "m"

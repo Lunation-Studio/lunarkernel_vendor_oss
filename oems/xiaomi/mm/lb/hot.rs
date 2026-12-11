@@ -99,6 +99,17 @@ impl Hot {
     };
 }
 
+#[derive(Clone, Copy)]
+struct Row {
+    uid: u32,
+    pid: u32,
+    ranges: usize,
+    anon_pages: u64,
+    file_pages: u64,
+    advised: u64,
+    active: bool,
+}
+
 pub(super) fn prepare() -> Result {
     let records = KVec::with_capacity(MAX_RECORDS, GFP_KERNEL)?;
     HOT.lock().records = records;
@@ -264,17 +275,6 @@ pub(super) fn interrupt(app: App) -> Result {
         return Err(ENOENT);
     }
     Ok(())
-}
-
-#[derive(Clone, Copy)]
-struct Row {
-    uid: u32,
-    pid: u32,
-    ranges: usize,
-    anon_pages: u64,
-    file_pages: u64,
-    advised: u64,
-    active: bool,
 }
 
 pub(super) fn show(out: &mut impl Write) -> Result {

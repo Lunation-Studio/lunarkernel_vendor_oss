@@ -1,0 +1,2 @@
+1 module group checks failed (details in module-groups.json):
+  wlan on s: CRC (hwid source): hwid: stock export hwid_y is missing from the recomputed source

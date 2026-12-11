@@ -1,14 +1,4 @@
-object = [
-  {
-    name = "lb",
-    sources = [
-      "lb_main.rs",
-      "ffi/native.c",
-    ],
-    when = "enable",
-  },
-]
-
 [rust]
-extern = ["lunar"]
-ffi = ["ffi/"]
+bindgen = {
+  allowlist_file = ["pages.h"],
+}

@@ -15,7 +15,7 @@ use core::ptr::NonNull;
 /// [`find`](Self::find) and the drop take the kernel's UID hash lock (`spin_lock_irqsave()`), so
 /// neither may run in NMI context, nor, with `PREEMPT_RT`, in hard interrupt context or under a
 /// raw spinlock such as the run-queue lock. A task's final free meets this, so a value that the
-/// task owns through [`task_ext!`](crate::core::ext::task_ext) may hold a `UserRef`.
+/// task owns through `lunar_core::task_ext!` may hold a `UserRef`.
 ///
 /// ```ignore
 /// use lunar::task::UserRef;

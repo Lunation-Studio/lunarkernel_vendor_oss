@@ -1,0 +1,43 @@
+# Trimmed rustc-android 1.82.0.p2 llvm-dwarfdump format; offsets are fixture-local.
+0x00000000: Compile Unit: length = 0x100, format = DWARF32, version = 0x0005, unit_type = DW_UT_compile, abbr_offset = 0, addr_size = 0x08
+0x0000000c: DW_TAG_compile_unit
+              DW_AT_language (DW_LANG_Rust)
+0x00000010:   DW_TAG_subprogram
+                DW_AT_linkage_name ("lunar_rust_vh_test")
+                DW_AT_name ("trampoline")
+0x00000011:     DW_TAG_formal_parameter
+                  DW_AT_type (0x30 "core::ffi::c_void *")
+0x00000012:     DW_TAG_formal_parameter
+                  DW_AT_type (0x40 "bindings::bindings_raw::seq_file *")
+0x00000013:     DW_TAG_formal_parameter
+                  DW_AT_type (0x50 "i32")
+0x00000014:     DW_TAG_formal_parameter
+                  DW_AT_type (0x70 "unsafe extern C fn(i32) -> i32 *")
+0x00000015:     NULL
+0x00000030:   DW_TAG_pointer_type
+                DW_AT_byte_size (0x08)
+                DW_AT_type (0x35 "core::ffi::c_void")
+0x00000035:   DW_TAG_enumeration_type
+                DW_AT_name ("c_void")
+                DW_AT_byte_size (0x01)
+0x00000040:   DW_TAG_pointer_type
+                DW_AT_byte_size (0x08)
+                DW_AT_type (0x45 "bindings::bindings_raw::seq_file")
+0x00000045:   DW_TAG_structure_type
+                DW_AT_name ("seq_file")
+0x00000050:   DW_TAG_base_type
+                DW_AT_name ("i32")
+                DW_AT_byte_size (0x04)
+                DW_AT_encoding (DW_ATE_signed)
+0x00000060:   DW_TAG_base_type
+                DW_AT_name ("u64")
+                DW_AT_byte_size (0x08)
+                DW_AT_encoding (DW_ATE_unsigned)
+0x00000070:   DW_TAG_pointer_type
+                DW_AT_byte_size (0x08)
+                DW_AT_type (0x80 "unsafe extern C fn(i32) -> i32")
+0x00000080:   DW_TAG_subroutine_type
+                DW_AT_type (0x50 "i32")
+0x00000081:     DW_TAG_formal_parameter
+                  DW_AT_type (0x50 "i32 callback parameter")
+0x00000082:     NULL

@@ -2,14 +2,18 @@
 //! r73-only private workqueue flags and arm64 kprobe argument registers.
 #![allow(unsafe_code)]
 
-use kernel::c_str;
-
-use kernel::prelude::*;
+use lunar::prelude::*;
 
 use lunar::{
     bindings,
     workqueue::Workqueue, //
 };
+
+const FLAGS_OFFSET: usize = (core::mem::size_of::<WorkqueuePrefix>() + 63) & !63;
+
+// r73 GKI's default SYSFS, non-LOCKDEP layout is independently checked by mihw_harness.
+#[cfg(all(CONFIG_SYSFS, not(CONFIG_LOCKDEP)))]
+const _: () = assert!(FLAGS_OFFSET == 256);
 
 #[repr(C)]
 struct WorkqueuePrefix {
@@ -45,19 +49,6 @@ struct WorkqueuePrefix {
     rcu: bindings::callback_head,
 }
 
-const FLAGS_OFFSET: usize = (core::mem::size_of::<WorkqueuePrefix>() + 63) & !63;
-
-// r73 GKI's default SYSFS, non-LOCKDEP layout is independently checked by mihw_harness.
-#[cfg(all(CONFIG_SYSFS, not(CONFIG_LOCKDEP)))]
-const _: () = assert!(FLAGS_OFFSET == 256);
-
-/// Samples the private workqueue flags word.
-pub(super) fn flags(queue: &Workqueue) -> u32 {
-    // SAFETY: r73's private layout has flags after this exact prefix, aligned to its 64-byte
-    // SMP cache line. The hook retains the workqueue during allocation; this is a shared load.
-    unsafe { bindings::shim_read_uint(queue.as_ptr().cast::<u8>().add(FLAGS_OFFSET).cast()) }
-}
-
 /// Owns the workqueue allocation kprobe.
 pub(super) struct AllocProbe {
     probe: KBox<bindings::kprobe>,
@@ -79,10 +70,10 @@ impl AllocProbe {
             unsafe { core::mem::zeroed::<bindings::kprobe>() },
             GFP_KERNEL,
         )?;
-        probe.symbol_name = c_str!("alloc_workqueue").as_char_ptr();
+        probe.symbol_name = c"alloc_workqueue".as_ptr().cast();
         probe.pre_handler = Some(pre);
         // SAFETY: the box's address remains fixed until matching unregister in Drop.
-        kernel::error::to_result(unsafe { bindings::register_kprobe(&mut *probe) })?;
+        lunar::error::to_result(unsafe { bindings::register_kprobe(&mut *probe) })?;
         Ok(Self { probe })
     }
 }
@@ -94,6 +85,13 @@ impl Drop for AllocProbe {
     }
 }
 
+/// Samples the private workqueue flags word.
+pub(super) fn flags(queue: &Workqueue) -> u32 {
+    // SAFETY: r73's private layout has flags after this exact prefix, aligned to its 64-byte
+    // SMP cache line. The hook retains the workqueue during allocation; this is a shared load.
+    unsafe { bindings::shim_read_uint(queue.as_ptr().cast::<u8>().add(FLAGS_OFFSET).cast()) }
+}
+
 unsafe extern "C" fn pre(_: *mut bindings::kprobe, regs: *mut bindings::pt_regs) -> i32 {
     // SAFETY: kprobes passes the current arm64 register frame. alloc_workqueue's first
     // argument is a live terminated kernel string (or NULL), second is the full flags register.
@@ -102,8 +100,8 @@ unsafe extern "C" fn pre(_: *mut bindings::kprobe, regs: *mut bindings::pt_regs)
         let registers = core::ptr::addr_of_mut!((*regs).__bindgen_anon_1.user_regs.regs);
         let format = (*registers)[0] as *const lunar::ffi::c_char;
         if !format.is_null() {
-            let name = kernel::str::CStr::from_char_ptr(format);
-            (*registers)[1] = super::probe_flags(name.as_bytes(), (*registers)[1]);
+            let name = lunar::str::CStr::from_ptr(format.cast());
+            (*registers)[1] = super::probe_flags(name.to_bytes(), (*registers)[1]);
         }
     }
     0

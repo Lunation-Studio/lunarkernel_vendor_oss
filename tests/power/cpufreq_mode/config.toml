@@ -1,0 +1,4 @@
+[enable]
+depends = {
+  all = ["CPU_FREQ"],
+}

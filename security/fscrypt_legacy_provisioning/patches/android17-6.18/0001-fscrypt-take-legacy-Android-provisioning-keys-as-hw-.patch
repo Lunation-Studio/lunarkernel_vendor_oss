@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cloud_Yun <yunfeng66645@gmail.com>
+Date: Sun, 15 Nov 2026 12:00:00 +0900
+Subject: [PATCH] fscrypt: take legacy Android provisioning keys as hw-wrapped
+
+Android 14 and older vold add a hardware-wrapped key to the session
+keyring as an "fscrypt-provisioning" key whose payload flag (then
+__reserved) is 0; the android14-6.1 kernel sized the key against
+FSCRYPT_MAX_ANY_KEY_SIZE and did not compare flags on use. 6.18 reads
+the zero flag as a raw key of at most 64 bytes, so the wrapped key
+gets EINVAL, vold fails "Install per boot key" and init restarts into
+recovery (aurora, stock Android 14).
+
+With CONFIG_LUNAR_SECURITY_FSCRYPT_LEGACY_PROVISIONING, take a zero-flag key
+longer than FSCRYPT_MAX_RAW_KEY_SIZE as hardware-wrapped and store it
+with FSCRYPT_ADD_KEY_FLAG_HW_WRAPPED, so that get_keyring_key() matches
+it with that vold's FS_IOC_ADD_ENCRYPTION_KEY, which sets the flag
+through the original Android __flags field. Only payloads rejected
+before change meaning.
+---
+diff --git a/fs/crypto/keyring.c b/fs/crypto/keyring.c
+--- a/fs/crypto/keyring.c
++++ b/fs/crypto/keyring.c
+@@ -619,24 +619,41 @@
+ static int fscrypt_provisioning_key_preparse(struct key_preparsed_payload *prep)
+ {
+ 	const struct fscrypt_provisioning_key_payload *payload = prep->data;
++	struct fscrypt_provisioning_key_payload *copy;
++	u32 flags;
+ 
+ 	if (prep->datalen < sizeof(*payload))
+ 		return -EINVAL;
+ 
+-	if (!fscrypt_valid_key_size(prep->datalen - sizeof(*payload),
+-				    payload->flags))
++	flags = payload->flags;
++#ifdef CONFIG_LUNAR_SECURITY_FSCRYPT_LEGACY_PROVISIONING
++	/*
++	 * Android 14 and older vold leave this field (then __reserved) at 0
++	 * for a hardware-wrapped key, and the Android kernels of that time
++	 * sized the key against the wrapped-key limit.  A zero-flag key longer
++	 * than any raw key can only be such a key: take it as hardware-wrapped,
++	 * which is also what that vold's FS_IOC_ADD_ENCRYPTION_KEY says
++	 * through the original Android flag.
++	 */
++	if (!flags && prep->datalen - sizeof(*payload) > FSCRYPT_MAX_RAW_KEY_SIZE)
++		flags = FSCRYPT_ADD_KEY_FLAG_HW_WRAPPED;
++#endif
++
++	if (!fscrypt_valid_key_size(prep->datalen - sizeof(*payload), flags))
+ 		return -EINVAL;
+ 
+ 	if (payload->type != FSCRYPT_KEY_SPEC_TYPE_DESCRIPTOR &&
+ 	    payload->type != FSCRYPT_KEY_SPEC_TYPE_IDENTIFIER)
+ 		return -EINVAL;
+ 
+-	if (payload->flags & ~FSCRYPT_ADD_KEY_FLAG_HW_WRAPPED)
++	if (flags & ~FSCRYPT_ADD_KEY_FLAG_HW_WRAPPED)
+ 		return -EINVAL;
+ 
+-	prep->payload.data[0] = kmemdup(payload, prep->datalen, GFP_KERNEL);
+-	if (!prep->payload.data[0])
++	copy = kmemdup(payload, prep->datalen, GFP_KERNEL);
++	if (!copy)
+ 		return -ENOMEM;
++	copy->flags = flags;
++	prep->payload.data[0] = copy;
+ 
+ 	prep->quotalen = prep->datalen;
+ 	return 0;
+-- 
+2.43.0

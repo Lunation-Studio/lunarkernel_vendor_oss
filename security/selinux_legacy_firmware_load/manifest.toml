@@ -1,0 +1,20 @@
+# vendor: security/selinux_legacy_firmware_load/manifest.toml
+
+name = "SELinux firmware loads under an older policy"
+authors = ["LunarKernel Developers"]
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[boot]
+# The condition is the stock kernel branch, not the Android version of the system image:
+# a stock kernel on android14-6.1 comes with a frozen vendor and vendor_boot user space
+# that loads firmware the old way, under a policy without firmware_load, whatever the
+# system image is.
+stock_branches = ["android14-6.1"]
+
+[preset]
+enable = true

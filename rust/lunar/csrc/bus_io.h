@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0 */
-#ifndef _LUNAR_BUS_IO_H
-#define _LUNAR_BUS_IO_H
+#ifndef LUNAR_RUST_LUNAR_CSRC_BUS_IO_H
+#define LUNAR_RUST_LUNAR_CSRC_BUS_IO_H
 
 #include <linux/spi/spi.h>
 

@@ -15,22 +15,14 @@ use lunar::{
 
 use crate::protocol;
 
+// Stock spells the redundant mode this way.
+const NAMES: [(&[u8], Mode); 1] = [(b"redudancy".as_slice(), Mode::Redundancy)];
+
 /// A forwarding mode selected through generic netlink.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mode {
     /// Sends each frame on every port and drops duplicates on receive.
     Redundancy,
-}
-
-// Stock spells the redundant mode this way.
-const NAMES: [(&[u8], Mode); 1] = [(b"redudancy".as_slice(), Mode::Redundancy)];
-
-// Stock keeps one sequence counter and one duplicate window for all links.
-static RED: StaticSpin<protocol::Redundancy> = StaticSpin::new(protocol::Redundancy::new());
-static EPOCH: AtomicU64 = AtomicU64::new(0);
-
-pub(crate) fn init() -> Result {
-    RED.init(c_str!("red_lock"))
 }
 
 impl Mode {
@@ -72,11 +64,6 @@ impl Mode {
             Self::Redundancy => RED.with(|red| red.duplicate(seq, tick)),
         }
     }
-}
-
-/// Jiffies since the last reset of the shared window.
-pub(crate) fn elapsed() -> u64 {
-    time::jiffies64().wrapping_sub(EPOCH.load(Ordering::Relaxed))
 }
 
 /// The active mode of a link, read by the data path without locks.
@@ -126,4 +113,18 @@ impl ModeCell {
             old.reset();
         }
     }
+}
+
+// Stock keeps one sequence counter and one duplicate window for all links.
+static RED: StaticSpin<protocol::Redundancy> = StaticSpin::new(protocol::Redundancy::new());
+
+static EPOCH: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn init() -> Result {
+    RED.init(c"red_lock")
+}
+
+/// Jiffies since the last reset of the shared window.
+pub(crate) fn elapsed() -> u64 {
+    time::jiffies64().wrapping_sub(EPOCH.load(Ordering::Relaxed))
 }

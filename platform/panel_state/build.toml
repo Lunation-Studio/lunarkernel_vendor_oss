@@ -1,0 +1,9 @@
+object = [
+  {
+    name = "lunar_panel_state",
+    sources = [
+      "panel_state.c",
+    ],
+    when = "enable",
+  },
+]

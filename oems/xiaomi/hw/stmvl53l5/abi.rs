@@ -20,6 +20,24 @@ pub(crate) const IRQ_OWNED: u32 = 0x8008_7009;
 pub(crate) const SET_SPEED: u32 = 0x4008_700a;
 pub(crate) const GET_REVID: u32 = 0x8008_700b;
 
+const _: () = {
+    assert!(size_of::<Comms>() == 16 && align_of::<Comms>() == 8);
+    assert!(offset_of!(Comms, len) == 0 && offset_of!(Comms, index) == 2);
+    assert!(offset_of!(Comms, reserved) == 4 && offset_of!(Comms, buffer) == 8);
+    assert!(size_of::<Boot>() == 2 && align_of::<Boot>() == 1);
+    assert!(offset_of!(Boot, booted) == 1);
+    assert!(size_of::<Version>() == 8 && align_of::<Version>() == 2);
+    assert!(offset_of!(Version, build) == 2 && offset_of!(Version, minor) == 4);
+    assert!(offset_of!(Version, major) == 6);
+    assert!(size_of::<Power>() == 8 && align_of::<Power>() == 4);
+    assert!(offset_of!(Power, requested) == 4);
+    assert!(size_of::<i32>() == 4 && size_of::<u32>() == 4 && size_of::<u8>() == 1);
+    assert!(WRITE == 0x4008_7001 && READ == 0xc008_7002 && ROM_BOOT == 0x8008_7003);
+    assert!(FW_LOAD == 0x7004 && WAIT_IRQ == 0x7005 && POWER == 0xc008_7006);
+    assert!(VERSION == 0x8008_7007 && GET_ERROR == 0x8008_7008 && IRQ_OWNED == 0x8008_7009);
+    assert!(SET_SPEED == 0x4008_700a && GET_REVID == 0x8008_700b);
+};
+
 #[repr(C, align(8))]
 pub(crate) struct Comms {
     pub(crate) len: u16,
@@ -108,24 +126,6 @@ impl Power {
         [old0, old1, old2, old3, new0, new1, new2, new3]
     }
 }
-
-const _: () = {
-    assert!(size_of::<Comms>() == 16 && align_of::<Comms>() == 8);
-    assert!(offset_of!(Comms, len) == 0 && offset_of!(Comms, index) == 2);
-    assert!(offset_of!(Comms, reserved) == 4 && offset_of!(Comms, buffer) == 8);
-    assert!(size_of::<Boot>() == 2 && align_of::<Boot>() == 1);
-    assert!(offset_of!(Boot, booted) == 1);
-    assert!(size_of::<Version>() == 8 && align_of::<Version>() == 2);
-    assert!(offset_of!(Version, build) == 2 && offset_of!(Version, minor) == 4);
-    assert!(offset_of!(Version, major) == 6);
-    assert!(size_of::<Power>() == 8 && align_of::<Power>() == 4);
-    assert!(offset_of!(Power, requested) == 4);
-    assert!(size_of::<i32>() == 4 && size_of::<u32>() == 4 && size_of::<u8>() == 1);
-    assert!(WRITE == 0x4008_7001 && READ == 0xc008_7002 && ROM_BOOT == 0x8008_7003);
-    assert!(FW_LOAD == 0x7004 && WAIT_IRQ == 0x7005 && POWER == 0xc008_7006);
-    assert!(VERSION == 0x8008_7007 && GET_ERROR == 0x8008_7008 && IRQ_OWNED == 0x8008_7009);
-    assert!(SET_SPEED == 0x4008_700a && GET_REVID == 0x8008_700b);
-};
 
 #[cfg(test)]
 mod tests {

@@ -1,0 +1,16 @@
+name = "VFS security fixes"
+authors = ["LunarKernel Developers"]
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = [
+  "CVE-2026-98260: Mainline v7.3 acb03d388181 exec: Cleanup POSIX timers right after de_thread() (6.12 hand port, 6.18 hand port)",
+  "CVE-2026-99203: Mainline v7.3 40bb03d3ea6f pipe: preserve existing fasync readers on writer setup failure (6.12 9b0aa2a1d8df, 6.18 4c42ce499ce4)",
+  "CVE-2026-99218: Mainline v7.4-rc1 61d58591aa01 coredump: hold RCU while releasing parked threads (6.12 0fce73efee40, 6.18 16e94ed90b1b)",
+]
+
+[preset]
+enable = true

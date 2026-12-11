@@ -2,13 +2,13 @@
 //! Power-supply access borrowed strictly from a subsystem notifier invocation.
 use crate::bindings;
 use crate::ffi::c_void;
+use core::ffi::CStr;
 use core::{
     marker::PhantomData,
     ptr::NonNull, //
 };
 use kernel::{
-    prelude::*,
-    str::CStr, //
+    prelude::*, //
 };
 
 /// A callback-local supply. A device reference alone does not retain its provider.
@@ -34,7 +34,7 @@ impl Supply<'_> {
     /// Tests the callback-local provider name without exposing its storage.
     pub fn named(&self, name: &CStr) -> bool {
         // SAFETY: notifier cancellation retains desc/name through this call; name is terminated.
-        unsafe { bindings::supply_name_matches(self.raw.as_ptr(), name.as_char_ptr()) }
+        unsafe { bindings::supply_name_matches(self.raw.as_ptr(), name.as_ptr().cast()) }
     }
 
     /// Samples ONLINE synchronously while the notifying provider remains alive.

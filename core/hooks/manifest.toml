@@ -1,16 +1,7 @@
 # vendor: core/hooks/manifest.toml (now lunar_hooks) (draft of the spec section)
 
 name = "LunarKernel vendor hooks"
-aliases = ["lunar_hooks"]
 authors = ["LunarKernel Developers"]
-description = """
-Defines the tracepoints declared in include/trace/hooks/lunar.h, the hooks
-that LunarKernel features attach to.
-"""
-schema = 2
-
-[license]
-spdx = "GPL-2.0-only"
 
 [origin]
 kind = "original"

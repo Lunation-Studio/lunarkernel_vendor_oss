@@ -66,3 +66,47 @@ impl Drop for IrqSaveGuard {
         unsafe { crate::bindings::irq_restore(self.flags) };
     }
 }
+
+/// Disables preemption on this CPU (C `preempt_disable()`); dropping the guard enables it again
+/// (`preempt_enable()`, which reschedules when needed).
+///
+/// Never sleep while this guard exists. It cannot move to another task or CPU. Nested guards
+/// nest as the C calls do.
+///
+/// ```ignore
+/// // C: preempt_disable(); ...; preempt_enable();
+/// let _preempt = lunar::sync::PreemptGuard::new();
+/// ```
+pub struct PreemptGuard {
+    _not_send: PhantomData<*mut ()>,
+}
+
+impl PreemptGuard {
+    /// Disables preemption.
+    #[must_use = "dropping the guard enables preemption at once"]
+    pub fn new() -> Self {
+        // SAFETY: preempt_disable() has no precondition; this non-`Send` guard pairs it with one
+        // preempt_enable() on the same task in `Drop`.
+        unsafe { crate::bindings::preempt_guard_disable() };
+        Self {
+            _not_send: PhantomData,
+        }
+    }
+}
+
+impl Drop for PreemptGuard {
+    fn drop(&mut self) {
+        // SAFETY: this non-Send guard owns the preempt_disable() that new made on this task.
+        unsafe { crate::bindings::preempt_guard_enable() };
+    }
+}
+
+impl crate::cpu::pinned::Sealed for IrqPreemptGuard {}
+
+/// The guard holds `preempt_disable()` until it drops.
+impl crate::cpu::Pinned for IrqPreemptGuard {}
+
+impl crate::cpu::pinned::Sealed for PreemptGuard {}
+
+/// The guard holds `preempt_disable()` until it drops.
+impl crate::cpu::Pinned for PreemptGuard {}

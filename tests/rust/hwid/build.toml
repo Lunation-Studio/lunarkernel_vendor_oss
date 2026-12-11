@@ -1,0 +1,10 @@
+object = [
+  {
+    name = "hwid",
+    glue = true,
+    sources = [
+      "main.rs",
+    ],
+    when = "enable",
+  },
+]

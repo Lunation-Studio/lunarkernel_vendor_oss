@@ -1,0 +1,30 @@
+[enable]
+depends = {
+  all = [
+    "ANDROID_VENDOR_HOOKS",
+    "SMP",
+    "MODULES",
+    "RUST",
+  ],
+}
+
+[oem_hooks]
+type = "bool"
+
+[legacy_nodes]
+title = "WALT nodes of the 6.1 WALT for older userspace"
+type = "bool"
+description = "Adds /proc/sys/walt/sched_fmax_cap, which the userspace of devices that shipped with a 6.1 kernel writes. It caps each cluster until boost, sustained high utilization or many big tasks lift the cap, through the legacy smart_freq reasons."
+default = false
+
+[oem_group_reserve]
+title = "WALT group extension storage in bytes"
+type = "int"
+description = "Space reserved for an extension on each related thread group."
+default = 0
+
+[oem_task_reserve]
+title = "WALT task extension storage in bytes"
+type = "int"
+description = "Space reserved for an extension on each WALT task."
+default = 0

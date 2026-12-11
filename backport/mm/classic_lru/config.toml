@@ -1,0 +1,5 @@
+[enable]
+title = "Classic LRU reclaim fixes (mainline 6.14 to 7.4)"
+depends = {
+  all = ["MMU"],
+}

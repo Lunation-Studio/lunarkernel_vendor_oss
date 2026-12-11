@@ -2,17 +2,13 @@
 
 //! Safe, fixed-prototype wrappers retaining the kernel C parsers' semantics.
 
-use crate::{
-    bindings,
-    compat, //
-};
+use crate::bindings;
+use core::ffi::CStr;
 use kernel::{
     alloc::KVec,
-    c_str,
     error::code::EINVAL,
     error::to_result,
-    prelude::*,
-    str::CStr, //
+    prelude::*, //
 };
 
 fn radix(base: u32) -> Result {
@@ -55,7 +51,7 @@ pub fn kstrtou64(input: &CStr, base: u32) -> Result<u64> {
     radix(base)?;
     let mut value = 0;
     // SAFETY: input is terminated; value is an exclusive unsigned long long output.
-    to_result(unsafe { bindings::kstrtoull(input.as_char_ptr(), base, &mut value) })?;
+    to_result(unsafe { bindings::kstrtoull(input.as_ptr().cast(), base, &mut value) })?;
     Ok(value)
 }
 
@@ -64,7 +60,7 @@ pub fn kstrtouint(input: &CStr, base: u32) -> Result<u32> {
     radix(base)?;
     let mut value = 0;
     // SAFETY: input is terminated; value has exactly the C output type.
-    to_result(unsafe { bindings::kstrtouint(input.as_char_ptr(), base, &mut value) })?;
+    to_result(unsafe { bindings::kstrtouint(input.as_ptr().cast(), base, &mut value) })?;
     Ok(value)
 }
 
@@ -73,7 +69,7 @@ pub fn kstrtoint(input: &CStr, base: u32) -> Result<i32> {
     radix(base)?;
     let mut value = 0;
     // SAFETY: input is terminated; value has exactly the C output type.
-    to_result(unsafe { bindings::kstrtoint(input.as_char_ptr(), base, &mut value) })?;
+    to_result(unsafe { bindings::kstrtoint(input.as_ptr().cast(), base, &mut value) })?;
     Ok(value)
 }
 
@@ -89,29 +85,44 @@ pub fn strim(bytes: &mut [u8]) -> Result<&CStr> {
     // an address inside it and does not extend the input's lifetime.
     let ptr = unsafe { bindings::strim(bytes.as_mut_ptr().cast()) };
     // SAFETY: strim preserves a terminated suffix of the exclusively borrowed buffer.
-    Ok(unsafe { CStr::from_char_ptr(ptr) })
+    Ok(unsafe { CStr::from_ptr(ptr.cast()) })
 }
 
 /// Finds a C substring and borrows the haystack's terminated suffix.
 pub fn strstr<'a>(haystack: &'a CStr, needle: &CStr) -> Option<&'a CStr> {
     // SAFETY: both strings remain readable and terminated during this synchronous search.
-    let ptr = unsafe { bindings::strstr(haystack.as_char_ptr(), needle.as_char_ptr()) };
+    let ptr = unsafe { bindings::strstr(haystack.as_ptr().cast(), needle.as_ptr().cast()) };
     if ptr.is_null() {
         None
     } else {
         // SAFETY: a successful strstr points within haystack, through its original terminator.
-        Some(unsafe { CStr::from_char_ptr(ptr) })
+        Some(unsafe { CStr::from_ptr(ptr.cast()) })
     }
+}
+
+/// Skips the leading white space of a C string, as C `skip_spaces()` does.
+///
+/// White space is the kernel's `isspace()`: `' '`, `'\t'`, `'\n'`, `'\v'`, `'\f'`, `'\r'` and
+/// also `0xa0`, which the kernel's character table marks as a space.
+///
+/// ```ignore
+/// // C: ret = kstrtouint(skip_spaces(buf), 0, &v);
+/// let v = lunar::parse::kstrtouint(lunar::parse::skip_spaces(input), 0)?;
+/// ```
+pub fn skip_spaces(input: &CStr) -> &CStr {
+    // SAFETY: input is terminated; skip_spaces() only reads it and returns a pointer into it,
+    // at its terminator at the latest, so the suffix lives as long as the input.
+    unsafe { CStr::from_ptr(bindings::skip_spaces(input.as_ptr().cast()).cast()) }
 }
 
 /// Borrows a suffix at a byte offset, rejecting offsets after the terminator.
 pub fn suffix(input: &CStr, offset: usize) -> Result<&CStr> {
-    let bytes = compat::cstr_bytes_with_nul(input);
+    let bytes = input.to_bytes_with_nul();
     if offset >= bytes.len() {
         return Err(EINVAL);
     }
     // SAFETY: the checked suffix remains inside input and includes its terminating NUL.
-    Ok(unsafe { CStr::from_char_ptr(input.as_char_ptr().add(offset)) })
+    Ok(unsafe { CStr::from_ptr(input.as_ptr().add(offset)) })
 }
 
 /// Runs exactly `sscanf(input, "%d", value)`, including C's overflow behavior.
@@ -119,8 +130,8 @@ pub fn sscanf_i32(input: &CStr, value: &mut i32) -> i32 {
     // SAFETY: the fixed conversion receives one exclusive C int output.
     unsafe {
         bindings::sscanf(
-            input.as_char_ptr(),
-            c_str!("%d").as_char_ptr(),
+            input.as_ptr().cast(),
+            c"%d".as_ptr().cast(),
             value as *mut i32,
         )
     }
@@ -131,8 +142,8 @@ pub fn sscanf_i32_space(input: &CStr, value: &mut i32) -> i32 {
     // SAFETY: the fixed conversion receives one exclusive C int output.
     unsafe {
         bindings::sscanf(
-            input.as_char_ptr(),
-            c_str!("%d ").as_char_ptr(),
+            input.as_ptr().cast(),
+            c"%d ".as_ptr().cast(),
             value as *mut i32,
         )
     }
@@ -144,8 +155,8 @@ pub fn sscanf_i32_six(input: &CStr, values: &mut [i32; 6]) -> i32 {
     // SAFETY: the fixed format receives six distinct, exclusive C int outputs.
     unsafe {
         bindings::sscanf(
-            input.as_char_ptr(),
-            c_str!("%d %d %d %d %d %d").as_char_ptr(),
+            input.as_ptr().cast(),
+            c"%d %d %d %d %d %d".as_ptr().cast(),
             a as *mut i32,
             b as *mut i32,
             c as *mut i32,
@@ -167,8 +178,8 @@ pub fn scnprintf_i32_line(buf: &mut [u8], prefix: &CStr, value: i32) -> usize {
         bindings::scnprintf(
             buf.as_mut_ptr().cast(),
             buf.len(),
-            c_str!("%s%d\n").as_char_ptr(),
-            prefix.as_char_ptr(),
+            c"%s%d\n".as_ptr().cast(),
+            prefix.as_ptr().cast::<crate::ffi::c_char>(),
             value,
         ) as usize
     }
@@ -202,7 +213,7 @@ impl Input {
 /// The kernel's simple_strtol(base=10), including wrapping and prefix parsing.
 pub fn simple_long(input: &CStr) -> crate::ffi::c_long {
     // SAFETY: terminated input; NULL end pointer is explicitly supported by simple_strtol.
-    unsafe { bindings::simple_strtol(input.as_char_ptr(), core::ptr::null_mut(), 10) }
+    unsafe { bindings::simple_strtol(input.as_ptr().cast(), core::ptr::null_mut(), 10) }
 }
 
 /// Exact `sscanf("cpu%u %u")`, retaining C matching and overflow behavior.
@@ -210,8 +221,8 @@ pub fn sscanf_cpu_frequency(input: &CStr, cpu: &mut u32, frequency: &mut u32) ->
     // SAFETY: fixed format with two distinct exclusive unsigned-int outputs.
     unsafe {
         bindings::sscanf(
-            input.as_char_ptr(),
-            c_str!("cpu%u %u").as_char_ptr(),
+            input.as_ptr().cast(),
+            c"cpu%u %u".as_ptr().cast(),
             cpu as *mut u32,
             frequency as *mut u32,
         )
@@ -228,8 +239,8 @@ pub fn sscanf_xpu(
     // SAFETY: both bounded conversions include their terminator; level is an exclusive C ulong.
     unsafe {
         bindings::sscanf(
-            input.as_char_ptr(),
-            c_str!("%63s %63s %lu").as_char_ptr(),
+            input.as_ptr().cast(),
+            c"%63s %63s %lu".as_ptr().cast(),
             zone.as_mut_ptr(),
             device.as_mut_ptr(),
             level as *mut crate::ffi::c_ulong,
@@ -243,8 +254,8 @@ pub fn sscanf_u32_five(input: &CStr, values: &mut [u32; 5]) -> i32 {
     // SAFETY: fixed format receives five independent, exclusive unsigned-int outputs.
     unsafe {
         bindings::sscanf(
-            input.as_char_ptr(),
-            c_str!("%u,%u,%u,%u,%u").as_char_ptr(),
+            input.as_ptr().cast(),
+            c"%u,%u,%u,%u,%u".as_ptr().cast(),
             a as *mut u32,
             b as *mut u32,
             c as *mut u32,

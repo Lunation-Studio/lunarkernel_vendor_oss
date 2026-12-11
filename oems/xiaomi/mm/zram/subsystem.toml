@@ -1,0 +1,5 @@
+title = "zram"
+description = """
+Xiaomi's zram: extm, a replacement zram with its zsmalloc on android14-6.1, and xring, the layer
+on the zram host mm/zram/zram on android16-6.12.
+"""

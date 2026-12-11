@@ -60,7 +60,6 @@ use kernel::{
         Error,
         Result, //
     },
-    str::CStr,
     types::{
         ARef,
         AlwaysRefCounted,
@@ -168,7 +167,7 @@ impl Device {
         }
         // SAFETY: `label` is a NUL-terminated string that the PWM core keeps while the channel
         // is requested, which covers every callback that gets a `&Device`.
-        Some(unsafe { CStr::from_char_ptr(label) })
+        Some(unsafe { CStr::from_ptr(label.cast()) })
     }
 }
 

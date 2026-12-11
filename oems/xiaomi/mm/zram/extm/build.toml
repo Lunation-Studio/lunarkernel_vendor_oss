@@ -1,0 +1,14 @@
+# Two sources, one object: the tool generates obj-$(CONFIG_LUNAR_XIAOMI_MM_ZRAM_EXTM) += zram.o and
+# zram-y := zcomp.o zram_drv.o.
+
+object = [
+  {
+    name = "zram",
+    modinfo_into = "zram_drv.c",
+    sources = [
+      "zcomp.c",
+      "zram_drv.c",
+    ],
+    when = "enable",
+  },
+]

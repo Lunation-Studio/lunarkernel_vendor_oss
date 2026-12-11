@@ -144,6 +144,8 @@
 --allowlist-var __tracepoint_android_vh_page_cache_ra_order_bypass
 --allowlist-function __traceiter_android_vh_should_fault_around
 --allowlist-var __tracepoint_android_vh_should_fault_around
+--allowlist-function __traceiter_android_vh_mem_cgroup_css_offline
+--allowlist-var __tracepoint_android_vh_mem_cgroup_css_offline
 --allowlist-function __traceiter_android_vh_meminfo_proc_show
 --allowlist-var __tracepoint_android_vh_meminfo_proc_show
 --allowlist-function __traceiter_android_rvh_cpuinfo_c_show
@@ -179,6 +181,8 @@
 --allowlist-type blk_insert_t
 --allowlist-type elv_merge
 --allowlist-type lunar_block_layout
+# lunar::block::{Bdev, Bio} and lunar::crypto (CONFIG_LUNAR_RUST_LUNAR_BLOCK_IO).
+--allowlist-type lunar_block_io
 --allowlist-type blkcg_policy
 --allowlist-type blkcg_pol_.*_fn
 --allowlist-type blkcg_policy_data
@@ -202,6 +206,10 @@
 --allowlist-function '(cpufreq_(un)?register_governor|cpufreq_(enable|disable)_fast_switch|cpufreq_driver_(fast_switch|resolve_freq)|__cpufreq_driver_target|get_governor_parent_kobj|gov_attr_set_(init|put)|irq_work_(queue|sync))'
 --allowlist-var 'CPUFREQ_GOV_DYNAMIC_SWITCHING|governor_sysfs_ops'
 
+# CPUFreq policy notifier and current frequency (6.18 has them from the bindings crate).
+--allowlist-function '(cpufreq_(un)?register_notifier|cpufreq_quick_get)'
+--allowlist-var 'CPUFREQ_(POLICY_NOTIFIER|CREATE_POLICY|REMOVE_POLICY)'
+
 # Optional consumer-owned constants, computed by Clang from this build's headers.
 --allowlist-type lunar_optional_layout
 --allowlist-var LUNAR_OPTIONAL_.*
@@ -217,6 +225,9 @@
 --allowlist-function __traceiter_android_rvh_set_cpus_allowed_ptr
 --allowlist-var __tracepoint_android_rvh_set_cpus_allowed_ptr
 --allowlist-type affinity_context
+# Passed through raw, never built in Rust. Without a Default impl it adds no Rust export, so the
+# derived impls of the other bindings keep their export names.
+--no-default affinity_context
 
 # ext (core/ext; the header is installed only when core/ext is selected)
 --allowlist-function 'lunar_ext_(task|signal|task_signal|rq)_area'
@@ -224,7 +235,7 @@
 # stats (core/stats; the header is installed only when core/stats is selected)
 --allowlist-type lunar_stats_dir
 --allowlist-type lunar_stats_file
---allowlist-function 'lunar_stats_(dir_get|dir_put|file_add|file_remove)'
+--allowlist-function 'lunar_stats_(dir_get|dir_put|dir_kobj|file_add|file_remove)'
 
 # state (core/state; the header is installed only when core/state is selected)
 --allowlist-type lunar_state_topic
@@ -259,7 +270,8 @@
 --allowlist-type property
 --opaque-type property
 
-# Cgroup attach, context switch, fork, binder and rwsem hooks.
+# Cgroup attach, context switch, fork, binder and rwsem hooks; the cpu_frequency,
+# cpu_frequency_limits and sched_switch trace events.
 --allowlist-function __traceiter_android_vh_cgroup_attach
 --allowlist-var __tracepoint_android_vh_cgroup_attach
 --allowlist-function __traceiter_android_vh_is_fpsimd_save
@@ -268,9 +280,270 @@
 --allowlist-var __tracepoint_android_rvh_sched_fork
 --allowlist-function __traceiter_android_vh_binder_preset
 --allowlist-var __tracepoint_android_vh_binder_preset
+--allowlist-function __traceiter_android_vh_binder_transaction_init
+--allowlist-var __tracepoint_android_vh_binder_transaction_init
+--allowlist-function __traceiter_android_vh_binder_set_priority
+--allowlist-var __tracepoint_android_vh_binder_set_priority
+--allowlist-function __traceiter_android_vh_binder_trans
+--allowlist-var __tracepoint_android_vh_binder_trans
+--allowlist-function __traceiter_android_vh_binder_proc_transaction
+--allowlist-var __tracepoint_android_vh_binder_proc_transaction
+--allowlist-function __traceiter_android_vh_binder_proc_transaction_finish
+--allowlist-var __tracepoint_android_vh_binder_proc_transaction_finish
+--allowlist-function __traceiter_android_vh_binder_wait_for_work
+--allowlist-var __tracepoint_android_vh_binder_wait_for_work
+--allowlist-function __traceiter_android_vh_binder_alloc_new_buf_locked
+--allowlist-var __tracepoint_android_vh_binder_alloc_new_buf_locked
+--allowlist-function __traceiter_android_vh_binder_reply
+--allowlist-var __tracepoint_android_vh_binder_reply
+--allowlist-function __traceiter_android_vh_binder_restore_priority
+--allowlist-var __tracepoint_android_vh_binder_restore_priority
+--allowlist-function __traceiter_android_vh_free_oem_binder_struct
+--allowlist-var __tracepoint_android_vh_free_oem_binder_struct
+--allowlist-function __traceiter_android_vh_binder_buffer_release
+--allowlist-var __tracepoint_android_vh_binder_buffer_release
 --allowlist-function __traceiter_android_vh_rwsem_read_wait_start
 --allowlist-var __tracepoint_android_vh_rwsem_read_wait_start
 --allowlist-function __traceiter_android_vh_record_rwsem_lock_starttime
 --allowlist-var __tracepoint_android_vh_record_rwsem_lock_starttime
+--allowlist-function __traceiter_cpu_frequency
+--allowlist-var __tracepoint_cpu_frequency
+--allowlist-function __traceiter_cpu_frequency_limits
+--allowlist-var __tracepoint_cpu_frequency_limits
+--allowlist-function __traceiter_sched_switch
+--allowlist-var __tracepoint_sched_switch
+# Binder's private objects (drivers/android/binder_internal.h), read by lunar::binder.
 --allowlist-type binder_proc
---opaque-type binder_proc
+--allowlist-type binder_thread
+--allowlist-type binder_transaction
+--allowlist-type binder_buffer
+--allowlist-type binder_node
+--allowlist-type binder_node__bindgen_ty_.*
+--allowlist-type binder_work
+--allowlist-type binder_work_binder_work_type
+--allowlist-type binder_alloc
+--allowlist-type binder_priority
+--allowlist-type binder_prio_state
+# Embedded or pointed to, never read.
+--allowlist-type binder_stats
+--opaque-type binder_stats
+--allowlist-type binder_error
+--opaque-type binder_error
+--allowlist-type binder_context
+--opaque-type binder_context
+--allowlist-type dbitmap
+--opaque-type dbitmap
+--allowlist-type binder_lru_page
+--opaque-type binder_lru_page
+
+# Input handlers (lunar::input). The handler is a Rust static; lunar never looks
+# into the handle, device or value, which C allocates and passes by pointer.
+--allowlist-type input_handler
+--allowlist-type input_handle
+--opaque-type input_handle
+--allowlist-type input_dev
+--opaque-type input_dev
+--allowlist-type input_value
+--opaque-type input_value
+--no-default '(input_handler|input_handle|input_dev|input_value)'
+--allowlist-function input_register_handler
+--allowlist-function input_unregister_handler
+--allowlist-var 'EV_(SYN|KEY|REL|ABS|MSC|SW|LED|SND|REP|FF|PWR|FF_STATUS|MAX|CNT)'
+--allowlist-var 'ABS_(X|Y|Z|PRESSURE|MT_(SLOT|TOUCH_MAJOR|POSITION_X|POSITION_Y|TRACKING_ID|PRESSURE)|MAX|CNT)'
+--allowlist-var 'BTN_(MOUSE|LEFT|RIGHT|TOUCH|TOOL_FINGER)'
+--allowlist-var 'KEY_(POWER|VOLUMEUP|VOLUMEDOWN|MAX|CNT)'
+
+# mm hooks of the zram OEM layer, the LRU walk state of csrc/mm_ext.h, and the vmscan enum
+# that tune_scan_type names (incomplete in headers; lunar::mm::ScanBalance carries the values).
+--allowlist-function __traceiter_android_vh_mem_cgroup_alloc
+--allowlist-var __tracepoint_android_vh_mem_cgroup_alloc
+--allowlist-function __traceiter_android_vh_mem_cgroup_free
+--allowlist-var __tracepoint_android_vh_mem_cgroup_free
+--allowlist-function __traceiter_android_vh_mem_cgroup_css_online
+--allowlist-var __tracepoint_android_vh_mem_cgroup_css_online
+--allowlist-function __traceiter_android_vh_mem_cgroup_charge
+--allowlist-var __tracepoint_android_vh_mem_cgroup_charge
+--allowlist-function __traceiter_android_vh_filemap_add_folio
+--allowlist-var __tracepoint_android_vh_filemap_add_folio
+--allowlist-function __traceiter_android_rvh_swap_read_folio_bdev_sync
+--allowlist-var __tracepoint_android_rvh_swap_read_folio_bdev_sync
+--allowlist-function __traceiter_lunar_rvh_swap_write_direct
+--allowlist-var __tracepoint_lunar_rvh_swap_write_direct
+--allowlist-function __traceiter_android_vh_tune_scan_type
+--allowlist-var __tracepoint_android_vh_tune_scan_type
+--allowlist-function __traceiter_android_vh_shrink_node
+--allowlist-var __tracepoint_android_vh_shrink_node
+--allowlist-function __traceiter_android_vh_shrink_node_memcgs
+--allowlist-var __tracepoint_android_vh_shrink_node_memcgs
+--allowlist-function __traceiter_android_vh_should_memcg_bypass
+--allowlist-var __tracepoint_android_vh_should_memcg_bypass
+--allowlist-type scan_balance
+--allowlist-type lunar_lru_walk
+--no-default lunar_lru_walk
+--allowlist-var LUNAR_LRU_BATCH
+# lunar::mm page-cache walks and OEM page/inode state (csrc/cache_v6_12).
+--allowlist-type lunar_cache_walk
+--no-default lunar_cache_walk
+--allowlist-var LUNAR_CACHE_BATCH
+# sched: the runqueue stays the bindings crate's opaque rq; bindgen/sched.h has Clang locate
+# the fields that lunar::sched reads.
+--allowlist-type lunar_rq_layout
+--allowlist-type lunar_task_on_rq
+# sched: root domain and runqueue domain layout (bindgen/topology.h)
+--allowlist-type lunar_topology_layout
+# sched: the scheduler-core hook rows (src/sys/hooks/sched_core.rs); no 6.18 user yet.
+--allowlist-function __traceiter_android_rvh___set_task_cpu
+--allowlist-var __tracepoint_android_rvh___set_task_cpu
+--allowlist-function __traceiter_android_rvh_set_task_cpu
+--allowlist-var __tracepoint_android_rvh_set_task_cpu
+--allowlist-function __traceiter_android_rvh_account_irq
+--allowlist-var __tracepoint_android_rvh_account_irq
+--allowlist-function __traceiter_android_rvh_cpu_cgroup_attach
+--allowlist-var __tracepoint_android_rvh_cpu_cgroup_attach
+--allowlist-function __traceiter_android_rvh_cpu_cgroup_online
+--allowlist-var __tracepoint_android_rvh_cpu_cgroup_online
+--allowlist-function __traceiter_android_vh_cpu_cgroup_css_free
+--allowlist-var __tracepoint_android_vh_cpu_cgroup_css_free
+--allowlist-function __traceiter_android_rvh_dequeue_task
+--allowlist-var __tracepoint_android_rvh_dequeue_task
+--allowlist-function __traceiter_android_rvh_enqueue_task
+--allowlist-var __tracepoint_android_rvh_enqueue_task
+--allowlist-function __traceiter_android_rvh_do_sched_yield
+--allowlist-var __tracepoint_android_rvh_do_sched_yield
+--allowlist-function __traceiter_android_rvh_flush_task
+--allowlist-var __tracepoint_android_rvh_flush_task
+--allowlist-function __traceiter_android_rvh_new_task_stats
+--allowlist-var __tracepoint_android_rvh_new_task_stats
+--allowlist-function __traceiter_android_rvh_sched_cpu_dying
+--allowlist-var __tracepoint_android_rvh_sched_cpu_dying
+--allowlist-function __traceiter_android_rvh_sched_cpu_starting
+--allowlist-var __tracepoint_android_rvh_sched_cpu_starting
+--allowlist-function __traceiter_android_rvh_sched_exec
+--allowlist-var __tracepoint_android_rvh_sched_exec
+--allowlist-function __traceiter_android_rvh_sched_fork_init
+--allowlist-var __tracepoint_android_rvh_sched_fork_init
+--allowlist-function __traceiter_android_rvh_schedule
+--allowlist-var __tracepoint_android_rvh_schedule
+--allowlist-function __traceiter_android_rvh_tick_entry
+--allowlist-var __tracepoint_android_rvh_tick_entry
+--allowlist-function __traceiter_android_rvh_try_to_wake_up
+--allowlist-var __tracepoint_android_rvh_try_to_wake_up
+--allowlist-function __traceiter_android_rvh_ttwu_cond
+--allowlist-var __tracepoint_android_rvh_ttwu_cond
+--allowlist-function __traceiter_android_rvh_wake_up_new_task
+--allowlist-var __tracepoint_android_rvh_wake_up_new_task
+--allowlist-function __traceiter_android_vh_dup_task_struct
+--allowlist-var __tracepoint_android_vh_dup_task_struct
+--allowlist-function __traceiter_android_vh_scheduler_tick
+--allowlist-var __tracepoint_android_vh_scheduler_tick
+--allowlist-function __traceiter_android_vh_scx_ops_enable_state
+--allowlist-var __tracepoint_android_vh_scx_ops_enable_state
+--allowlist-function __traceiter_android_rvh_schedule_bug
+--allowlist-var __tracepoint_android_rvh_schedule_bug
+# WALT's fair, rt, topology, preempt/IRQ, idle, freq QoS and mutex hooks (src/sys/hooks/sched_fair.rs,
+# sched_rt.rs, sched_topology.rs, preempt.rs, cpuidle.rs, qos.rs, mutex.rs; binder.rs restore_priority).
+--allowlist-function __traceiter_android_rvh_update_cpu_capacity
+--allowlist-var __tracepoint_android_rvh_update_cpu_capacity
+--allowlist-function __traceiter_android_rvh_update_misfit_status
+--allowlist-var __tracepoint_android_rvh_update_misfit_status
+--allowlist-function __traceiter_android_rvh_can_migrate_task
+--allowlist-var __tracepoint_android_rvh_can_migrate_task
+--allowlist-function __traceiter_android_rvh_check_preempt_wakeup_fair
+--allowlist-var __tracepoint_android_rvh_check_preempt_wakeup_fair
+--allowlist-function __traceiter_android_rvh_find_busiest_queue
+--allowlist-var __tracepoint_android_rvh_find_busiest_queue
+--allowlist-function __traceiter_android_rvh_find_new_ilb
+--allowlist-var __tracepoint_android_rvh_find_new_ilb
+--allowlist-function __traceiter_android_rvh_replace_next_task_fair
+--allowlist-var __tracepoint_android_rvh_replace_next_task_fair
+--allowlist-function __traceiter_android_rvh_sched_newidle_balance
+--allowlist-var __tracepoint_android_rvh_sched_newidle_balance
+--allowlist-function __traceiter_android_rvh_sched_nohz_balancer_kick
+--allowlist-var __tracepoint_android_rvh_sched_nohz_balancer_kick
+--allowlist-function __traceiter_android_rvh_select_task_rq_fair
+--allowlist-var __tracepoint_android_rvh_select_task_rq_fair
+--allowlist-function __traceiter_sched_overutilized_tp
+--allowlist-var __tracepoint_sched_overutilized_tp
+--allowlist-function __traceiter_android_rvh_find_lowest_rq
+--allowlist-var __tracepoint_android_rvh_find_lowest_rq
+--allowlist-function __traceiter_android_rvh_rto_next_cpu
+--allowlist-var __tracepoint_android_rvh_rto_next_cpu
+--allowlist-function __traceiter_android_rvh_select_task_rq_rt
+--allowlist-var __tracepoint_android_rvh_select_task_rq_rt
+--allowlist-function __traceiter_android_rvh_build_perf_domains
+--allowlist-var __tracepoint_android_rvh_build_perf_domains
+--allowlist-function __traceiter_android_rvh_update_thermal_stats
+--allowlist-var __tracepoint_android_rvh_update_thermal_stats
+--allowlist-function __traceiter_android_vh_update_topology_flags_workfn
+--allowlist-var __tracepoint_android_vh_update_topology_flags_workfn
+--allowlist-function __traceiter_android_rvh_get_nohz_timer_target
+--allowlist-var __tracepoint_android_rvh_get_nohz_timer_target
+--allowlist-function __traceiter_android_rvh_is_cpu_allowed
+--allowlist-var __tracepoint_android_rvh_is_cpu_allowed
+--allowlist-function __traceiter_android_rvh_set_cpus_allowed_by_task
+--allowlist-var __tracepoint_android_rvh_set_cpus_allowed_by_task
+--allowlist-function __traceiter_android_rvh_preempt_disable
+--allowlist-var __tracepoint_android_rvh_preempt_disable
+--allowlist-function __traceiter_android_rvh_preempt_enable
+--allowlist-var __tracepoint_android_rvh_preempt_enable
+--allowlist-function __traceiter_android_rvh_irqs_disable
+--allowlist-var __tracepoint_android_rvh_irqs_disable
+--allowlist-function __traceiter_android_rvh_irqs_enable
+--allowlist-var __tracepoint_android_rvh_irqs_enable
+--allowlist-function __traceiter_android_vh_cpu_idle_enter
+--allowlist-var __tracepoint_android_vh_cpu_idle_enter
+--allowlist-function __traceiter_android_vh_cpu_idle_exit
+--allowlist-var __tracepoint_android_vh_cpu_idle_exit
+--allowlist-function __traceiter_android_vh_freq_qos_add_request
+--allowlist-var __tracepoint_android_vh_freq_qos_add_request
+--allowlist-function __traceiter_android_vh_freq_qos_update_request
+--allowlist-var __tracepoint_android_vh_freq_qos_update_request
+--allowlist-function __traceiter_android_vh_freq_qos_remove_request
+--allowlist-var __tracepoint_android_vh_freq_qos_remove_request
+--allowlist-function __traceiter_android_vh_alter_mutex_list_add
+--allowlist-var __tracepoint_android_vh_alter_mutex_list_add
+# Passed through raw, never read.
+--allowlist-type rq_flags
+--opaque-type rq_flags
+--allowlist-type cpuidle_device
+--opaque-type cpuidle_device
+--allowlist-type freq_constraints
+--opaque-type freq_constraints
+--allowlist-type freq_qos_request
+--opaque-type freq_qos_request
+--allowlist-type mutex_waiter
+--opaque-type mutex_waiter
+--allowlist-type freq_qos_req_type
+
+# Block trace events, the UFS command hooks and the filemap read hooks (lunar::hooks); the UFS
+# host and request block stay opaque, read through csrc/ufs.h.
+--allowlist-function __traceiter_block_bio_queue
+--allowlist-var __tracepoint_block_bio_queue
+--allowlist-function __traceiter_block_getrq
+--allowlist-var __tracepoint_block_getrq
+--allowlist-function __traceiter_block_rq_insert
+--allowlist-var __tracepoint_block_rq_insert
+--allowlist-function __traceiter_block_rq_issue
+--allowlist-var __tracepoint_block_rq_issue
+--allowlist-function __traceiter_block_rq_complete
+--allowlist-var __tracepoint_block_rq_complete
+--allowlist-function __traceiter_block_bio_complete
+--allowlist-var __tracepoint_block_bio_complete
+--allowlist-function __traceiter_android_vh_ufs_send_command
+--allowlist-var __tracepoint_android_vh_ufs_send_command
+--allowlist-function __traceiter_android_vh_ufs_compl_command
+--allowlist-var __tracepoint_android_vh_ufs_compl_command
+--allowlist-type ufs_hba
+--opaque-type ufs_hba
+--allowlist-type ufshcd_lrb
+--opaque-type ufshcd_lrb
+--allowlist-type lunar_scsi_op
+--allowlist-function __traceiter_android_vh_filemap_read
+--allowlist-var __tracepoint_android_vh_filemap_read
+--allowlist-function __traceiter_android_vh_filemap_map_pages
+--allowlist-var __tracepoint_android_vh_filemap_map_pages
+# f2fs trace events, defined in vmlinux but not exported: lunar::hooks::tracepoints takes their
+# addresses. Only with f2fs built in (bindgen/hooks_bindings.h).
+--allowlist-function '__traceiter_f2fs_(sync_file_enter|sync_file_exit|gc_begin|gc_end|write_checkpoint)'
+--allowlist-var '__tracepoint_f2fs_(sync_file_enter|sync_file_exit|gc_begin|gc_end|write_checkpoint)'
+--allowlist-type lunar_f2fs

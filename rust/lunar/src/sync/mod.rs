@@ -6,11 +6,21 @@
 //! crate of this branch does not have.
 
 pub mod aref;
+pub mod atomic;
 pub mod barrier;
+mod bit_lock;
 mod completion;
+
+pub use crate::boxed::completion;
+
 mod global;
 pub mod rcu;
 pub mod read_once;
+
+pub use bit_lock::{
+    BitLockClass,
+    BitLockGuard, //
+};
 
 pub use global::{
     Global,
@@ -37,12 +47,37 @@ mod static_spin;
 
 pub use static_spin::StaticSpin;
 
+mod static_wait;
+
+pub use static_wait::StaticWaitQueue;
+
+mod raw_spin;
+
+pub use raw_spin::{
+    RawSpin,
+    RawSpinGuard,
+    RawSpinIrqGuard,
+    RawSpinIrqOffGuard, //
+};
+
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BLOCK_IO)]
+mod wait_bit;
+
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BLOCK_IO)]
+pub use wait_bit::{
+    wait_on_bit,
+    wait_var_timeout,
+    wake_up_bit,
+    wake_up_var, //
+};
+
 mod irq_guard;
 mod irq_spin;
 
 pub use irq_guard::{
     IrqPreemptGuard,
-    IrqSaveGuard, //
+    IrqSaveGuard,
+    PreemptGuard, //
 };
 pub use irq_spin::IrqSaveSpinGuard;
 

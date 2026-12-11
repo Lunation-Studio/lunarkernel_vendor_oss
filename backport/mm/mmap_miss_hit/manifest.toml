@@ -1,0 +1,11 @@
+name = "Tighter mmap_miss hit accounting"
+authors = ["LunarKernel Developers"]
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+
+[preset]
+enable = true

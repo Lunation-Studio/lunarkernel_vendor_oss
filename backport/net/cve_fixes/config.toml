@@ -1,0 +1,5 @@
+[enable]
+title = "Networking security fixes (high-severity CVEs)"
+depends = {
+  all = ["INET"],
+}

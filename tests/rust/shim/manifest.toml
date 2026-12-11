@@ -1,0 +1,54 @@
+name = "Lunar shared Rust shim samples"
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["module"]
+
+[relations]
+
+# These entries describe the parameters of lunar_params. The other modules
+# declare the same names in lunar_shim/main.rs and lunar_params_old/params_old_bridge.c.
+# The lunar_shim text parameter uses 0444. Each name has one entry in [params].
+[params]
+callback = {
+  default = "7",
+  object = "lunar_params",
+  type = "string",
+}
+flag = {
+  object = "lunar_params",
+}
+long_value = {
+  object = "lunar_params",
+}
+signed_value = {
+  object = "lunar_params",
+}
+text = {
+  object = "lunar_params",
+}
+ulong_value = {
+  object = "lunar_params",
+}
+unsigned_value = {
+  object = "lunar_params",
+}
+values = {
+  array = true,
+  default = [
+    1,
+    2,
+    3,
+    4,
+  ],
+  object = "lunar_params",
+}
+
+[preset]
+enable = "m"

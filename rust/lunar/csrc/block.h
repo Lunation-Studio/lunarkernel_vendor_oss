@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0 */
-#ifndef LUNAR_BLOCK_H
-#define LUNAR_BLOCK_H
+#ifndef LUNAR_RUST_LUNAR_CSRC_BLOCK_H
+#define LUNAR_RUST_LUNAR_CSRC_BLOCK_H
 
 #include <linux/blk-mq.h>
 #include <linux/spinlock.h>

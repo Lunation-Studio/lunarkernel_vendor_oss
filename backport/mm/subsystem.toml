@@ -1,0 +1,5 @@
+title = "Memory management"
+description = """
+Mainline (6.19 and later) mm changes: struct layouts, exports and vendor hook prototypes
+stay as in ACK. One feature per upstream series.
+"""

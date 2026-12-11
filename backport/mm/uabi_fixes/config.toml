@@ -1,0 +1,5 @@
+[enable]
+title = "mm and zram fixes that change user-visible results (mainline 6.19 to 7.4)"
+depends = {
+  all = ["MMU"],
+}

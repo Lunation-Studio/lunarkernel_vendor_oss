@@ -1,0 +1,23 @@
+name = "NT synchronization driver"
+authors = ["LunarKernel Developers"]
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[support]
+branches = ["android17-6.18"]
+
+[stock]
+# Some Xiaomi firmware ships an out-of-tree build of the upstream driver
+# with the same device name and ioctl numbers. Its misc_register("ntsync")
+# would fail against the built-in device.
+replaces = ["mi_ntsync"]
+
+[preset]
+enable = true
+
+[abi]
+# Upstream interface, include/uapi/linux/ntsync.h of the kernel tree.

@@ -1,0 +1,4 @@
+[rust]
+bindgen = {
+  allowlist_file = ["include/memcomp.h"],
+}

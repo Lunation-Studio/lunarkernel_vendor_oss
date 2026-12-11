@@ -1,0 +1,29 @@
+# The kernel half of the unsafe key [unsafe] force_module_load, which the key-only plugin
+# plugins/force-module-load registers. Only that key selects this feature: a profile, a board
+# layer or another feature's requires that names it fails (E-UNSAFE-DIRECT).
+
+name = "Force module loading"
+authors = ["LunarKernel Developers"]
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[relations]
+# Both patch load_module(); they change different parts of it and apply in either order. Keep
+# the blocklist patch first, as before.
+after = ["core/blocklist"]
+
+[preset]
+enable = true
+# Without it, try_to_force_load() refuses the flags the patch adds.
+MODULE_FORCE_LOAD = "y"
+
+[unsafe]
+effects = [
+  "module_versions_ignored",
+  "module_signatures_invalid",
+]
+key = "force_module_load"

@@ -35,11 +35,11 @@ unsafe impl Sync for Attribute {}
 impl Attribute {
     /// Declares an attribute with a read and a write callback and the given Unix mode.
     #[inline(always)]
-    pub const fn new(name: &'static CStr, mode: u16, show: Show, store: Store) -> Self {
+    pub const fn new(name: &'static CStr, mode: crate::Perm, show: Show, store: Store) -> Self {
         // SAFETY: The attribute's extra lockdep fields can be zero for static descriptors.
         let mut attr = unsafe { MaybeUninit::<bindings::attribute>::zeroed().assume_init() };
         attr.name = name.as_ptr().cast();
-        attr.mode = mode;
+        attr.mode = mode.mode();
         Self(bindings::governor_attr {
             attr,
             show: Some(show),

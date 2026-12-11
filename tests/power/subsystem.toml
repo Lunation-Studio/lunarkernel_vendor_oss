@@ -1,0 +1,4 @@
+title = "Power feature tests"
+description = """
+Test fixtures for the power features under power/. Only test profiles use them.
+"""

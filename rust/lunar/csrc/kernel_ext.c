@@ -100,6 +100,13 @@ int lunar_rust_helper_css_kernfs_path(struct cgroup_subsys_state *css,
 }
 EXPORT_SYMBOL_GPL(lunar_rust_helper_css_kernfs_path);
 
+int lunar_rust_helper_css_name(struct cgroup_subsys_state *css, char *buf,
+			       size_t len)
+{
+	return cgroup_name(css->cgroup, buf, len);
+}
+EXPORT_SYMBOL_GPL(lunar_rust_helper_css_name);
+
 struct device_node *lunar_rust_helper_node_get(struct device_node *node)
 {
 	return of_node_get(node);

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0 */
-#ifndef _LUNAR_RUST_HELPERS_HOOKS_H
-#define _LUNAR_RUST_HELPERS_HOOKS_H
+#ifndef LUNAR_RUST_LUNAR_CSRC_HOOKS_H
+#define LUNAR_RUST_LUNAR_CSRC_HOOKS_H
 
 struct file_ra_state;
 

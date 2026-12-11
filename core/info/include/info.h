@@ -3,8 +3,8 @@
  * /sys/kernel/lunar, created by core/info. Features that add directories
  * below it take the kobject from here instead of creating their own.
  */
-#ifndef _LUNAR_INFO_H
-#define _LUNAR_INFO_H
+#ifndef LUNAR_INFO_H
+#define LUNAR_INFO_H
 
 struct kobject;
 
@@ -14,4 +14,4 @@ struct kobject;
  */
 struct kobject *lunar_info_kobj(void);
 
-#endif /* _LUNAR_INFO_H */
+#endif /* LUNAR_INFO_H */

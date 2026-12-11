@@ -1,0 +1,5 @@
+4 module group checks failed (details in module-groups.json):
+  wlan on s2: CRC (ipam stock): wl: ipa_x recorded 0x0000000a, vendor_dlkm/ipam exports 0x0000000b
+  wlan on s3: CRC (ipam stock): wl: ipa_x is not exported by ipam of this module set
+  wlan on s3: CRC: wl: ipa_x is exported by neither this kernel nor a module of the set
+  wlan on s3: N4: wl: nothing provides ipa_x

@@ -1,0 +1,14 @@
+name = "Proxy execution on by default"
+authors = ["LunarKernel Developers"]
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[relations]
+conflicts = ["sched/walt"]
+
+[preset]
+enable = false

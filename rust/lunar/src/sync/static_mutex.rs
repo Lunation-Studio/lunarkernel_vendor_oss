@@ -3,6 +3,7 @@
 //! A once-initialized, address-stable kernel mutex for module-global writer state.
 
 use crate::bindings;
+use core::ffi::CStr;
 use core::{
     cell::UnsafeCell,
     marker::PhantomData,
@@ -17,7 +18,6 @@ use core::{
 };
 use kernel::{
     prelude::*,
-    str::CStr,
     types::Opaque, //
 };
 
@@ -54,16 +54,7 @@ impl<T: 'static> StaticMutex<T> {
     ///
     /// A concurrent caller safely receives EBUSY; it may retry after initialization completes.
     pub fn init(&'static self, name: &'static CStr) -> Result {
-        self.init_raw(name.as_char_ptr())
-    }
-
-    /// Initializes the same lock using a standard C string.
-    #[inline]
-    pub fn init_c(&'static self, name: &'static core::ffi::CStr) -> Result {
-        self.init_raw(name.as_ptr().cast())
-    }
-
-    fn init_raw(&'static self, name: *const crate::ffi::c_char) -> Result {
+        let name = name.as_ptr().cast();
         match self
             .state
             .compare_exchange(0, 1, Ordering::Acquire, Ordering::Acquire)

@@ -1,0 +1,71 @@
+[
+  [
+    {
+      "module_set": "s",
+      "crc": {
+        "vmlinux": {
+          "equal": 1,
+          "differ": [
+            "plat: kfree recorded 0x0000000a, this kernel has 0x0000000b",
+            "wl: kfree recorded 0x0000000a, this kernel has 0x0000000b"
+          ]
+        },
+        "built_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_modules": {
+          "equal": 1,
+          "differ": []
+        },
+        "stock_providers": {
+          "hwid": {
+            "equal": 1,
+            "differ": [],
+            "uncovered": [],
+            "source_vs_stock": {
+              "equal": 1,
+              "differ": []
+            },
+            "set_stock": {
+              "equal": 1,
+              "differ": []
+            }
+          },
+          "ipam": {
+            "equal": 1,
+            "differ": [],
+            "uncovered": [],
+            "source_vs_stock": {
+              "equal": 1,
+              "differ": []
+            },
+            "set_stock": {
+              "equal": 1,
+              "differ": []
+            }
+          }
+        },
+        "in_group": 1,
+        "no_provider": []
+      },
+      "n3": [],
+      "n4": [],
+      "n5": [],
+      "n6": [],
+      "new_parameters": [
+        "wl: new parameter extra"
+      ],
+      "replay": {
+        "equal": 1,
+        "differ": 2,
+        "missing": 0
+      },
+      "problems": [
+        "CRC (vmlinux): plat: kfree recorded 0x0000000a, this kernel has 0x0000000b",
+        "CRC (vmlinux): wl: kfree recorded 0x0000000a, this kernel has 0x0000000b"
+      ],
+      "passed": false
+    }
+  ]
+]

@@ -1,0 +1,4 @@
+[rust]
+bindgen = {
+  allowlist_file = ["mpam_arch/scmi.h"],
+}

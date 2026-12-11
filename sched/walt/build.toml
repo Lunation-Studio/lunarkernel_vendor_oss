@@ -1,0 +1,49 @@
+object = [
+  # Source order of modules.bzl (link order).
+  {
+    name = "sched_walt",
+    glue = true,
+    modinfo = "none",
+    sources = [
+      "walt.c",
+      "trace.c",
+      "walt_rt.c",
+      "walt_cfs.c",
+      "perf_trace_counters.c",
+      "main.rs",
+      "pipeline.c",
+    ],
+    when = "enable",
+  },
+]
+
+[flags]
+# CONFIG_SCHED_WALT=1 supplies the legacy feature guard in both modes.
+# MODULE selects module-only code; do not advertise CONFIG_SCHED_WALT_MODULE
+# for a builtin. No source needs that redundant legacy module flag.
+cflags = [
+  "-DCONFIG_SCHED_WALT=1",
+  "-DWALT_INTERNAL",
+]
+include_dirs = [
+  "kernel/sched",
+  ".",
+]
+# Upstream builds with the WALT directory on the include path (#include <walt.h>, and
+# TRACE_INCLUDE_PATH "." in the trace headers; upstream: ../../kernel/sched/walt).
+# include/linux/sched/walt.h is not in ACK; upstream keeps it in the vendor kernel tree.
+# Here it is installed as <lunar/walt/api.h>, the name walt.h includes.
+local_include_dirs = [
+  "include",
+  ".",
+]
+module_kconfig = true
+
+[rust]
+bindgen = {
+  allowlist_file = [
+    "ffi/*.h",
+    "include/linux/sched/walt.h",
+    "walt.h",
+  ],
+}

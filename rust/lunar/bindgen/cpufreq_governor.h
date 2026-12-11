@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0 */
-#ifndef _LUNAR_CPUFREQ_GOVERNOR_BINDINGS_H
-#define _LUNAR_CPUFREQ_GOVERNOR_BINDINGS_H
+#ifndef LUNAR_RUST_LUNAR_BINDGEN_CPUFREQ_GOVERNOR_H
+#define LUNAR_RUST_LUNAR_BINDGEN_CPUFREQ_GOVERNOR_H
 
 #include <linux/cpufreq.h>
 #include <linux/irq_work.h>

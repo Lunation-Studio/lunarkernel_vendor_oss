@@ -24,11 +24,11 @@ unsafe impl Sync for Attribute {}
 impl Attribute {
     /// Defines the attribute's name and access mode.
     #[inline(always)]
-    pub const fn new(name: &'static CStr, mode: u16) -> Self {
+    pub const fn new(name: &'static CStr, mode: crate::Perm) -> Self {
         // SAFETY: Static attributes need no dynamically initialized lockdep data.
         let mut attr = unsafe { MaybeUninit::<bindings::attribute>::zeroed().assume_init() };
         attr.name = name.as_ptr().cast();
-        attr.mode = mode;
+        attr.mode = mode.mode();
         Self(attr)
     }
 

@@ -1,5 +1,0 @@
-description = """
-Replacement zram implementations, each built in together with its zsmalloc in place of the
-zram and zsmalloc modules: extm on android14-6.1, xring on android16-6.12.
-"""
-title = "zram"

@@ -5,10 +5,59 @@
 #![allow(unsafe_code)]
 
 use core::marker::PhantomData;
+
 use core::ptr::NonNull;
+
 use lunar::error::to_result;
-use lunar::ffi::c_void;
+
 use lunar::prelude::*;
+
+use generated::{
+    mi_memory_ddr,
+    mi_memory_errors,
+    mi_memory_hba_get,
+    mi_memory_hba_put,
+    mi_memory_hba_stats,
+    mi_memory_lun_get,
+    mi_memory_lun_info,
+    mi_memory_lun_put,
+    mi_memory_query,
+    mi_memory_read_param,
+    mi_memory_register,
+    mi_memory_scsi,
+    mi_memory_unregister,
+    scsi_device,
+    ufs_hba, //
+};
+
+mod generated {
+    #![allow(
+        dead_code,
+        improper_ctypes,
+        non_camel_case_types,
+        non_upper_case_globals,
+        unreachable_pub,
+        unused_imports,
+        reason = "the bindings mirror the C declarations and vary with the kernel configuration"
+    )]
+
+    use lunar::bindings::*;
+
+    pub(super) type mi_memory_hba_stats = super::HbaStats;
+    pub(super) type ufs_data = super::Errors;
+
+    #[repr(C)]
+    pub(super) struct scsi_device {
+        _opaque: [u8; 0],
+    }
+
+    #[repr(C)]
+    pub(super) struct ufs_hba {
+        _opaque: [u8; 0],
+    }
+
+    include!("ffi_bindings.rs");
+}
 
 pub(crate) const DESC_MAX: usize = 255;
 
@@ -28,35 +77,6 @@ pub(crate) struct Errors {
     pub(crate) reason: [[u8; 32]; 10],
 }
 
-extern "C" {
-    fn mi_memory_register() -> i32;
-    fn mi_memory_unregister();
-    fn mi_memory_ddr(fields: *mut u32);
-    fn mi_memory_hba_get() -> *mut c_void;
-    fn mi_memory_hba_put(hba: *mut c_void);
-    fn mi_memory_query(hba: *mut c_void, id: u8, index: u8, data: *mut u8, len: *mut i32) -> i32;
-    fn mi_memory_read_param(
-        hba: *mut c_void,
-        id: u8,
-        index: u8,
-        offset: u8,
-        data: *mut u8,
-        len: u8,
-    ) -> i32;
-    fn mi_memory_hba_stats(hba: *mut c_void, stats: *mut HbaStats);
-    fn mi_memory_errors(errors: *mut Errors);
-    fn mi_memory_lun_get(hba: *mut c_void) -> *mut c_void;
-    fn mi_memory_lun_put(lun: *mut c_void);
-    fn mi_memory_lun_info(lun: *mut c_void, vendor: *mut u8, spec: *mut u16, version: *mut u32);
-    fn mi_memory_scsi(
-        lun: *mut c_void,
-        cdb: *const u8,
-        data: *mut u8,
-        len: usize,
-        write: bool,
-    ) -> i32;
-}
-
 pub(crate) struct Registration;
 
 impl Registration {
@@ -74,29 +94,7 @@ impl Drop for Registration {
     }
 }
 
-pub(crate) fn ddr() -> [u32; 3] {
-    let mut fields = [0; 3];
-    // SAFETY: The synchronous lookup can write three initialized words.
-    unsafe { mi_memory_ddr(fields.as_mut_ptr()) };
-    fields
-}
-
-pub(crate) fn errors() -> Errors {
-    let mut errors = Errors::default();
-    // SAFETY: The repr(C) snapshot has the C layout and lives through the call.
-    unsafe { mi_memory_errors(&mut errors) };
-    errors
-}
-
-fn command_result(status: i32) -> Result {
-    if status > 0 {
-        Err(EIO)
-    } else {
-        to_result(status)
-    }
-}
-
-pub(crate) struct Host(NonNull<c_void>);
+pub(crate) struct Host(NonNull<ufs_hba>);
 
 impl Host {
     pub(crate) fn get() -> Result<Self> {
@@ -145,7 +143,7 @@ impl Drop for Host {
     }
 }
 
-pub(crate) struct Lun<'a>(NonNull<c_void>, PhantomData<&'a Host>);
+pub(crate) struct Lun<'a>(NonNull<scsi_device>, PhantomData<&'a Host>);
 
 impl Lun<'_> {
     pub(crate) fn info(&self) -> ([u8; 8], u16, u32) {
@@ -182,6 +180,28 @@ impl Drop for Lun<'_> {
     fn drop(&mut self) {
         // SAFETY: The host outlives this owner, which balances its LUN and PM references.
         unsafe { mi_memory_lun_put(self.0.as_ptr()) };
+    }
+}
+
+pub(crate) fn ddr() -> [u32; 3] {
+    let mut fields = [0; 3];
+    // SAFETY: The synchronous lookup can write three initialized words.
+    unsafe { mi_memory_ddr(fields.as_mut_ptr()) };
+    fields
+}
+
+pub(crate) fn errors() -> Errors {
+    let mut errors = Errors::default();
+    // SAFETY: The repr(C) snapshot has the C layout and lives through the call.
+    unsafe { mi_memory_errors(&mut errors) };
+    errors
+}
+
+fn command_result(status: i32) -> Result {
+    if status > 0 {
+        Err(EIO)
+    } else {
+        to_result(status)
     }
 }
 

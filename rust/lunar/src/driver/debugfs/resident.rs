@@ -5,8 +5,15 @@
 use crate::bindings;
 #[cfg(CONFIG_DEBUG_FS)]
 use crate::ffi::c_char;
+use crate::prelude::Result;
+#[cfg(CONFIG_DEBUG_FS)]
+use crate::prelude::{
+    KVec,
+    ENOMEM,
+    GFP_KERNEL, //
+};
+use core::ffi::CStr;
 use core::marker::PhantomData;
-use kernel::str::CStr;
 
 /// The destination and file position of one debugfs read.
 pub struct ReadAt<'a> {
@@ -87,7 +94,7 @@ impl ResidentDir {
             let parent = parent.map_or(core::ptr::null_mut(), |directory| directory.0);
             // SAFETY: The name is a C string. The parent is NULL, a permanent directory,
             // or an error pointer that debugfs propagates to the child.
-            Self(unsafe { bindings::debugfs_create_dir(name.as_char_ptr(), parent) })
+            Self(unsafe { bindings::debugfs_create_dir(name.as_ptr().cast(), parent) })
         }
         #[cfg(not(CONFIG_DEBUG_FS))]
         Self()
@@ -99,14 +106,14 @@ impl ResidentDir {
     /// The caller must keep the file operations and callback resident until shutdown.
     /// Unloadable code must use the owning, module-pinned `Dir` API.
     #[inline]
-    pub unsafe fn read_only<T: ReadBytes>(&self, name: &CStr, mode: u16) {
+    pub unsafe fn read_only<T: ReadBytes>(&self, name: &CStr, mode: crate::Perm) {
         #[cfg(CONFIG_DEBUG_FS)]
         // SAFETY: The caller keeps the instantiated callback and fops resident.
         // The full debugfs proxy accepts an error parent and the file uses no private data.
         unsafe {
             bindings::debugfs_create_file(
-                name.as_char_ptr(),
-                mode & 0o444,
+                name.as_ptr().cast(),
+                mode.mode() & 0o444,
                 self.0,
                 core::ptr::null_mut(),
                 &T::OPERATIONS,
@@ -120,12 +127,169 @@ impl ResidentDir {
     /// The pointer must be aligned, initialized writable `u32` storage until shutdown.
     /// Other access to the scalar must permit the kernel's concurrent debugfs access.
     #[inline]
-    pub unsafe fn create_u32(&self, name: &CStr, mode: u16, value: *mut u32) {
+    pub unsafe fn create_u32(&self, name: &CStr, mode: crate::Perm, value: *mut u32) {
         #[cfg(CONFIG_DEBUG_FS)]
         // SAFETY: The caller keeps the scalar live. The kernel accepts a C string and
         // either the resident directory or its creation error.
         unsafe {
-            bindings::debugfs_create_u32(name.as_char_ptr(), mode, self.0, value);
+            bindings::debugfs_create_u32(name.as_ptr().cast(), mode.mode(), self.0, value);
         }
     }
+}
+
+/// Owns all entries of a `debugfs!` declaration and removes them on drop.
+pub struct Registration {
+    #[cfg(CONFIG_DEBUG_FS)]
+    files: KVec<OwnedEntry>,
+    #[cfg(CONFIG_DEBUG_FS)]
+    dir: Option<OwnedEntry>,
+}
+
+#[cfg(CONFIG_DEBUG_FS)]
+struct OwnedEntry(*mut bindings::dentry);
+
+#[cfg(CONFIG_DEBUG_FS)]
+impl OwnedEntry {
+    fn new(entry: *mut bindings::dentry) -> Result<Self> {
+        let entry = kernel::error::from_err_ptr(entry)?;
+        if entry.is_null() {
+            return Err(ENOMEM);
+        }
+        Ok(Self(entry))
+    }
+}
+
+#[cfg(CONFIG_DEBUG_FS)]
+impl Drop for OwnedEntry {
+    fn drop(&mut self) {
+        // SAFETY: each entry has one owner. Removal drains active filesystem callbacks.
+        unsafe { bindings::debugfs_remove(self.0) };
+    }
+}
+
+// SAFETY: debugfs supports removal from any process context and there is one owner per entry.
+unsafe impl Send for Registration {}
+
+// SAFETY: mutation requires exclusive access. Debugfs synchronizes callback teardown.
+unsafe impl Sync for Registration {}
+
+impl Registration {
+    /// Creates an empty owner and, if named, its directory.
+    #[doc(hidden)]
+    pub fn new(name: Option<&CStr>) -> Result<Self> {
+        #[cfg(CONFIG_DEBUG_FS)]
+        {
+            let dir = match name {
+                // SAFETY: name is a C string and a null parent selects the debugfs root.
+                Some(name) => Some(OwnedEntry::new(unsafe {
+                    bindings::debugfs_create_dir(name.as_ptr().cast(), core::ptr::null_mut())
+                })?),
+                None => None,
+            };
+            Ok(Self {
+                files: KVec::new(),
+                dir,
+            })
+        }
+        #[cfg(not(CONFIG_DEBUG_FS))]
+        Ok(Self {})
+    }
+
+    /// Adds a file whose callback is pinned by the owning module during open files.
+    ///
+    /// # Safety
+    /// The operations must belong to the given module and the registration must be
+    /// dropped before its text can disappear, including when debugfs is accessed concurrently.
+    #[doc(hidden)]
+    pub unsafe fn add_file<T: ReadBytes>(
+        &mut self,
+        name: &CStr,
+        mode: crate::Perm,
+        ops: &'static ReadOperations<T>,
+    ) -> Result {
+        #[cfg(CONFIG_DEBUG_FS)]
+        {
+            let parent = self.dir.as_ref().map_or(core::ptr::null_mut(), |dir| dir.0);
+            // SAFETY: the owner keeps the parent live, and the caller retains the operations.
+            // The read callback never reads private data and uses the full debugfs proxy.
+            let entry = unsafe {
+                bindings::debugfs_create_file(
+                    name.as_ptr().cast(),
+                    mode.mode(),
+                    parent,
+                    core::ptr::null_mut(),
+                    &ops.ops,
+                )
+            };
+            self.files.push(OwnedEntry::new(entry)?, GFP_KERNEL)?;
+        }
+        Ok(())
+    }
+}
+
+/// Static operations for a `debugfs!` file.
+#[doc(hidden)]
+pub struct ReadOperations<T> {
+    #[cfg(CONFIG_DEBUG_FS)]
+    ops: bindings::file_operations,
+    file: PhantomData<fn() -> T>,
+}
+
+// SAFETY: the operations are immutable and take callback-scoped VFS arguments only.
+unsafe impl<T> Sync for ReadOperations<T> {}
+
+impl<T: ReadBytes> ReadOperations<T> {
+    /// Builds module-owned operations.
+    ///
+    /// # Safety
+    /// `owner` must be the containing module, or null for a built-in declaration.
+    pub const unsafe fn new(owner: *mut bindings::module) -> Self {
+        Self {
+            #[cfg(CONFIG_DEBUG_FS)]
+            ops: bindings::file_operations {
+                owner,
+                ..T::OPERATIONS
+            },
+            file: PhantomData,
+        }
+    }
+}
+
+#[doc(hidden)]
+#[macro_export]
+#[allow_internal_unsafe]
+macro_rules! __debugfs {
+    ($({ attrs: [$($attrs:tt)*], vis: [$vis:vis,], name: $name:ident,
+         dir: [$($dir:literal)?], entries: [$(
+             { name: $file:literal, ty: ($ty:ty), perm: $mode:literal, },
+         )*], },)*) => {
+        $crate::__debugfs!(@entries $([$($attrs)*] [$vis,] $name [$($dir)?] [$(($file $mode ($ty)))*])*) ;
+    };
+    (@entries $([$($attrs:tt)*] [$vis:vis,] $name:ident [$($dir:literal)?]
+      [$(($file:literal $mode:literal ($ty:ty)))*])*) => {
+        $($($attrs)*
+        /// Declared debugfs files and their registration method.
+        #[allow(non_camel_case_types, reason = "declaration names are often uppercase")]
+        $vis struct $name;
+        $($attrs)*
+        impl $name {
+            /// Registers all files in order and returns the guard that removes them.
+            $vis fn register(&self) -> ::kernel::prelude::Result<$crate::debugfs::Registration> {
+                #[allow(unused_mut, reason = "an empty declaration has no entries to add")]
+                let mut owner = $crate::debugfs::Registration::new($crate::__debugfs!(@dir [$($dir)?]))?;
+                $({
+                    // SAFETY: the operations belong to the module containing this declaration.
+                    static OPS: $crate::debugfs::ReadOperations<$ty> = unsafe {
+                        $crate::debugfs::ReadOperations::new(crate::THIS_MODULE.as_ptr())
+                    };
+                    // SAFETY: the operations carry this module's owner and the guard removes
+                    // the file before returning from module teardown.
+                    unsafe { owner.add_file($crate::__c_str!($file), $crate::Perm::octal($mode), &OPS)?; }
+                })*
+                Ok(owner)
+            }
+        })*
+    };
+    (@dir []) => { None };
+    (@dir [$dir:literal]) => { Some($crate::__c_str!($dir)) };
 }

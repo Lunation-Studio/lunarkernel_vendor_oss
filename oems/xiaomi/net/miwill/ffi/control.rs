@@ -20,8 +20,28 @@ use lunar::{
 
 use crate::tracker;
 
+pub(super) struct Owner;
+
+impl Owner {
+    pub(super) fn start() -> Result<Self> {
+        let mut owner = REGISTRATION.lock()?;
+        // SAFETY: Device initialization calls once and shutdown drains all device producers.
+        *owner = Some(unsafe { FAMILY.register(&crate::THIS_MODULE) }?);
+        Ok(Self)
+    }
+}
+
+impl Drop for Owner {
+    fn drop(&mut self) {
+        if let Ok(mut owner) = REGISTRATION.lock() {
+            drop(owner.take());
+        }
+        tracker::clear();
+    }
+}
+
 static FAMILY: genl::Family = genl::Family::new(Config {
-    name: c_str!("miwill_genl"),
+    name: c"miwill_genl",
     version: 1,
     policy: &[
         Policy::unspecified(0),
@@ -42,15 +62,16 @@ static FAMILY: genl::Family = genl::Family::new(Config {
         Command::legacy_admin(2, |_| Ok(())),
         Command::legacy_admin(4, set_flows),
     ],
-    groups: &[MulticastGroup::const_new(c_str!("miwill_event"))],
+    groups: &[MulticastGroup::const_new(c"miwill_event")],
 });
 
 static REGISTRATION: StaticMutex<Option<genl::Registration>> = StaticMutex::new(None);
+
 static READY: StaticMutex<bool> = StaticMutex::new(false);
 
 pub(super) fn init() -> Result {
-    REGISTRATION.init(c_str!("miwill_family"))?;
-    READY.init(c_str!("miwill_command"))
+    REGISTRATION.init(c"miwill_family")?;
+    READY.init(c"miwill_command")
 }
 
 fn set(request: &Request<'_>) -> Result {
@@ -60,7 +81,7 @@ fn set(request: &Request<'_>) -> Result {
         return Ok(());
     }
     let rtnl = Rtnl::lock();
-    crate::set_options(attrs, |name| super::Device::lookup(&rtnl, name))
+    crate::control::set_options(attrs, |name| super::Device::lookup(&rtnl, name))
 }
 
 fn set_flows(request: &Request<'_>) -> Result {
@@ -83,28 +104,8 @@ pub(super) fn notify_reset(reason: u8) {
     notify(8, &[reason]);
 }
 
-pub(super) struct Owner;
-
-impl Owner {
-    pub(super) fn start() -> Result<Self> {
-        let mut owner = REGISTRATION.lock()?;
-        // SAFETY: Device initialization calls once and shutdown drains all device producers.
-        *owner = Some(unsafe { FAMILY.register(&crate::THIS_MODULE) }?);
-        Ok(Self)
-    }
-}
-
 pub(super) fn enable(enabled: bool) {
     if let Ok(mut ready) = READY.lock() {
         *ready = enabled;
-    }
-}
-
-impl Drop for Owner {
-    fn drop(&mut self) {
-        if let Ok(mut owner) = REGISTRATION.lock() {
-            drop(owner.take());
-        }
-        tracker::clear();
     }
 }

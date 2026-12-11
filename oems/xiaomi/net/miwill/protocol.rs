@@ -20,47 +20,6 @@ pub(crate) enum Action {
     Reset,
 }
 
-pub(crate) fn action(bytes: &[u8], redundancy: bool) -> Action {
-    if bytes.len() < 8 {
-        return Action::Drop;
-    }
-    match bytes[0] & 15 {
-        PASS => Action::Decap,
-        MANAGEMENT => match bytes[1] {
-            2 if bytes.len() >= 12 => Action::Address([bytes[8], bytes[9], bytes[10], bytes[11]]),
-            3 => Action::Reset,
-            _ => Action::Drop,
-        },
-        _ if redundancy => Action::Deduplicate,
-        _ => Action::Mode,
-    }
-}
-
-static MANAGEMENT_SEQUENCE: AtomicU16 = AtomicU16::new(1);
-
-pub(crate) fn pass(mark: u32) -> bool {
-    mark & 0x0ce0_0000 == 0x0800_0000
-}
-
-pub(crate) fn header(mode: u8, subtype: u8, seq: u16, encap: [u8; 2]) -> [u8; 8] {
-    let sequence = seq.to_be_bytes();
-    [
-        0x10 | mode,
-        subtype,
-        sequence[0],
-        sequence[1],
-        0,
-        0,
-        encap[0],
-        encap[1],
-    ]
-}
-
-pub(crate) fn management_header(subtype: u8) -> [u8; 8] {
-    let seq = MANAGEMENT_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    header(MANAGEMENT, subtype, seq, [0xee, 0xe1])
-}
-
 pub(crate) struct Redundancy {
     sequence: u16,
     shift: u64,
@@ -108,4 +67,45 @@ impl Redundancy {
         self.buckets[(tick % 4) as usize][index] |= bit;
         false
     }
+}
+
+static MANAGEMENT_SEQUENCE: AtomicU16 = AtomicU16::new(1);
+
+pub(crate) fn action(bytes: &[u8], redundancy: bool) -> Action {
+    if bytes.len() < 8 {
+        return Action::Drop;
+    }
+    match bytes[0] & 15 {
+        PASS => Action::Decap,
+        MANAGEMENT => match bytes[1] {
+            2 if bytes.len() >= 12 => Action::Address([bytes[8], bytes[9], bytes[10], bytes[11]]),
+            3 => Action::Reset,
+            _ => Action::Drop,
+        },
+        _ if redundancy => Action::Deduplicate,
+        _ => Action::Mode,
+    }
+}
+
+pub(crate) fn pass(mark: u32) -> bool {
+    mark & 0x0ce0_0000 == 0x0800_0000
+}
+
+pub(crate) fn header(mode: u8, subtype: u8, seq: u16, encap: [u8; 2]) -> [u8; 8] {
+    let sequence = seq.to_be_bytes();
+    [
+        0x10 | mode,
+        subtype,
+        sequence[0],
+        sequence[1],
+        0,
+        0,
+        encap[0],
+        encap[1],
+    ]
+}
+
+pub(crate) fn management_header(subtype: u8) -> [u8; 8] {
+    let seq = MANAGEMENT_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    header(MANAGEMENT, subtype, seq, [0xee, 0xe1])
 }

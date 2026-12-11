@@ -1,6 +1,4 @@
 [enable]
-symbol = "LUNAR_LRU_GEN_PROMOTE"
-type = "bool"
 title = "MGLRU access-time promotion at a reference threshold"
 depends = {
   all = [
@@ -8,9 +6,3 @@ depends = {
     "SYSCTL",
   ],
 }
-description = """
-Builds an opt-in path that moves a folio accessed through a file
-descriptor to the youngest MGLRU generation once its reference count
-reaches /proc/sys/lunar/vm/lru_gen_promote/threshold. The threshold
-is 0 (off) at boot, so the kernel behaves as stock until it is set.
-"""

@@ -1,0 +1,4 @@
+[enable]
+select = {
+  force = ["LUNAR_PLATFORM_PANEL_STATE_TEST_HOOKS"],
+}

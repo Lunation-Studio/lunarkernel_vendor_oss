@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 // Ported from ACK android17-6.18-2026-06_r75 (ca332eba048a) rust/kernel/time/delay.rs.
-// Changes: Use lunar bindings and kernel ffi types; ignore examples.
+// Changes: Use lunar bindings and kernel ffi types; sleep_ms() and sleep_interruptible_us() are
+// lunar's own; ignore examples.
 
 //! Delay and sleep primitives.
 //!

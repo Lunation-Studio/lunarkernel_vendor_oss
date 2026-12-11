@@ -1,0 +1,68 @@
+[
+  {
+    "name": "bt",
+    "sets": [
+      "set-b",
+      "set-a",
+      "set-c"
+    ],
+    "members": [
+      {
+        "name": "radio",
+        "sha256": "ca8db014c5ad6092571db941d32b80d7bc4d5ae93d5810c274de4b65683089ac",
+        "size": 1808,
+        "zst_sha256": "42af27a394db7c0b583d042c4c8aa9eb7d522cbfb2cbd950207a968d25bbac9d",
+        "zst_size": 1817,
+        "stock": [
+          {
+            "sha256": "1aae47d54f76a163ba79ca47e22126dd08df014f0b000a29a26087a4c9b4e424",
+            "sets": [
+              "set-b"
+            ]
+          },
+          {
+            "sha256": "e2897d7bfac8a1fd5f4196bd7f0c1b41e28dd0aad94e3a17f29c83e36b7f6e3a",
+            "sets": [
+              "set-a"
+            ]
+          },
+          {
+            "sha256": "1f594c56e15a4edde1103d6f7e3b09a8361d2673e1530f4b9f93e9243326a141",
+            "sets": [
+              "set-b",
+              "set-a",
+              "set-c"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "wlan",
+    "sets": [
+      "set-b",
+      "set-a",
+      "set-c"
+    ],
+    "members": [
+      {
+        "name": "wifi_client",
+        "sha256": "bf865746ed8ce4589b913b53bbfc547adcea87e0aa2abcd7ac04463a64e2c6b4",
+        "size": 2080,
+        "zst_sha256": "e8ae5dd210dba79456fcb17c51b897c9b751fe00857a205bfa23ec808300aa4b",
+        "zst_size": 2089,
+        "stock": [
+          {
+            "sha256": "6b945c0c9f92d4f3619db6911765acf5a1cd95f209cde95a8f66b09eb9144f67",
+            "sets": [
+              "set-b",
+              "set-a",
+              "set-c"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

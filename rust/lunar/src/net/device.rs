@@ -6,6 +6,7 @@ use crate::{
     bindings,
     skb::OwnedSkb, //
 };
+use core::ffi::CStr;
 use core::{
     marker::PhantomData,
     mem::{
@@ -24,7 +25,6 @@ use core::{
 use kernel::{
     error::to_result,
     prelude::*,
-    str::CStr,
     types::Opaque, //
 };
 
@@ -64,7 +64,7 @@ impl Rtnl {
     pub fn lookup(&self, name: &CStr) -> Option<Device<'_>> {
         let net = &raw mut bindings::init_net;
         // SAFETY: RTNL protects the lookup and keeps a returned device live for this borrow.
-        let dev = unsafe { bindings::__dev_get_by_name(net, name.as_char_ptr()) };
+        let dev = unsafe { bindings::__dev_get_by_name(net, name.as_ptr().cast()) };
         NonNull::new(dev).map(|dev| Device(dev, PhantomData))
     }
 }
@@ -286,7 +286,7 @@ impl<Private: 'static> LinkOps<Private> {
         let result = unsafe {
             bindings::link_ops_init(
                 self.link.get(),
-                kind.as_char_ptr(),
+                kind.as_ptr().cast(),
                 size_of::<Private>(),
                 link,
             );
@@ -320,14 +320,14 @@ pub struct LinkRegistration<Private: 'static> {
 impl<Private> LinkRegistration<Private> {
     /// Allocates and registers a default link with the specified queue counts in init_net.
     pub fn create(&self, name: &CStr, tx: u32, rx: u32) -> Result {
-        if tx == 0 || rx == 0 || name.as_bytes().len() >= 16 {
+        if tx == 0 || rx == 0 || name.to_bytes().len() >= 16 {
             return Err(EINVAL);
         }
         // SAFETY: The registration owns setup and exactly this private layout.
         let dev = unsafe {
             bindings::alloc_netdev_mqs(
                 size_of::<Private>() as i32,
-                name.as_char_ptr(),
+                name.as_ptr().cast(),
                 bindings::lunar_device_constants_LUNAR_NET_NAME_ENUM as u8,
                 self.setup,
                 tx,
@@ -379,8 +379,8 @@ impl TxStatus {
 /// Writes a terminated driver name and version into an ethtool reply.
 pub fn driver_info(info: &mut bindings::ethtool_drvinfo, name: &CStr, version: &CStr) {
     for (field, value) in [(&mut info.driver, name), (&mut info.version, version)] {
-        let len = value.as_bytes().len().min(field.len() - 1);
-        for (slot, byte) in field[..len].iter_mut().zip(value.as_bytes()) {
+        let len = value.to_bytes().len().min(field.len() - 1);
+        for (slot, byte) in field[..len].iter_mut().zip(value.to_bytes()) {
             *slot = *byte as _;
         }
         field[len] = 0;

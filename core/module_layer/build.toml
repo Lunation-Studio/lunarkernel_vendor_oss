@@ -4,7 +4,7 @@ object = [
   {
     name = "lunar_module_batch",
     sources = [
-      "lunar_module_batch.c",
+      "module_batch.c",
     ],
     when = "enable",
   },

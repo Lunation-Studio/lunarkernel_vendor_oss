@@ -1,8 +1,5 @@
 [enable]
-symbol = "LUNAR_XIAOMI_GPIO_JINGSHANG"
-type = "tristate"
 title = "Xiaomi Jingshang GPIO and power control"
-description = "Expose the Jingshang satellite-modem GPIO and regulator interfaces."
 depends = {
   all = [
     "OF_GPIO",
@@ -12,5 +9,5 @@ depends = {
   ],
 }
 select = {
-  force = ["LUNAR_RUST_DEVICE_IO"],
+  force = ["LUNAR_RUST_LUNAR_DEVICE_IO"],
 }

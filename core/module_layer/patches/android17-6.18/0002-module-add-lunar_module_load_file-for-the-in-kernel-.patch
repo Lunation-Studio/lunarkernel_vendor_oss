@@ -27,7 +27,7 @@ index cc16e0c..b620282 100644
  	char *secstrings, *strtab;
  	unsigned long symoffs, stroffs, init_typeoffs, core_typeoffs;
  	bool sig_ok;
-+#ifdef CONFIG_LUNAR_MODULE_BATCH
++#ifdef CONFIG_LUNAR_CORE_MODULE_LAYER
 +	/* module parameters as a kernel string (lunar_module_load_file()), or NULL */
 +	const char *kargs;
 +#endif
@@ -42,8 +42,8 @@ index 8a36876..3f0da67 100644
  #include <linux/execmem.h>
  #include <uapi/linux/module.h>
  #include "internal.h"
-+#ifdef CONFIG_LUNAR_MODULE_BATCH
-+#include <linux/lunar_module_batch.h>
++#ifdef CONFIG_LUNAR_CORE_MODULE_LAYER
++#include <lunar/module_batch.h>
 +#endif
  
  #define CREATE_TRACE_POINTS
@@ -52,7 +52,7 @@ index 8a36876..3f0da67 100644
  	flush_module_icache(mod);
  
  	/* Now copy in args */
-+#ifdef CONFIG_LUNAR_MODULE_BATCH
++#ifdef CONFIG_LUNAR_CORE_MODULE_LAYER
 +	if (info->kargs)
 +		mod->args = kstrdup(info->kargs, GFP_KERNEL) ?: ERR_PTR(-ENOMEM);
 +	else
@@ -64,7 +64,7 @@ index 8a36876..3f0da67 100644
  	return idempotent_wait_for_completion(&idem);
  }
  
-+#ifdef CONFIG_LUNAR_MODULE_BATCH
++#ifdef CONFIG_LUNAR_CORE_MODULE_LAYER
 +/*
 + * lunar_module_load_file - load a module from an open file, parameters given as a kernel string
 + *

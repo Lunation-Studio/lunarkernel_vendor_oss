@@ -30,7 +30,7 @@
 //!
 //! static DAEMON: Daemon = Daemon { work: AtomicBool::new(false) };
 //!
-//! let thread = KThread::new_static(c_str!("my_daemon"), &DAEMON)?;
+//! let thread = KThread::new_static(c"my_daemon", &DAEMON)?;
 //! DAEMON.work.store(true, Ordering::Release);
 //! thread.wake_up();
 //! ```
@@ -40,6 +40,7 @@ use crate::ffi::{
     c_int,
     c_void, //
 };
+use core::ffi::CStr;
 use core::{
     marker::PhantomData,
     mem::ManuallyDrop,
@@ -48,8 +49,7 @@ use core::{
 use kernel::{
     alloc::Flags,
     error::from_err_ptr,
-    prelude::*,
-    str::CStr, //
+    prelude::*, //
 };
 
 #[path = "kthread_worker.rs"]
@@ -117,22 +117,16 @@ impl<T: ThreadFn> KThread<T> {
         Self::start(name, Storage::Static(data))
     }
 
-    /// Starts a thread named by a core C string on static data.
-    pub fn new_static_cstr(name: &core::ffi::CStr, data: &'static T) -> Result<Self> {
-        let name = CStr::from_bytes_with_nul(name.to_bytes_with_nul()).map_err(|_| EINVAL)?;
-        Self::new_static(name, data)
-    }
-
     fn start(name: &CStr, data: Storage<T>) -> Result<Self> {
         // SAFETY: `trampoline::<T>` reads its argument as `*const T`; the data is pinned or
         // static and is owned by the returned `KThread`, whose `Drop` stops the thread before
-        // the data goes away. The thread may already run before this returns, which is fine as
-        // the data does not move. `name` is copied by `kthread_create_on_node()`.
+        // the data goes away. The thread can start before this returns because the data has
+        // a stable address. `kthread_create_on_node()` copies `name`.
         let task = from_err_ptr(unsafe {
             bindings::shim_kthread_run_get(
                 Some(trampoline::<T>),
                 data.as_ptr().cast_mut().cast(),
-                name.as_char_ptr(),
+                name.as_ptr().cast(),
             )
         })?;
         Ok(Self {
@@ -299,5 +293,47 @@ impl Drop for Waker {
     fn drop(&mut self) {
         // SAFETY: this handle owns exactly the reference released here.
         unsafe { bindings::put_task_struct(self.0.as_ptr()) };
+    }
+}
+
+impl<T: ThreadFn> KThread<T> {
+    /// The thread's task, for its nice value and other task queries.
+    ///
+    /// ```ignore
+    /// // C: set_user_nice(tsk, 15);
+    /// thread.task().set_user_nice(15);
+    /// ```
+    pub fn task(&self) -> &crate::task::Task {
+        // SAFETY: `task` is a counted reference that lives as long as `self`.
+        unsafe { crate::task::Task::from_raw(self.task.as_ptr()) }
+    }
+}
+
+impl Context {
+    /// Enters the refrigerator if a freeze is pending for this thread (C `try_to_freeze()`):
+    /// true if it was frozen and has now thawed. May sleep.
+    ///
+    /// Only a thread made freezable with [`set_freezable`](Self::set_freezable) is frozen.
+    pub fn try_to_freeze(&self) -> bool {
+        // SAFETY: changes only the current task, in process context.
+        unsafe { bindings::shim_try_to_freeze() }
+    }
+
+    /// Sleeps for up to `timeout` jiffies: C `set_current_state(TASK_INTERRUPTIBLE);
+    /// schedule_timeout(timeout)`. Returns the jiffies left when woken early, else 0.
+    ///
+    /// The sleep is interruptible but not freezable: a freeze waits until the thread wakes and
+    /// calls [`try_to_freeze`](Self::try_to_freeze). Any [`KThread::wake_up`] or
+    /// [`Waker::wake_up`] ends it early, as does a stop. A timeout above `LONG_MAX` sleeps
+    /// without a bound (C `MAX_SCHEDULE_TIMEOUT`) instead of failing.
+    pub fn sleep(&self, timeout: crate::time::Jiffies) -> crate::time::Jiffies {
+        let timeout = crate::ffi::c_long::try_from(timeout).unwrap_or(crate::ffi::c_long::MAX);
+        // SAFETY: changes the state of the current task, then sleeps in it; a wake sets it
+        // running again.
+        let left = unsafe {
+            bindings::shim_set_current_state(bindings::TASK_INTERRUPTIBLE);
+            bindings::schedule_timeout(timeout)
+        };
+        left.max(0) as crate::time::Jiffies
     }
 }

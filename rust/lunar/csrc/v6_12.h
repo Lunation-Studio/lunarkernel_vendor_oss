@@ -14,8 +14,8 @@
  * Sorted by header, then alphabetically.
  */
 
-#ifndef _LUNAR_RUST_HELPERS_H
-#define _LUNAR_RUST_HELPERS_H
+#ifndef LUNAR_RUST_LUNAR_CSRC_V6_12_H
+#define LUNAR_RUST_LUNAR_CSRC_V6_12_H
 
 #include <linux/clk.h>
 #include <linux/completion.h>
@@ -172,4 +172,4 @@ ktime_t lunar_rust_helper_ktime_get_clocktai(void);
 #include "../bindgen/v6_12/bindings_helper.h"
 #endif
 
-#endif /* _LUNAR_RUST_HELPERS_H */
+#endif /* LUNAR_RUST_LUNAR_CSRC_V6_12_H */

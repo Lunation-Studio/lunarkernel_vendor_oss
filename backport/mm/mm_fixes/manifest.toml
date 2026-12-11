@@ -1,0 +1,14 @@
+name = "Other mm fixes"
+authors = ["LunarKernel Developers"]
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+
+[relations]
+requires = ["backport/mm/mmap_miss_hit"]
+
+[preset]
+enable = true

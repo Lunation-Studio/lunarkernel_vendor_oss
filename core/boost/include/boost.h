@@ -5,8 +5,8 @@
  * Sources report where a boost takes effect and where it ends; core/boost
  * only counts and traces, it changes no decision.
  */
-#ifndef _LUNAR_BOOST_H
-#define _LUNAR_BOOST_H
+#ifndef LUNAR_BOOST_H
+#define LUNAR_BOOST_H
 
 #include <linux/types.h>
 
@@ -66,4 +66,4 @@ u32 lunar_boost_globals(void);
  */
 void lunar_boost_clear_all(enum lunar_boost_kind k);
 
-#endif /* _LUNAR_BOOST_H */
+#endif /* LUNAR_BOOST_H */

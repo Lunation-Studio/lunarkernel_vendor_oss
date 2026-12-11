@@ -15,11 +15,11 @@ use crate::ffi::{
     c_int,
     c_ulong, //
 };
+use crate::str::{
+    CStr,
+    CString, //
+};
 use kernel::{
-    str::{
-        CStr,
-        CString, //
-    },
     types::Opaque, //
 };
 
@@ -122,7 +122,7 @@ impl Resource {
                 self.0.get(),
                 start,
                 size,
-                name.as_char_ptr(),
+                name.as_ptr().cast(),
                 flags.0 as c_int,
             )
         };
@@ -162,7 +162,7 @@ impl Resource {
         // pointer or points to a valid NUL-terminated C string, and at this
         // point we know it is not null, so we can safely convert it to a
         // `CStr`.
-        Some(unsafe { CStr::from_char_ptr(name) })
+        Some(unsafe { CStr::from_ptr(name.cast()) })
     }
 
     /// Returns the flags associated with the resource.

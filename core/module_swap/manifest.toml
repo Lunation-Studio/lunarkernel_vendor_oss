@@ -1,33 +1,13 @@
 name = "Kernel-side module swap"
 authors = ["LunarKernel Developers"]
-description = """
-An allowlisted stock module image is replaced by a module built into the
-kernel. The build tool writes the replacement table and the images.
-"""
-schema = 2
-
-[license]
-spdx = "GPL-2.0-only"
+plugin = "module-swap"
 
 [origin]
 kind = "original"
 
-[provides]
-module_swap = {}
-
 [support]
 branches = ["android14-6.1"]
 modes = ["builtin"]
-
-[integrate]
-headers = {
-  "include/linux/lunar_module_swap.h" = "include/lunar_module_swap.h",
-}
-patches = {
-  "android14-6.1" = [
-    "patches/android14-6.1/0001-module-load-the-lunar-replacement-of-swapped-modules.patch",
-  ],
-}
 
 [preset]
 enable = true

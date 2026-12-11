@@ -1,15 +1,5 @@
 name = "Statistics files and overhead timing of the lunar core"
 authors = ["LunarKernel Developers"]
-description = """
-Registers /sys/kernel/lunar/<subsystem>/<feature>/ directories with a
-"stats" file of per-CPU counters for other features, and a static key,
-switched by /proc/sys/lunar/core/stats/overhead, that turns on timing of
-their hooks. Removing it changes no behavior, only the data goes away.
-"""
-schema = 2
-
-[license]
-spdx = "GPL-2.0-only"
 
 [origin]
 kind = "original"
@@ -25,13 +15,7 @@ modes = ["builtin"]
 # /sys/kernel/lunar comes from core/info.
 requires = ["core/info"]
 
-[integrate]
-headers = {
-  "include/lunar/stats.h" = "include/stats.h",
-}
-
 [abi]
-proc = ["/proc/sys/lunar/core/stats/overhead"]
 sysfs = ["/sys/kernel/lunar/<subsystem>/<feature>/stats"]
 
 [preset]

@@ -21,6 +21,7 @@ mod flags;
 #[path = "irq/request.rs"]
 mod request;
 
+pub use crate::boxed::register_irq as register;
 pub use flags::Flags;
 
 pub use request::{

@@ -1,11 +1,5 @@
 name = "Xiaomi T1 GPIO control (Rust)"
-authors = ["LunarKernel Developers"]
-description = "Xiaomi T1 GPIO sysfs, proc and native ioctl interfaces for mdm,mi_t1_chip."
-schema = 2
 visibility = "public"
-
-[license]
-spdx = "GPL-2.0-only"
 
 [origin]
 kind = "reverse"
@@ -13,7 +7,6 @@ basis = [
   "aurora OS3.0.305.0 vendor_boot gpio-mi-t1.ko (sha256 000e9956…be3)",
   "MiCode peridot-u-oss drivers/gpio/gpio-mi-t1.c",
 ]
-vendor = "xiaomi"
 
 [support]
 branches = ["android17-6.18"]
@@ -22,9 +15,8 @@ modes = [
   "module",
 ]
 
-[relations]
-replaces_modules = ["gpio-mi-t1"]
-requires = ["rust/lunar"]
+[stock]
+replaces = ["gpio-mi-t1"]
 
 [boot]
 binds = {
@@ -34,63 +26,6 @@ binds = {
 [abi]
 # OF: mdm,mi_t1_chip. Legacy sysfs attributes are 0664 and proc is 0777.
 dev = ["/dev/mi_t1_chip"]
-proc = ["/proc/modem_t1_gpio_ctrl"]
-sysfs = [
-  "/sys/bus/platform/drivers/gpio-mi-t1/*/satellite_ctl",
-  "/sys/bus/platform/drivers/gpio-mi-t1/*/wwan_wlan_1",
-  "/sys/bus/platform/drivers/gpio-mi-t1/*/wwan_wlan_2",
-  "/sys/bus/platform/drivers/gpio-mi-t1/*/gpio174",
-]
-
-ioctl = [
-  {
-    name = "MI_T1_IOCTL_GPIO_SATELLITE_CTL_SET",
-    on = "/dev/mi_t1_chip",
-    value = "0xc0047900",
-  },
-
-  {
-    name = "MI_T1_IOCTL_GPIO_WWAN_WLAN_1_SET",
-    on = "/dev/mi_t1_chip",
-    value = "0xc0047901",
-  },
-
-  {
-    name = "MI_T1_IOCTL_GPIO_WWAN_WLAN_2_SET",
-    on = "/dev/mi_t1_chip",
-    value = "0xc0047902",
-  },
-
-  {
-    name = "MI_T1_IOCTL_GPIO_SATELLITE_CTL_GET",
-    on = "/dev/mi_t1_chip",
-    value = "0xc0047903",
-  },
-
-  {
-    name = "MI_T1_IOCTL_GPIO_WWAN_WLAN_1_GET",
-    on = "/dev/mi_t1_chip",
-    value = "0xc0047904",
-  },
-
-  {
-    name = "MI_T1_IOCTL_GPIO_WWAN_WLAN_2_GET",
-    on = "/dev/mi_t1_chip",
-    value = "0xc0047905",
-  },
-
-  {
-    name = "MI_T1_IOCTL_GPIO_QM13111_SET",
-    on = "/dev/mi_t1_chip",
-    value = "0xc0047906",
-  },
-
-  {
-    name = "MI_T1_IOCTL_GPIO_QM13111_GET",
-    on = "/dev/mi_t1_chip",
-    value = "0xc0047907",
-  },
-]
 
 [preset]
-enable = "y"
+enable = true

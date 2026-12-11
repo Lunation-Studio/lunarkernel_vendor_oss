@@ -62,13 +62,15 @@ pub use crate::{
         c_ushort,
         c_void, //
     },
+    str::CStr,
     sync::Completion,
+    task::current,
     Module,
+    Perm,
     ThisModule, //
 };
 
 pub use crate::{
-    c_str,
     dev_alert,
     dev_crit,
     dev_dbg,
@@ -77,7 +79,18 @@ pub use crate::{
     dev_info,
     dev_notice,
     dev_warn,
-    module, //
+    module,
+    pr_alert,
+    pr_cont,
+    pr_crit,
+    pr_debug,
+    pr_emerg,
+    pr_err,
+    pr_info,
+    pr_notice,
+    pr_warn,
+    trace_event,
+    trace_system, //
 };
 
 pub use kernel::prelude::{
@@ -87,14 +100,6 @@ pub use kernel::prelude::{
     pin_data,
     pin_init,
     pinned_drop,
-    pr_alert,
-    pr_crit,
-    pr_debug,
-    pr_emerg,
-    pr_err,
-    pr_info,
-    pr_notice,
-    pr_warn,
     static_assert,
     try_init,
     try_pin_init,
@@ -104,12 +109,4 @@ pub use kernel::prelude::{
     Init,
     PinInit,
     Zeroable, //
-};
-
-// Kept from the kernel prelude until lunar interfaces take `core::ffi::CStr` and the current task
-// comes from `lunar::task::current()` everywhere; new code uses `c"..."` literals and
-// `lunar::task::current()`.
-pub use kernel::prelude::{
-    current,
-    CStr, //
 };

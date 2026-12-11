@@ -1,0 +1,14 @@
+name = "Lunar Rust I2C sample"
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["module"]
+
+[preset]
+enable = "m"

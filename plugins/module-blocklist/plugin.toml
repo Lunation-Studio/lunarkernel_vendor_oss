@@ -1,0 +1,43 @@
+# Computes the kernel blocklist of a build: the plan hook selects core/blocklist when the build
+# may block a module, and the configure hook fills its names option and tells lunar which
+# modules the kernel does not load. The shared lists are blocklists/<name>.toml at the root of
+# each vendor in the plugin's scope.
+name = "module-blocklist"
+data = ["blocklists"]
+description = "Computes the kernel blocklist and gives it to core/blocklist"
+hooks = [
+  "plan",
+  "configure",
+]
+permission = "sandbox"
+schema = 1
+table = "modules"
+version = "1.0.0"
+
+[entry]
+# lunar builds the binary of the Cargo package in this directory, offline in its sandbox.
+cargo = "module-blocklist"
+
+[keys]
+"modules.block" = {
+  description = "Modules the kernel blocklist names, besides the shared lists",
+  doc = "README.md",
+  items = "module",
+  layers = ["profile"],
+  merge = "append",
+  since = "1.0.0",
+  type = "list",
+}
+"modules.block_lists" = {
+  description = "Shared lists blocklists/<name>.toml whose modules the kernel blocklist names",
+  doc = "README.md",
+  items = "name",
+  layers = [
+    "profile",
+    "soc",
+    "oem",
+  ],
+  merge = "append",
+  since = "1.0.0",
+  type = "list",
+}

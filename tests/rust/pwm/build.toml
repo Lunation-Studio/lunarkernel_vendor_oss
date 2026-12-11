@@ -1,0 +1,4 @@
+[rust]
+bindgen = {
+  allowlist_file = ["pwm_soft.h"],
+}

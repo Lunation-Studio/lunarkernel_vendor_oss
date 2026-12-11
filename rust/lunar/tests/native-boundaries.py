@@ -95,8 +95,8 @@ fn providers_register_before_init_and_race_to_initialize_once() {
         }
     });
     assert_eq!(bindings::INITIALIZATIONS.load(Ordering::Relaxed), 2);
-    FIRST.init(c_str!("first_after_registration")).unwrap();
-    SECOND.init(c_str!("second_after_registration")).unwrap();
+    FIRST.init(c"first_after_registration").unwrap();
+    SECOND.init(c"second_after_registration").unwrap();
     assert_eq!(bindings::INITIALIZATIONS.load(Ordering::Relaxed), 2);
     assert_eq!(FIRST.call(0x7801, miscdevice::UserArg(std::ptr::null_mut())).unwrap(), 19);
     assert_eq!(SECOND.call(0x7801, miscdevice::UserArg(std::ptr::null_mut())).unwrap(), 19);

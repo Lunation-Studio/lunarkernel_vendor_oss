@@ -1,0 +1,8 @@
+[enable]
+title = "Xiaomi Binder priority policy"
+depends = {
+  all = [
+    "ANDROID_VENDOR_HOOKS",
+    "ANDROID_BINDER_IPC",
+  ],
+}

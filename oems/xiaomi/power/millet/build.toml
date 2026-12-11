@@ -1,0 +1,73 @@
+object = [
+  # lunar::module! emits device_initcall for built-ins. Kbuild preserves this
+  # object order for equal-level initcalls; module dependencies cover =m.
+  {
+    name = "millet_core",
+    glue = true,
+    sources = [
+      "millet_core/main.rs",
+    ],
+    when = "enable",
+  },
+
+  {
+    name = "binder_gki",
+    glue = true,
+    sources = [
+      "binder_gki/main.rs",
+    ],
+    when = "enable",
+  },
+
+  {
+    name = "millet_pkg",
+    glue = true,
+    sources = [
+      "millet_pkg/main.rs",
+    ],
+    when = "enable",
+  },
+
+  {
+    name = "millet_binder",
+    glue = true,
+    sources = [
+      "millet_binder/main.rs",
+    ],
+    when = "enable",
+  },
+
+  {
+    name = "millet_hs",
+    glue = true,
+    sources = [
+      "millet_hs/main.rs",
+    ],
+    when = "enable",
+  },
+
+  {
+    name = "millet_sig",
+    glue = true,
+    sources = [
+      "millet_sig/main.rs",
+    ],
+    when = "enable",
+  },
+
+  {
+    name = "millet_oem_cgroup",
+    sources = [
+      "millet_oem_cgroup/main.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+bindgen = {
+  allowlist_file = [
+    "common/callbacks.h",
+    "common/srcu.h",
+  ],
+}

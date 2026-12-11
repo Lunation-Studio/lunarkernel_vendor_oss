@@ -1,0 +1,22 @@
+[enable]
+depends = {
+  all = [
+    "DRM_PANEL",
+    "OF",
+  ],
+  not = ["MODULE_FORCE_UNLOAD"],
+}
+
+[test_hooks]
+title = "Test hooks of the Qualcomm panel state source (testing only)"
+type = "bool"
+description = """
+Testing only. Add lunar_panel_state_test_configure() for test
+fixtures, which select this option: it replaces the boot parameters
+and starts a lookup. It has no run-time interface of its own. Never
+enable this in a product kernel.
+"""
+default = false
+depends = {
+  all = ["LUNAR_PLATFORM_PANEL_STATE"],
+}

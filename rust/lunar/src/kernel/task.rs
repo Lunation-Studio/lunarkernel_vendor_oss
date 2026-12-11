@@ -28,12 +28,12 @@ use crate::{
     }, //
 };
 use core::{
+    ffi::CStr,
     marker::PhantomData,
     ops::Deref,
     ptr::NonNull, //
 };
 use kernel::{
-    str::CStr,
     task::Task as KernelTask, //
 };
 
@@ -42,37 +42,25 @@ pub use kernel::task::{
     Pid, //
 };
 
+#[path = "task/io.rs"]
+mod io;
 #[path = "task/user.rs"]
 mod user;
 
+pub use io::Io;
 pub use user::UserRef;
 
 /// A task (`struct task_struct`).
 ///
 /// A `&Task` is a borrow of a task that stays allocated for the borrow: from [`current()`], from a
-/// kernel crate task through [`Task::from_kernel`] (such as a hook argument), from an
+/// hook argument, from [`Task::from_raw`] in a feature's `ffi/` code, from an
 /// [`ARef<Task>`](ARef) that holds a reference, or from [`processes`] and [`Task::threads`] under
 /// the RCU read lock. A task from the RCU walks may already have exited: its fields stay readable
-/// and its reference count stays above zero, but it may not run again. It has the same layout as
-/// the kernel crate's task, so converting between the two costs nothing.
+/// and its reference count stays above zero, but it may not run again.
 #[repr(transparent)]
 pub struct Task(KernelTask);
 
 impl Task {
-    /// The lunar view of a kernel crate task.
-    #[inline]
-    pub fn from_kernel(task: &KernelTask) -> &Self {
-        // SAFETY: `Task` is a transparent wrapper of `KernelTask`, so the pointer cast keeps
-        // the layout, and the returned borrow has the lifetime of the given one.
-        unsafe { &*core::ptr::from_ref(task).cast::<Self>() }
-    }
-
-    /// The kernel crate view of this task, for interfaces that lunar does not wrap yet.
-    #[inline]
-    pub fn as_kernel(&self) -> &KernelTask {
-        &self.0
-    }
-
     /// The task behind a C `struct task_struct` pointer, for a feature's `ffi/` code that has one
     /// from a C callback or a private structure.
     ///
@@ -138,7 +126,7 @@ impl Task {
     /// The scheduling priority, sampled with `READ_ONCE` (`task->prio`).
     #[inline]
     pub fn priority(&self) -> i32 {
-        TaskExt::priority(&self.0)
+        <Self as TaskExt>::priority(self)
     }
 
     /// The priority without priority inheritance (`task->normal_prio`).
@@ -156,34 +144,25 @@ impl Task {
     /// Whether the task is frozen or freezing; see [`frozen_state`].
     #[inline]
     pub fn is_frozen(&self) -> bool {
-        frozen_state(&self.0)
+        frozen_state(self)
     }
 
     /// Whether a freeze is requested or its cgroup is frozen; see [`freezer_state`].
     #[inline]
     pub fn in_freezer(&self) -> bool {
-        freezer_state(&self.0)
+        freezer_state(self)
     }
 
     /// The CPU controller css id, or `u32::MAX` when there is none.
     #[inline]
     pub fn cpu_css_id(&self) -> u32 {
-        TaskExt::cpu_css_id(&self.0)
+        <Self as TaskExt>::cpu_css_id(self)
     }
 
     /// Takes a reference to the task with thread ID `pid` in the current PID namespace.
     #[inline]
     pub fn by_vpid(pid: Pid) -> Option<ARef<Self>> {
-        get_by_vpid(pid).map(Self::from_kernel_ref)
-    }
-
-    /// Moves a counted kernel crate task reference to a counted lunar one.
-    #[inline]
-    fn from_kernel_ref(task: ARef<KernelTask>) -> ARef<Self> {
-        let ptr = ARef::into_raw(task);
-        // SAFETY: the reference that `task` owned moves to the result; the cast keeps the
-        // layout because `Task` is transparent.
-        unsafe { ARef::from_raw(ptr.cast()) }
+        get_by_vpid(pid)
     }
 }
 
@@ -288,12 +267,12 @@ impl CurrentExt for Current {
 
     fn comm_eq(&self, name: &CStr) -> bool {
         // SAFETY: name is live and terminated; the helper takes task_lock internally.
-        unsafe { bindings::shim_current_comm_eq(name.as_char_ptr(), false) }
+        unsafe { bindings::shim_current_comm_eq(name.as_ptr().cast(), false) }
     }
 
     fn leader_comm_eq(&self, name: &CStr) -> bool {
         // SAFETY: current keeps its leader alive; the helper snapshots under task_lock.
-        unsafe { bindings::shim_current_comm_eq(name.as_char_ptr(), true) }
+        unsafe { bindings::shim_current_comm_eq(name.as_ptr().cast(), true) }
     }
 
     fn leader_oom_score_adj(&self) -> i16 {
@@ -314,17 +293,17 @@ pub fn current_pid() -> i32 {
 
 /// Takes a task reference by PID in the current PID namespace, with zero meaning current.
 #[inline]
-pub fn get_by_vpid_or_current(pid: i32) -> Option<ARef<KernelTask>> {
+pub fn get_by_vpid_or_current(pid: i32) -> Option<ARef<Task>> {
     if pid == 0 {
         let _rcu = crate::sync::rcu::read_lock();
-        return Some(ARef::from(&**kernel::current!()));
+        return Some(ARef::from(&*current()));
     }
     get_by_vpid(pid)
 }
 
 /// Takes a task reference by PID in the current PID namespace, with no special PID values.
 #[inline(always)]
-pub fn get_by_vpid(pid: i32) -> Option<ARef<KernelTask>> {
+pub fn get_by_vpid(pid: i32) -> Option<ARef<Task>> {
     use crate::sync::rcu;
     use kernel::bindings as raw;
 
@@ -354,7 +333,7 @@ pub fn current_uid() -> u32 {
 ///
 /// The borrowed task must remain live (e.g. the caller holds `ARef<Task>`). The helper obtains
 /// RCU itself and does not sleep. Kernel threads omit the `CGRP_FREEZE` test.
-pub fn frozen_state(task: &KernelTask) -> bool {
+pub fn frozen_state(task: &Task) -> bool {
     // SAFETY: the reference keeps task alive; the helper handles RCU for its cgroup.
     unsafe { bindings::shim_frozen_state(task.as_ptr()) }
 }
@@ -377,7 +356,7 @@ pub trait TaskExt {
     fn set_user_nice(&self, nice: i32);
 }
 
-impl TaskExt for KernelTask {
+impl TaskExt for Task {
     fn priority(&self) -> i32 {
         // SAFETY: task borrow retains storage; the C helper performs a shared READ_ONCE.
         unsafe { bindings::shim_read_int(core::ptr::addr_of!((*self.as_ptr()).prio)) }
@@ -435,13 +414,13 @@ impl VendorSlot {
     }
 
     /// Reads this reserved word through the kernel's shared-load semantics.
-    pub fn get(&self, task: &KernelTask) -> u64 {
+    pub fn get(&self, task: &Task) -> u64 {
         // SAFETY: claim bounds the slot; the task borrow retains the six-word storage.
         unsafe { bindings::task_vendor_read(task.as_ptr(), self.index) }
     }
 
     /// Writes this reserved word without manufacturing an exclusive task reference.
-    pub fn set(&self, task: &KernelTask, value: u64) {
+    pub fn set(&self, task: &Task, value: u64) {
         // SAFETY: the unique claim grants this feature's slot; C implements WRITE_ONCE.
         unsafe { bindings::task_vendor_write(task.as_ptr(), self.index, value) }
     }
@@ -460,7 +439,7 @@ pub fn in_task() -> bool {
 }
 
 /// Tests a freezer request or cgroup frozen status without including `TASK_FROZEN`.
-pub fn freezer_state(task: &KernelTask) -> bool {
+pub fn freezer_state(task: &Task) -> bool {
     // SAFETY: the borrowed task is live; the helper supplies the cgroup RCU protection.
     unsafe { bindings::task_freezer_state(task.as_ptr()) }
 }
@@ -799,5 +778,402 @@ impl Task {
             NonNull::new(bindings::tryget_task_struct(self.as_ptr()).cast::<Self>())
                 .map(|task| ARef::from_raw(task))
         }
+    }
+}
+
+// Keep new impl blocks after the original impls: their order participates in Rust export names.
+impl Task {
+    /// The task's name (`task->comm`), copied one byte at a time with `READ_ONCE`.
+    ///
+    /// No lock is taken: a concurrent rename may mix the old and the new name, but the copy is
+    /// always terminated, as C code that copies `comm` without `task_lock()` gets.
+    #[inline]
+    pub fn comm(&self) -> Comm {
+        let mut name = [0; COMM_LEN];
+        // SAFETY: the borrow keeps the task allocated; this only takes the field's address.
+        let comm = unsafe { core::ptr::addr_of!((*self.as_ptr()).comm) }.cast::<u8>();
+        for (index, byte) in name[..COMM_LEN - 1].iter_mut().enumerate() {
+            // SAFETY: the task stays allocated, and index stays inside comm; a byte load cannot
+            // tear.
+            *byte = unsafe { crate::sync::read_once::read_u8::<0>(comm.add(index)) };
+        }
+        Comm(name)
+    }
+
+    /// The leader of the task's thread group (`task->group_leader`); `None` once the task has
+    /// been reaped.
+    ///
+    /// The RCU read lock that `rcu` proves keeps the leader allocated, even if an exec changes
+    /// the group's leader meanwhile. A reaped task's pointers may be stale (C `pid_alive()`), so
+    /// they are not followed. The running task's [`Current::group_leader`] needs no lock and
+    /// hides this method on the token: `let me = current();` then `(*me).group_leader(&rcu)`.
+    #[inline]
+    pub fn group_leader<'g>(&'g self, _rcu: &'g crate::sync::rcu::Guard) -> Option<&'g Task> {
+        let task = self.as_ptr();
+        // SAFETY: the borrow keeps the task allocated. thread_pid is cleared when the task is
+        // reaped, before its leader can be released (C pid_alive()), so the leader of a task
+        // that this RCU read section sees unreaped is freed, if at all, only after the section
+        // ends. group_leader is read with READ_ONCE, as exec may rewrite it; a NULL is not
+        // followed.
+        unsafe {
+            if core::ptr::addr_of!((*task).thread_pid)
+                .read_volatile()
+                .is_null()
+            {
+                return None;
+            }
+            let leader = core::ptr::addr_of!((*task).group_leader).read_volatile();
+            core::ptr::NonNull::new(leader).map(|leader| Task::from_raw(leader.as_ptr()))
+        }
+    }
+
+    /// Changes the task's scheduling policy and priority, as `sched_setscheduler_nocheck()`:
+    /// without the permission check of the system call. Process context only.
+    ///
+    /// `policy` is one of the [`policy`] values, optionally with [`policy::RESET_ON_FORK`].
+    /// `sched_priority` is C's `sched_param.sched_priority`: 1 to 99 for `FIFO` and `RR`,
+    /// otherwise 0; for a kernel priority `prio` below [`MAX_RT_PRIO`] it is
+    /// `MAX_RT_PRIO - 1 - prio`. The scheduler takes its own locks. It does not sleep unless the
+    /// old or the new policy is `SCHED_DEADLINE`.
+    #[inline]
+    pub fn set_scheduler(&self, policy: u32, sched_priority: i32) -> crate::error::Result {
+        let param = bindings::sched_param { sched_priority };
+        // SAFETY: the borrow keeps the task allocated, and the scheduler only reads the
+        // parameter during the call.
+        crate::error::to_result(unsafe {
+            bindings::sched_setscheduler_nocheck(self.as_ptr(), policy as _, &param)
+        })
+    }
+}
+
+/// C `MAX_RT_PRIO`: kernel priorities ([`Task::priority`]) below it are realtime.
+pub const MAX_RT_PRIO: i32 = 100;
+
+/// The size of `task->comm` with its terminating NUL (`TASK_COMM_LEN`).
+const COMM_LEN: usize = 16;
+
+/// A task name, as [`Task::comm`] copied it: the bytes before the terminating NUL.
+#[derive(Clone, Copy)]
+pub struct Comm([u8; COMM_LEN]);
+
+impl Deref for Comm {
+    type Target = [u8];
+
+    #[inline]
+    fn deref(&self) -> &[u8] {
+        let len = self
+            .0
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap_or(COMM_LEN);
+        &self.0[..len]
+    }
+}
+
+/// Prints the name as C `%s` does when it is UTF-8. A byte that is not part of a UTF-8 character
+/// (often the first bytes of one whose end the 15-byte limit cut) prints as `\xNN`.
+impl core::fmt::Display for Comm {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        for chunk in self.utf8_chunks() {
+            formatter.write_str(chunk.valid())?;
+            for byte in chunk.invalid() {
+                write!(formatter, "\\x{byte:02x}")?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Scheduling policies (`SCHED_*`), as [`Task::policy`] returns them and
+/// [`Task::set_scheduler`] takes them.
+pub mod policy {
+    /// `SCHED_NORMAL`.
+    pub const NORMAL: u32 = 0;
+    /// `SCHED_FIFO`.
+    pub const FIFO: u32 = 1;
+    /// `SCHED_RR`.
+    pub const RR: u32 = 2;
+    /// `SCHED_BATCH`.
+    pub const BATCH: u32 = 3;
+    /// `SCHED_IDLE`.
+    pub const IDLE: u32 = 5;
+    /// `SCHED_DEADLINE`.
+    pub const DEADLINE: u32 = 6;
+    /// `SCHED_RESET_ON_FORK`, a flag for [`super::Task::set_scheduler`]: children of the task
+    /// start with the default policy.
+    pub const RESET_ON_FORK: u32 = 0x4000_0000;
+
+    /// Whether `policy` is realtime: `FIFO` or `RR` (C `rt_policy()`).
+    #[inline]
+    pub fn realtime(policy: u32) -> bool {
+        policy == FIFO || policy == RR
+    }
+}
+
+// Offsets of the scheduler fields that the getters below sample, and their C types.
+const ON_RQ: usize = core::mem::offset_of!(bindings::task_struct, on_rq);
+
+const CPU: usize = core::mem::offset_of!(bindings::task_struct, thread_info)
+    + core::mem::offset_of!(bindings::thread_info, cpu);
+
+const CPUS_PTR: usize = core::mem::offset_of!(bindings::task_struct, cpus_ptr);
+const NR_CPUS_ALLOWED: usize = core::mem::offset_of!(bindings::task_struct, nr_cpus_allowed);
+const WAKE_CPU: usize = core::mem::offset_of!(bindings::task_struct, wake_cpu);
+
+const _: () = {
+    // The loads below are 32-bit, except the pointer.
+    let _fields = |task: &bindings::task_struct| {
+        let _: i32 = task.on_rq;
+        let _: u32 = task.thread_info.cpu;
+        let _: i32 = task.nr_cpus_allowed;
+        let _: i32 = task.wake_cpu;
+        let _: *const bindings::cpumask = task.cpus_ptr;
+    };
+};
+
+// Keep new impl blocks after the original impls: their order participates in Rust export names.
+impl Task {
+    /// Whether the task is on a runqueue (C `p->on_rq`, read with `READ_ONCE`).
+    ///
+    /// Racy, as in C, unless the task's runqueue lock is held ([`Task::rq_lock`]).
+    #[inline]
+    pub fn on_rq(&self) -> OnRq {
+        // SAFETY: the borrow keeps the task allocated; on_rq is an aligned int that C writes
+        // with WRITE_ONCE().
+        let on_rq = unsafe { crate::sync::read_once::read_u32::<ON_RQ>(self.as_ptr().cast()) };
+        if on_rq == 0 {
+            OnRq::No
+        } else if on_rq == bindings::lunar_task_on_rq_LUNAR_TASK_ON_RQ_MIGRATING {
+            OnRq::Migrating
+        } else {
+            OnRq::Queued
+        }
+    }
+
+    /// The CPU whose runqueue the task is on or last ran on (C `task_cpu(p)`).
+    ///
+    /// Racy, as in C, unless the task's runqueue lock is held ([`Task::rq_lock`]).
+    #[inline]
+    pub fn cpu(&self) -> u32 {
+        // SAFETY: the borrow keeps the task allocated; READ_ONCE of the aligned u32, as
+        // task_cpu().
+        unsafe { crate::sync::read_once::read_u32::<CPU>(self.as_ptr().cast()) }
+    }
+
+    /// The task's scheduling class (C `p->sched_class`, compared with `&fair_sched_class` and
+    /// the others).
+    ///
+    /// Racy, as in C, unless the task's runqueue lock is held ([`Task::rq_lock`]).
+    ///
+    /// ```ignore
+    /// // C: if (p->sched_class == &fair_sched_class)
+    /// if p.class() == Class::Fair {
+    /// ```
+    #[inline]
+    pub fn class(&self) -> Class {
+        // SAFETY: the borrow keeps the task allocated; the helper reads the class pointer once.
+        match unsafe { bindings::sched_task_class(self.as_ptr()) } {
+            0 => Class::Stop,
+            1 => Class::Deadline,
+            2 => Class::Rt,
+            3 => Class::Fair,
+            4 => Class::Ext,
+            _ => Class::Idle,
+        }
+    }
+
+    /// The CPUs the task may run on (C `p->cpus_ptr`).
+    ///
+    /// The mask changes under the task's `pi_lock` and runqueue lock; hold [`Task::rq_lock`]
+    /// for a stable value, as C does.
+    #[inline]
+    pub fn cpus_ptr(&self) -> &crate::cpumask::Cpumask {
+        // SAFETY: the borrow keeps the task allocated. cpus_ptr points to the task's own
+        // cpus_mask or to a static mask of one CPU (migrate_disable()), both allocated as long
+        // as the task; `Cpumask` is opaque, so concurrent changes of the bits are allowed.
+        unsafe {
+            let mask = crate::sync::read_once::read_word::<CPUS_PTR>(self.as_ptr().cast());
+            crate::cpumask::Cpumask::as_ref(mask as *const bindings::cpumask)
+        }
+    }
+
+    /// The number of CPUs in the task's affinity mask (C `p->nr_cpus_allowed`, read with
+    /// `READ_ONCE`).
+    ///
+    /// It counts the stored affinity, not [`cpus_ptr`](Self::cpus_ptr): while the task has
+    /// migration disabled, `cpus_ptr` is the mask of its current CPU and this count is unchanged.
+    #[inline]
+    pub fn nr_cpus_allowed(&self) -> u32 {
+        // SAFETY: the borrow keeps the task allocated; nr_cpus_allowed is an aligned int.
+        unsafe { crate::sync::read_once::read_u32::<NR_CPUS_ALLOWED>(self.as_ptr().cast()) }
+    }
+
+    /// The CPU that the next wakeup of the task starts from (C `p->wake_cpu`, read with
+    /// `READ_ONCE`).
+    #[inline]
+    pub fn wake_cpu(&self) -> u32 {
+        // SAFETY: the borrow keeps the task allocated; wake_cpu is an aligned int.
+        unsafe { crate::sync::read_once::read_u32::<WAKE_CPU>(self.as_ptr().cast()) }
+    }
+
+    /// Whether the task sleeps waiting for I/O (C `p->in_iowait`).
+    ///
+    /// Racy, as in C: only the task itself changes it, around its sleep.
+    #[inline]
+    pub fn in_iowait(&self) -> bool {
+        // SAFETY: the borrow keeps the task allocated; the helper reads the bit field.
+        unsafe { bindings::sched_task_in_iowait(self.as_ptr()) }
+    }
+
+    /// Locks the task's `pi_lock` and the runqueue that the task is on, with interrupts saved
+    /// and disabled (C `task_rq_lock()`); dropping the guard unlocks both
+    /// (`task_rq_unlock()`).
+    ///
+    /// The guard dereferences to the [`RqLocked`](crate::sched::RqLocked) runqueue; the task
+    /// cannot leave it or change its class, affinity or [`on_rq`](Self::on_rq) state while the
+    /// guard lives. The task must not hold either lock already. Do not sleep, print or wake a
+    /// task while it lives (see [`sched`](crate::sched)).
+    ///
+    /// ```ignore
+    /// // C: rq = task_rq_lock(p, &rf); if (task_on_rq_queued(p)) ...; task_rq_unlock(rq, p, &rf);
+    /// let rq = p.rq_lock();
+    /// if p.on_rq() == OnRq::Queued {
+    ///     rq.update_clock();
+    /// }
+    /// ```
+    #[inline]
+    pub fn rq_lock(&self) -> crate::sched::TaskRqGuard<'_> {
+        crate::sched::TaskRqGuard::new(self)
+    }
+}
+
+/// Whether a task is on a runqueue, as [`Task::on_rq`] reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OnRq {
+    /// Not on a runqueue (`0`): the task sleeps or has not been woken yet.
+    No,
+    /// Queued on a runqueue (`TASK_ON_RQ_QUEUED`, the only other value), running or waiting to
+    /// run.
+    Queued,
+    /// Moving between runqueues (`TASK_ON_RQ_MIGRATING`).
+    Migrating,
+}
+
+/// A scheduling class (`struct sched_class`), as [`Task::class`] reads it, highest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Class {
+    /// `stop_sched_class`: the CPU stopper.
+    Stop,
+    /// `dl_sched_class`: `SCHED_DEADLINE`.
+    Deadline,
+    /// `rt_sched_class`: `SCHED_FIFO` and `SCHED_RR`.
+    Rt,
+    /// `fair_sched_class`: `SCHED_NORMAL`, `SCHED_BATCH` and `SCHED_IDLE`.
+    Fair,
+    /// `ext_sched_class`: a sched_ext BPF scheduler.
+    Ext,
+    /// `idle_sched_class`: a CPU's idle task.
+    Idle,
+}
+
+/// A task that `copy_process()` may still be building, as the fork-time hooks pass it
+/// (`android_vh_dup_task_struct`, `android_rvh_sched_fork_init`, `android_rvh_sched_fork`,
+/// `android_rvh_finish_prio_fork`, and `android_rvh___set_task_cpu`, which also runs for a fork).
+///
+/// Unlike a [`Task`], it offers no way to take a reference, wake the task or reach other tasks
+/// through it: when `copy_process()` fails after these hooks, its error path frees the task with
+/// `free_task()` whatever its usage count (r73 kernel/fork.c:2724), so a reference taken here
+/// would outlive the task. Reads of the fields that `dup_task_struct()` copied and stores to
+/// the task's own words are fine. The view has no ID getters: the earliest of these hooks run
+/// before `copy_process()` assigns the child's `pid` and `tgid`, and see the parent's.
+///
+/// ```ignore
+/// // C: static void on_fork(void *data, struct task_struct *p) { ... p->prio ... }
+/// #[lunar::hook(android_rvh_sched_fork)]
+/// fn on_fork(_: &(), task: &task::Unpublished) {
+///     SLOT.set_unpublished(task, u64::from(task.priority() as u32));
+/// }
+/// ```
+#[repr(transparent)]
+pub struct Unpublished(Task);
+
+impl Unpublished {
+    /// The unpublished task behind a C `struct task_struct` pointer, for a hook table entry or a
+    /// feature's `ffi/` code.
+    ///
+    /// # Safety
+    /// `ptr` points to a task that stays allocated for `'a` (a fork-time hook runs inside
+    /// `copy_process()`).
+    #[inline]
+    pub unsafe fn from_raw<'a>(ptr: *mut bindings::task_struct) -> &'a Self {
+        // SAFETY: the caller keeps the task allocated for 'a; `Unpublished` and `Task` are
+        // transparent wrappers of the C struct.
+        unsafe { &*ptr.cast::<Self>() }
+    }
+
+    /// The C `struct task_struct` pointer.
+    #[inline]
+    pub fn as_ptr(&self) -> *mut bindings::task_struct {
+        self.0.as_ptr()
+    }
+
+    /// The scheduling policy (`task->policy`).
+    #[inline]
+    pub fn policy(&self) -> u32 {
+        self.0.policy()
+    }
+
+    /// The priority with priority inheritance (`task->prio`).
+    #[inline]
+    pub fn priority(&self) -> i32 {
+        self.0.priority()
+    }
+
+    /// The priority without priority inheritance (`task->normal_prio`).
+    #[inline]
+    pub fn normal_prio(&self) -> i32 {
+        self.0.normal_prio()
+    }
+
+    /// The command name (`task->comm`), as `dup_task_struct()` copied it from the parent.
+    #[inline]
+    pub fn comm(&self) -> Comm {
+        self.0.comm()
+    }
+
+    /// Applies the stock post-fork timer-slack defaults (`task->timer_slack_ns`).
+    #[inline]
+    pub fn fix_timer_slack(&self) {
+        self.0.fix_timer_slack()
+    }
+}
+
+// Keep new impl blocks after the original impls: their order participates in Rust export names.
+impl VendorSlot {
+    /// [`get`](Self::get) for a task that a fork-time hook passes ([`Unpublished`]).
+    pub fn get_unpublished(&self, task: &Unpublished) -> u64 {
+        // SAFETY: claim bounds the slot; the task borrow retains the six-word storage.
+        unsafe { bindings::task_vendor_read(task.as_ptr(), self.index) }
+    }
+
+    /// [`set`](Self::set) for a task that a fork-time hook passes ([`Unpublished`]).
+    pub fn set_unpublished(&self, task: &Unpublished, value: u64) {
+        // SAFETY: the unique claim grants this feature's slot; C implements WRITE_ONCE.
+        unsafe { bindings::task_vendor_write(task.as_ptr(), self.index, value) }
+    }
+}
+
+impl OemSlot {
+    /// [`get`](Self::get) for a task that a fork-time hook passes ([`Unpublished`]).
+    pub fn get_unpublished(&self, task: &Unpublished) -> u64 {
+        // SAFETY: the index is in bounds and the borrow keeps the task's storage allocated.
+        unsafe { bindings::task_oem_read(task.as_ptr(), self.index) }
+    }
+
+    /// [`set`](Self::set) for a task that a fork-time hook passes ([`Unpublished`]).
+    pub fn set_unpublished(&self, task: &Unpublished, value: u64) {
+        // SAFETY: the build-checked claim grants this word to the feature; C implements
+        // WRITE_ONCE, and the borrow keeps the task's storage allocated.
+        unsafe { bindings::task_oem_write(task.as_ptr(), self.index, value) }
     }
 }

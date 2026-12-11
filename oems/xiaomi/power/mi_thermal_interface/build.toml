@@ -1,0 +1,7 @@
+[flags]
+module_kconfig = true
+
+[rust]
+bindgen = {
+  functions = ["thermal_zone_device"],
+}

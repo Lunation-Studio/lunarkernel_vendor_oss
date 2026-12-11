@@ -4,18 +4,19 @@
 
 #![allow(unsafe_code)]
 
-pub(crate) mod flow;
-
 use core::sync::atomic::{
     AtomicBool,
     Ordering, //
 };
+
 #[cfg(CONFIG_PM_SLEEP)]
 use lunar::error::to_result;
+
 use lunar::time::{
     BootTime,
     ClockSource, //
 };
+
 use lunar::{
     bindings,
     genl::{
@@ -41,47 +42,28 @@ use lunar::{
     }, //
 };
 
-use crate::{
-    limiter,
-    tracker, //
-};
+use crate::limiter;
 
-lunar::module_version!("minet", "1.0");
+pub(crate) mod tracker;
 
-static FAMILY: genl::Family = genl::Family::new(Config {
-    name: c_str!("minet_genl"),
-    version: 1,
-    policy: &[const { Policy::unspecified(0) }; 5],
-    reserved_start: 8,
-    all_namespaces: false,
-    commands: &[
-        Command::legacy_admin(1, dispatch),
-        Command::legacy_admin(3, dispatch),
-        Command::legacy_admin(5, dispatch),
-        Command::legacy_admin(6, dispatch),
-    ],
-    groups: &[MulticastGroup::const_new(c_str!("minet_event"))],
-});
-
-static STOPPING: AtomicBool = AtomicBool::new(true);
-static CONTROL: StaticMutex<()> = StaticMutex::new(());
-static IDLE: StaticSpin<Option<DelayedWork<Idle>>> = StaticSpin::new(None);
-
-static FLOW: StaticSpin<(tracker::Apps, limiter::Limiter)> =
-    StaticSpin::new((tracker::Apps::new(), limiter::Limiter::new()));
+lunar::module_version! {
+    minet {
+        version: c"1.0",
+    },
+}
 
 pub(crate) struct Control {
     family: Option<genl::Registration>,
     resume: Option<Resume>,
     hook: Option<netfilter::Registration>,
-    reporter: Option<DelayedWork<flow::Report>>,
+    reporter: Option<DelayedWork<tracker::Report>>,
 }
 
 impl Control {
     pub(crate) fn start(module: &ThisModule) -> Result<Self> {
-        CONTROL.init(c_str!("minet_control"))?;
-        FLOW.init(c_str!("minet_flow"))?;
-        IDLE.init(c_str!("minet_idle"))?;
+        CONTROL.init(c"minet_control")?;
+        FLOW.init(c"minet_flow")?;
+        IDLE.init(c"minet_idle")?;
         let mut owner = Self {
             family: None,
             resume: None,
@@ -93,9 +75,9 @@ impl Control {
         // SAFETY: The owner stops commands and drops the family after draining its producers.
         owner.family = Some(unsafe { FAMILY.register(module) }?);
         owner.resume = Some(Resume::new()?);
-        owner.hook = Some(flow::register(module)?);
-        let reporter = DelayedWork::new(flow::Report, None)?;
-        reporter.schedule(flow::delay());
+        owner.hook = Some(tracker::register(module)?);
+        let reporter = DelayedWork::new(tracker::Report, None)?;
+        reporter.schedule(tracker::delay());
         owner.reporter = Some(reporter);
         let _lock = CONTROL.lock()?;
         STOPPING.store(false, Ordering::Release);
@@ -111,7 +93,7 @@ impl Drop for Control {
         }
         drop(self.hook.take());
         drop(self.reporter.take());
-        tracker::clear();
+        crate::tracker::clear();
         drop(self.resume.take());
         let idle = IDLE.with(Option::take);
         drop(idle);
@@ -158,6 +140,52 @@ impl Drop for Resume {
     }
 }
 
+struct Idle;
+
+impl DelayedWorkFn for Idle {
+    fn run(&self, _: &WorkContext<'_>) {
+        if !STOPPING.load(Ordering::Acquire) {
+            limiter::expired();
+        }
+    }
+}
+
+pub(crate) struct Reply<'a>(&'a Request<'a>);
+
+impl Reply<'_> {
+    pub(crate) fn send(&self, attr: u8, data: &[u8]) {
+        let attrs = [Attr {
+            id: u16::from(attr),
+            data,
+        }];
+        let _ = self.0.reply(7, if data.is_empty() { &[] } else { &attrs });
+    }
+}
+
+static FAMILY: genl::Family = genl::Family::new(Config {
+    name: c"minet_genl",
+    version: 1,
+    policy: &[const { Policy::unspecified(0) }; 5],
+    reserved_start: 8,
+    all_namespaces: false,
+    commands: &[
+        Command::legacy_admin(1, dispatch),
+        Command::legacy_admin(3, dispatch),
+        Command::legacy_admin(5, dispatch),
+        Command::legacy_admin(6, dispatch),
+    ],
+    groups: &[MulticastGroup::const_new(c"minet_event")],
+});
+
+static STOPPING: AtomicBool = AtomicBool::new(true);
+
+static CONTROL: StaticMutex<()> = StaticMutex::new(());
+
+static IDLE: StaticSpin<Option<DelayedWork<Idle>>> = StaticSpin::new(None);
+
+static FLOW: StaticSpin<(crate::tracker::Apps, limiter::Limiter)> =
+    StaticSpin::new((crate::tracker::Apps::new(), limiter::Limiter::new()));
+
 #[cfg(CONFIG_PM_SLEEP)]
 extern "C" fn resume(
     _: *mut bindings::notifier_block,
@@ -168,16 +196,6 @@ extern "C" fn resume(
         schedule_idle(0);
     }
     0
-}
-
-struct Idle;
-
-impl DelayedWorkFn for Idle {
-    fn run(&self, _: &WorkContext<'_>) {
-        if !STOPPING.load(Ordering::Acquire) {
-            limiter::expired();
-        }
-    }
 }
 
 pub(crate) fn schedule_idle(after: u64) {
@@ -213,18 +231,6 @@ fn notify(cmd: u8, data: &[u8]) {
     let _ = FAMILY.multicast(cmd, 0, &[Attr { id: 1, data }], Allocation::Atomic);
 }
 
-pub(crate) struct Reply<'a>(&'a Request<'a>);
-
-impl Reply<'_> {
-    pub(crate) fn send(&self, attr: u8, data: &[u8]) {
-        let attrs = [Attr {
-            id: u16::from(attr),
-            data,
-        }];
-        let _ = self.0.reply(7, if data.is_empty() { &[] } else { &attrs });
-    }
-}
-
 fn dispatch(request: &Request<'_>) -> Result {
     let _lock = CONTROL.lock()?;
     let Some(data) = request
@@ -235,7 +241,7 @@ fn dispatch(request: &Request<'_>) -> Result {
     };
     let reply = Reply(request);
     match request.command() {
-        1 => tracker::set_apps(data),
+        1 => crate::tracker::set_apps(data),
         3 => {
             limiter::enable(data, &reply);
             Ok(())

@@ -1,0 +1,2 @@
+1 module group checks failed (details in module-groups.json):
+  wlan on s: N5: plat: gki_x is also exported by gki of this build

@@ -20,8 +20,8 @@
  * only and keeps its reference for the life of the kernel, which needs
  * CONFIG_MODULE_FORCE_UNLOAD=n.
  */
-#ifndef _LUNAR_LATE_SYMBOL_H
-#define _LUNAR_LATE_SYMBOL_H
+#ifndef LUNAR_LATE_SYMBOL_H
+#define LUNAR_LATE_SYMBOL_H
 
 #include <linux/build_bug.h>
 #include <linux/bug.h>
@@ -158,4 +158,4 @@ static inline void *lunar_late_symbol_get_pinned(struct lunar_late_symbol *slot)
 	return smp_load_acquire(&slot->addr);
 }
 
-#endif /* _LUNAR_LATE_SYMBOL_H */
+#endif /* LUNAR_LATE_SYMBOL_H */

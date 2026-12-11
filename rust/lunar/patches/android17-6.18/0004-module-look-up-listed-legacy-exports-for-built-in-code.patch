@@ -39,7 +39,7 @@ diff --git a/kernel/module/main.c b/kernel/module/main.c
  
 +#include <lunar/symbol_get.h>
 +
-+#if IS_ENABLED(CONFIG_LUNAR_RUST)
++#if IS_ENABLED(CONFIG_LUNAR_RUST_LUNAR)
 +extern const struct lunar_symbol_get_allow __start___lunar_symbol_get_allow[];
 +extern const struct lunar_symbol_get_allow __stop___lunar_symbol_get_allow[];
 +

@@ -1,0 +1,32 @@
+name = "Xiaomi powersave (Rust)"
+visibility = "public"
+
+[origin]
+kind = "reverse"
+basis = [
+  "popsicle OS4.0.0.44 vendor_boot powersave.ko (sha256 86f7d808d4cc85ed5e23e53e4f67005e47f1b808c072f391225e6d1a2d5443b6)",
+  "aurora OS3.0.305.0.WNACNXM vendor_boot and vendor_dlkm powersave.ko (sha256 f650e45f1f2b36e2708f90aaac18dde339a0bda6992c6dc12eaa05f209375583)",
+]
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = [
+  "builtin",
+  "module",
+]
+
+[relations]
+# When selected, boost mode is reported to it while it lifts a limit.
+optional = ["core/boost"]
+
+[stock]
+replaces = true
+
+[preset]
+enable = true
+
+[abi]
+proc = []

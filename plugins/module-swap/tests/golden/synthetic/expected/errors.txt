@@ -1,0 +1,7 @@
+6 module group checks failed (details in module-groups.json):
+  wlan on set-b: CRC (built module): wifi_client: shared recorded 0x0000000a, foo-bar.ko of this build has 
+  wlan on set-a: CRC (built module): wifi_client: shared recorded 0x0000000a, foo-bar.ko of this build has 
+  wlan on set-c: CRC (built module): wifi_client: shared recorded 0x0000000a, foo-bar.ko of this build has 
+  bt on set-b: N5: radio: shared is also exported by foo-bar.ko of this build
+  bt on set-a: N5: radio: shared is also exported by foo-bar.ko of this build
+  bt on set-c: N5: radio: shared is also exported by foo-bar.ko of this build

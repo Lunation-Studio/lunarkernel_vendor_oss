@@ -2,6 +2,7 @@
 //! Permanent, once-initialized rwsem for foreign callback registries.
 use crate::bindings;
 use core::{
+    ffi::CStr,
     marker::PhantomData,
     sync::atomic::{
         AtomicU8,
@@ -10,7 +11,6 @@ use core::{
 };
 use kernel::{
     prelude::*,
-    str::CStr,
     types::Opaque, //
 };
 
@@ -53,7 +53,7 @@ impl StaticRwsem {
         // SAFETY: state 1 excludes every lock user; sem, key and name have permanent addresses.
         unsafe {
             core::ptr::write_bytes(self.key.get(), 0, 1);
-            bindings::__init_rwsem(self.sem.get(), name.as_char_ptr(), self.key.get());
+            bindings::__init_rwsem(self.sem.get(), name.as_ptr().cast(), self.key.get());
         }
         self.state.store(2, Ordering::Release);
         Ok(())
@@ -71,7 +71,7 @@ impl StaticRwsem {
 
     fn lock(&'static self, write: bool) -> Result<RwsemGuard> {
         if self.state.load(Ordering::Acquire) != 2 {
-            self.init(kernel::c_str!("lunar_static_rwsem"))?;
+            self.init(c"lunar_static_rwsem")?;
         }
         // SAFETY: Acquire observed full initialization, and the lock cannot move.
         unsafe {

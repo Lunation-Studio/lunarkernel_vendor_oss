@@ -9,7 +9,7 @@
 // takes a `parent_dev` that is a child of the adapter (else the adapter's removal and
 // `parent_dev`'s devres could both unregister the client); the
 // transfer API below (`smbus_*`, `transfer`, `Msg`) is lunar's own, mainline has none.
-// One source for both branches: on 6.18 it is built against the re-exported `kernel` modules.
+// One source for both branches, built on lunar's own driver model on both.
 
 //! I2C drivers and clients.
 //!
@@ -20,11 +20,11 @@
 //! for plain I2C messages. All of them sleep: process context only, never in an interrupt
 //! handler or under a spinlock.
 
-#[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
 #[path = "i2c/raw.rs"]
 mod raw;
 
-#[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
 pub use raw::RawMessage;
 
 use crate::{
@@ -60,7 +60,6 @@ use kernel::{
         Error,
         Result, //
     },
-    str::CStr,
     types::{
         ARef,
         AlwaysRefCounted,
@@ -80,7 +79,7 @@ impl DeviceId {
     /// Creates a new device id from an I2C id string (at most 19 bytes).
     #[inline(always)]
     pub const fn new(id: &'static CStr) -> Self {
-        let src = crate::compat::cstr_bytes_with_nul(id);
+        let src = id.to_bytes_with_nul();
         build_assert!(src.len() <= Self::I2C_NAME_SIZE, "ID exceeds 20 bytes");
         // SAFETY: `i2c_device_id` is plain data; all zeroes is a valid value.
         let mut i2c: bindings::i2c_device_id = unsafe { core::mem::zeroed() };
@@ -112,20 +111,6 @@ unsafe impl RawDeviceIdIndex for DeviceId {
 /// The I2C id table of a driver.
 pub type IdTable<T> = &'static dyn crate::device_id::IdTable<DeviceId, T>;
 
-/// Creates an I2C [`IdTable`] with an "alias" for modpost.
-#[macro_export]
-macro_rules! i2c_device_table {
-    ($table_name:ident, $module_table_name:ident, $id_info_type: ty, $table_data: expr) => {
-        const $table_name: $crate::device_id::IdArray<
-            $crate::i2c::DeviceId,
-            $id_info_type,
-            { $table_data.len() },
-        > = $crate::device_id::IdArray::new($table_data);
-
-        $crate::module_device_table!("i2c", $module_table_name, $table_name);
-    };
-}
-
 /// An adapter for the registration of I2C drivers.
 pub struct Adapter<T: Driver>(T);
 
@@ -136,7 +121,7 @@ unsafe impl<T: Driver + 'static> driver::RegistrationOps for Adapter<T> {
 
     unsafe fn register(
         idrv: &Opaque<Self::RegType>,
-        name: &'static CStr,
+        name: &'static crate::compat::DriverName,
         module: &'static ThisModule,
     ) -> Result {
         build_assert!(
@@ -156,7 +141,7 @@ unsafe impl<T: Driver + 'static> driver::RegistrationOps for Adapter<T> {
 
         // SAFETY: It's safe to set the fields of `struct i2c_driver` on initialization.
         unsafe {
-            (*idrv.get()).driver.name = name.as_char_ptr();
+            (*idrv.get()).driver.name = name.as_ptr().cast();
             (*idrv.get()).probe = Some(Self::probe_callback);
             (*idrv.get()).remove = Some(Self::remove_callback);
             (*idrv.get()).shutdown = Some(Self::shutdown_callback);
@@ -186,12 +171,12 @@ impl<T: Driver + 'static> Adapter<T> {
             Self::i2c_id_info(idev).or_else(|| <Self as driver::Adapter>::id_info(idev.as_ref()));
 
         from_result(|| {
-            #[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+            #[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
             let data = match T::probe_with_status(idev, info) {
                 Ok(data) => data,
                 Err(error) => return Ok(error.status()),
             };
-            #[cfg(not(CONFIG_LUNAR_RUST_BUS_IO))]
+            #[cfg(not(CONFIG_LUNAR_RUST_LUNAR_BUS_IO))]
             let data = T::probe(idev, info)?;
 
             idev.as_ref().set_drvdata(data);
@@ -295,7 +280,7 @@ pub trait Driver: Send {
     ) -> Result<Pin<KBox<Self>>>;
 
     /// Probes with an optional positive rejection status for legacy protocols.
-    #[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+    #[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
     fn probe_with_status(
         dev: &I2cClient<device::Core>,
         id_info: Option<&Self::IdInfo>,
@@ -385,7 +370,7 @@ impl I2cBoardInfo {
     /// Creates board info for a client of type `type_` (at most 19 bytes) at address `addr`.
     #[inline(always)]
     pub const fn new(type_: &'static CStr, addr: u16) -> Self {
-        let src = crate::compat::cstr_bytes_with_nul(type_);
+        let src = type_.to_bytes_with_nul();
         build_assert!(src.len() <= Self::I2C_TYPE_SIZE, "Type exceeds 20 bytes");
         // SAFETY: `i2c_board_info` is plain data; all zeroes is a valid value.
         let mut info: bindings::i2c_board_info = unsafe { core::mem::zeroed() };
@@ -427,7 +412,7 @@ impl<Ctx: device::DeviceContext> I2cClient<Ctx> {
     }
 
     /// Reads the flags supplied to the I2C client at registration.
-    #[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+    #[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
     pub fn flags(&self) -> u16 {
         // SAFETY: flags are initialized before registration and remain live with the client.
         unsafe { (*self.as_raw()).flags }

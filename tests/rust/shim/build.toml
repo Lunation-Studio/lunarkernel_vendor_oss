@@ -1,0 +1,12 @@
+modules = [
+  "lunar_shim",
+  "lunar_shim_user",
+  "lunar_params",
+  "lunar_params_old",
+  "lunar_memcg",
+]
+
+[rust]
+bindgen = {
+  allowlist_file = ["lunar_shim/shim_bridge.h"],
+}

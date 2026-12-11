@@ -1,0 +1,3 @@
+2 module swap checks failed:
+  N8: module set set-c has no stock image of member radio (searched vendor_boot, vendor_dlkm, system_dlkm)
+  N8: vendor_dlkm/wifi-client.ko: the module signature has id_type 0, not PKCS#7 (2)

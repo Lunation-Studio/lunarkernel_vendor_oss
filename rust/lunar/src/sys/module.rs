@@ -76,9 +76,10 @@ use kernel::prelude::*;
 ///     modinfo: [built_with = "DDK"],
 /// }
 /// ```
+#[doc(hidden)]
 #[macro_export]
 #[allow_internal_unsafe]
-macro_rules! module {
+macro_rules! __module {
     (type: $type:tt, name: $name:tt, authors: [$($author:tt),* $(,)?],
      description: $description:tt, license: $license:tt,
      restricted_hooks: [$($hook:ty => $data:expr),+ $(,)?],
@@ -124,19 +125,6 @@ macro_rules! module {
         }
         $($crate::__lunar_modinfo_keys! { $($key = $value),* })?
     };
-    // The project's defaults for the author and the license, with restricted hooks.
-    (type: $type:tt, name: $name:tt, description: $description:tt,
-     restricted_hooks: [$($hook:ty => $data:expr),+ $(,)?],
-     restricted_failure: disable
-     $(, modinfo: [$($key:ident = $value:literal),* $(,)?])? $(,)?) => {
-        $crate::module! {
-            type: $type, name: $name, authors: ["LunarKernel Developers"],
-            description: $description, license: "GPL",
-            restricted_hooks: [$($hook => $data),+],
-            restricted_failure: disable
-            $(, modinfo: [$($key = $value),*])?
-        }
-    };
     // A module that can never be unloaded.
     (type: $type:tt, name: $name:literal, authors: [$($author:literal),* $(,)?],
      description: $description:literal, license: $license:literal,
@@ -154,14 +142,6 @@ macro_rules! module {
         }
         $($crate::__lunar_modinfo_keys! { $($key = $value),* })?
     };
-    (type: $type:tt, name: $name:literal, description: $description:literal,
-     permanent: true $(, modinfo: [$($key:ident = $value:literal),* $(,)?])? $(,)?) => {
-        $crate::module! {
-            type: $type, name: $name, authors: ["LunarKernel Developers"],
-            description: $description, license: "GPL", permanent: true
-            $(, modinfo: [$($key = $value),*])?
-        }
-    };
     // Extra modinfo lines for a module with state.
     (type: $type:tt, name: $name:tt, authors: [$($author:tt),* $(,)?],
      description: $description:tt, license: $license:tt,
@@ -172,21 +152,7 @@ macro_rules! module {
         }
         $crate::__lunar_modinfo_keys! { $($key = $value),* }
     };
-    (type: $type:tt, name: $name:tt, description: $description:tt,
-     modinfo: [$($key:ident = $value:literal),* $(,)?] $(,)?) => {
-        $crate::module! {
-            type: $type, name: $name, authors: ["LunarKernel Developers"],
-            description: $description, license: "GPL",
-            modinfo: [$($key = $value),*],
-        }
-    };
     // A module without state: `init` runs at load time and nothing runs at unload.
-    (name: $name:tt, description: $description:tt, init: $init:expr $(,)?) => {
-        $crate::module! {
-            name: $name, authors: ["LunarKernel Developers"], description: $description,
-            license: "GPL", init: $init,
-        }
-    };
     (name: $name:tt, authors: [$($author:tt),* $(,)?], description: $description:tt,
      license: $license:tt, init: $init:expr $(,)?) => {
         struct __LunarInitModule;
@@ -200,13 +166,6 @@ macro_rules! module {
         $crate::__lunar_module_native! {
             type: __LunarInitModule, name: $name, authors: [$($author),*],
             description: $description, license: $license,
-        }
-    };
-    // The project's defaults for the author and the license.
-    (type: $type:tt, name: $name:tt, description: $description:tt $(,)?) => {
-        $crate::module! {
-            type: $type, name: $name, authors: ["LunarKernel Developers"],
-            description: $description, license: "GPL",
         }
     };
     ($($fields:tt)*) => { $crate::__lunar_module_native! { $($fields)* } };

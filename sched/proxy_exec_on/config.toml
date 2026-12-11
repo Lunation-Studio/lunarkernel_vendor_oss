@@ -1,0 +1,5 @@
+[enable]
+title = "Turn proxy execution on by default"
+depends = {
+  all = ["SCHED_PROXY_EXEC"],
+}

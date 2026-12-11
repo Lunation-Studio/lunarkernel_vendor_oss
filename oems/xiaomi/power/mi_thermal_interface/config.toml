@@ -1,0 +1,35 @@
+[enable]
+depends = {
+  all = [
+    "CPU_FREQ",
+    "THERMAL",
+    "POWER_SUPPLY",
+    "OF",
+    "DRM_PANEL",
+    "DRM",
+    "SYSFS",
+    "MODULES",
+  ],
+}
+
+[stock_os3]
+title = "Use the HyperOS 3 stock attributes and providers"
+type = "bool"
+description = """
+Follow the HyperOS 3 stock mi_thermal_interface (as on aurora
+OS3.0.305.0) instead of the HyperOS 4 popsicle one: the 29
+thermal_message attributes of that module (no XPU upper level limit),
+panel notifier client 15, and the charger notifier chain of
+qti_battery_charger for the scene and board temperature stores. The
+module imports the panel and charger provider functions directly, with
+the provider CRCs of abi/external-imports.symvers. Module form only.
+
+On android17-6.18 this option is required: the popsicle form needs the
+android16-6.12 thermal patch and private thermal layouts.
+
+If unsure, say N.
+"""
+default = false
+depends = {
+  all = ["enable=m"],
+}

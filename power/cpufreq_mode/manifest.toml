@@ -1,0 +1,14 @@
+name = "CPU frequency cap for the powersave power mode"
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[preset]
+enable = true

@@ -1,0 +1,5 @@
+[enable]
+title = "f2fs fixes (mainline 6.15 to 7.4)"
+depends = {
+  all = ["F2FS_FS"],
+}

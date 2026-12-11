@@ -1,15 +1,5 @@
 name = "Extension area test, module"
 authors = ["LunarKernel Developers"]
-description = """
-Test fixture for core/ext: a C module with a task, a process and a CPU
-area. At load time it counts the live tasks, processes
-and CPUs whose area is not zero, prints the counts and fills every area with
-a pattern, so that a reload shows whether the areas were zeroed again.
-"""
-schema = 2
-
-[license]
-spdx = "GPL-2.0-only"
 
 [origin]
 kind = "original"
@@ -20,9 +10,6 @@ branches = [
   "android17-6.18",
 ]
 modes = ["module"]
-
-[relations]
-requires = ["core/ext"]
 
 [ext]
 rq = {

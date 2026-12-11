@@ -4,10 +4,6 @@
 
 #![allow(unsafe_code)]
 
-use crate::{
-    Binding,
-    NAME, //
-};
 use core::ptr::NonNull;
 use lunar::{
     device::{
@@ -17,17 +13,19 @@ use lunar::{
     device_id::IdArray,
     driver::ProbeError,
     i2c,
-    pr_raw,
     prelude::*,
     spi, //
 };
 
-pub(crate) struct Bus(BusKind);
+use crate::{
+    Binding,
+    NAME, //
+};
 
-enum BusKind {
-    Spi(NonNull<spi::SpiDevice>),
-    I2c(NonNull<i2c::I2cClient<Core>>),
-}
+// The stock SPI driver matches its ID, but publishes neither an SPI alias nor an OF table.
+const SPI_IDS: IdArray<spi::DeviceId, (), 1> = IdArray::new([(spi::DeviceId::new(NAME), ())]);
+
+pub(crate) struct Bus(BusKind);
 
 // SAFETY: only these probe callbacks construct Bus values. Binding drains work, IRQ and
 // misc operations before remove returns. The state mutex serializes access on all tasks.
@@ -60,19 +58,12 @@ impl Bus {
     }
 }
 
+enum BusKind {
+    Spi(NonNull<spi::SpiDevice>),
+    I2c(NonNull<i2c::I2cClient<Core>>),
+}
+
 pub(crate) struct Spi(Binding);
-
-pub(crate) struct I2c(Binding);
-
-lunar::i2c_device_table!(
-    I2C_IDS,
-    MODULE_I2C_IDS,
-    (),
-    [(i2c::DeviceId::new(NAME), ())]
-);
-
-// The stock SPI driver matches its ID, but publishes neither an SPI alias nor an OF table.
-const SPI_IDS: IdArray<spi::DeviceId, (), 1> = IdArray::new([(spi::DeviceId::new(NAME), ())]);
 
 impl spi::Driver for Spi {
     type IdInfo = ();
@@ -84,10 +75,12 @@ impl spi::Driver for Spi {
     }
 
     fn unbind(_dev: &spi::SpiDevice, data: Pin<&Self>) {
-        pr_raw!(info, "stmvl53l5_spi_remove: Remove SPI");
+        pr_info!("stmvl53l5_spi_remove: Remove SPI");
         data.0.mark_stopping();
     }
 }
+
+pub(crate) struct I2c(Binding);
 
 impl i2c::Driver for I2c {
     type IdInfo = ();
@@ -109,7 +102,16 @@ impl i2c::Driver for I2c {
     }
 
     fn unbind(_dev: &i2c::I2cClient<Core>, data: Pin<&Self>) {
-        pr_raw!(info, "stmvl53l5_i2c_remove: Remove i2c");
+        pr_info!("stmvl53l5_i2c_remove: Remove i2c");
         data.0.mark_stopping();
     }
+}
+
+lunar::i2c_device_table! {
+    I2C_IDS {
+        module_table: MODULE_I2C_IDS,
+        entries: [
+            (i2c::DeviceId::new(NAME), ()),
+        ],
+    },
 }

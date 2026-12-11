@@ -1,0 +1,14 @@
+[enable]
+depends = {
+  all = [
+    "ANDROID_BINDER_IPC",
+    "NET",
+    "NETFILTER",
+    "INET",
+    "IPV6",
+    "PROC_FS",
+    "CGROUPS",
+    "FREEZER",
+    "ANDROID_VENDOR_HOOKS",
+  ],
+}

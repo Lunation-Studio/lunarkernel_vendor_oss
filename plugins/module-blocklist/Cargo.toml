@@ -1,0 +1,23 @@
+# The package root is this plugin directory: lunar fetches the locked dependencies with
+# `lunar plugin fetch` and builds the `module-blocklist` binary offline in its sandbox.
+[package]
+name = "module-blocklist"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-2.0-only"
+publish = false
+
+[[bin]]
+name = "module-blocklist"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+
+# A lint is accepted only with #[expect(<lint>, reason = "...")]: unlike #[allow], rustc reports
+# an expectation that no longer holds.
+[lints.clippy]
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"

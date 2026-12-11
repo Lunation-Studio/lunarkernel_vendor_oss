@@ -25,6 +25,12 @@ pub use kernel::page::{
     PAGE_SIZE, //
 };
 
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BLOCK_IO)]
+pub use crate::page::{
+    noio,
+    Page, //
+};
+
 const _: () = {
     assert!(
         size_of::<bindings::readahead_control>()
@@ -103,7 +109,7 @@ impl ReadaheadControl {
         }
     }
 
-    /// Reads the filesystem magic, checking each pointer as the original C accessor did.
+    /// Reads the filesystem magic after checking each pointer for null.
     pub fn sb_magic(&self) -> Option<crate::ffi::c_ulong> {
         // SAFETY: the control's owner keeps this immutable pointer chain and superblock
         // live throughout the callback. No Rust references to shared C structs are made.
@@ -195,7 +201,7 @@ impl Readaround<'_> {
         }
     }
 
-    /// Performs the original three C stores in start/size/async_size order, without new locks.
+    /// Stores `start`, `size` and `async_size` in that order without taking a lock.
     pub fn store(&self, start: crate::ffi::c_ulong, size: u32, async_size: u32) {
         // SAFETY: the hook adapter guarantees the output addresses for this token's lifetime.
         unsafe {
@@ -246,7 +252,7 @@ pub fn shrink_slab(
 /// The predicate runs under the mm's read lock and must obey mmap lock ordering.
 /// A path resolution error ends the walk. Call in process context.
 pub fn any_executable_path<const N: usize>(
-    task: &kernel::task::Task,
+    task: &crate::task::Task,
     mut matches: impl FnMut(&[u8]) -> bool,
 ) -> bool {
     use core::ptr::{addr_of_mut, NonNull};
@@ -381,6 +387,27 @@ pub mod stat {
         // SAFETY: the helper reads an atomic global; no lock required.
         unsafe { bindings::totalram_pages() as usize }
     }
+
+    /// An estimate of the pages that can be allocated without swapping (C
+    /// `si_mem_available()`, the `MemAvailable` of `/proc/meminfo`); never negative.
+    pub fn mem_available() -> usize {
+        // SAFETY: sums atomic counters and watermarks; no lock required.
+        let pages = unsafe { bindings::si_mem_available() };
+        usize::try_from(pages).unwrap_or(0)
+    }
+
+    /// The pages of all swap areas (C `si_swapinfo()` `totalswap`), including one being
+    /// switched off. Takes `swap_lock`, so not in interrupt context.
+    pub fn swap_total() -> usize {
+        let mut info = core::mem::MaybeUninit::<bindings::sysinfo>::zeroed();
+        // SAFETY: si_swapinfo writes its fields into the caller's buffer; zeroed is a valid
+        // sysinfo.
+        let info = unsafe {
+            bindings::si_swapinfo(info.as_mut_ptr());
+            info.assume_init()
+        };
+        info.totalswap as usize
+    }
 }
 
 /// Read-only queries used by mi_async_reclaim and mi_rmap_efficiency.
@@ -408,4 +435,283 @@ pub mod folio {
         // SAFETY: the caller guarantees a live folio protected against freeing.
         unsafe { bindings::shim_folio_mapcount(folio) }
     }
+}
+
+// Keep new items after the original ones: the order of impl blocks participates in Rust export
+// names.
+/// An open file (`struct file`), borrowed while its caller keeps it open.
+#[repr(transparent)]
+pub struct File(Opaque<bindings::file>);
+
+impl File {
+    /// Borrows the file at `ptr`.
+    ///
+    /// # Safety
+    /// `ptr` points to a file that stays open for `'a`, for example one that `iterate_fd` passes
+    /// to its callback under the file table lock.
+    pub unsafe fn from_raw<'a>(ptr: *mut bindings::file) -> &'a Self {
+        // SAFETY: Self is a transparent wrapper of Opaque; the caller keeps the file open for 'a.
+        unsafe { &*ptr.cast::<Self>() }
+    }
+
+    /// The number of references to the file (C `file_count()`): a snapshot that may be stale at
+    /// once, as in C.
+    ///
+    /// ```ignore
+    /// // C: refs = file_count(file);
+    /// let refs = file.count();
+    /// ```
+    pub fn count(&self) -> usize {
+        // SAFETY: the borrow keeps the file open; file_count only reads its reference count.
+        unsafe { bindings::file_count(self.0.get()) }
+    }
+}
+
+/// Tells kmemleak that the allocation at `ptr` is not a leak (C `kmemleak_not_leak()`); nothing
+/// without `CONFIG_DEBUG_KMEMLEAK`.
+///
+/// ```ignore
+/// // C: kmemleak_not_leak(header);
+/// lunar::mm::kmemleak_not_leak(header.cast());
+/// ```
+pub fn kmemleak_not_leak(ptr: *const crate::ffi::c_void) {
+    // SAFETY: kmemleak only looks the address up in its object tree; it never dereferences an
+    // address that it does not track.
+    unsafe { bindings::not_leak(ptr) };
+}
+
+/// A folio (`struct folio`), borrowed while its caller holds a reference to it.
+///
+/// ```ignore
+/// // C: nr = folio_nr_pages(folio);
+/// let nr = folio.nr_pages();
+/// ```
+#[repr(transparent)]
+pub struct Folio(Opaque<bindings::folio>);
+
+impl Folio {
+    /// Borrows the folio at `ptr`.
+    ///
+    /// # Safety
+    ///
+    /// `ptr` is non-NULL, aligned and stays referenced (not freed or split) for `'a`.
+    #[doc(hidden)]
+    pub unsafe fn from_raw<'a>(ptr: *mut bindings::folio) -> &'a Self {
+        // SAFETY: Self is a transparent Opaque; the caller keeps the folio for 'a.
+        unsafe { &*ptr.cast() }
+    }
+
+    /// The number of base pages in the folio (C `folio_nr_pages()`).
+    pub fn nr_pages(&self) -> usize {
+        // SAFETY: the borrow keeps a reference, so the folio is neither freed nor split.
+        unsafe { bindings::shim_folio_nr_pages(self.0.get()) }
+    }
+
+    /// Whether the folio is a hugetlbfs folio (C `folio_test_hugetlb()`).
+    pub fn is_hugetlb(&self) -> bool {
+        // SAFETY: the borrow keeps a reference; the test reads the folio's page type.
+        unsafe { bindings::folio_hugetlb(self.0.get()) }
+    }
+}
+
+/// A page (`struct page`) that a hook borrows from its caller, which keeps it allocated; the
+/// owned page of lunar is [`Page`].
+#[repr(transparent)]
+pub struct BorrowedPage(Opaque<bindings::page>);
+
+impl BorrowedPage {
+    /// Borrows the page at `ptr`.
+    ///
+    /// # Safety
+    ///
+    /// `ptr` is non-NULL, aligned and stays allocated for `'a`.
+    #[doc(hidden)]
+    pub unsafe fn from_raw<'a>(ptr: *mut bindings::page) -> &'a Self {
+        // SAFETY: Self is a transparent Opaque; the caller keeps the page for 'a.
+        unsafe { &*ptr.cast() }
+    }
+
+    /// The page's address, for comparison and for the feature's own FFI.
+    pub fn as_ptr(&self) -> *mut bindings::page {
+        self.0.get()
+    }
+}
+
+/// A page cache mapping (`struct address_space`), borrowed while its inode is live.
+#[repr(transparent)]
+pub struct AddressSpace(Opaque<bindings::address_space>);
+
+impl AddressSpace {
+    /// Borrows the mapping at `ptr`.
+    ///
+    /// # Safety
+    ///
+    /// `ptr` is non-NULL, aligned and its inode stays live for `'a`.
+    #[doc(hidden)]
+    pub unsafe fn from_raw<'a>(ptr: *mut bindings::address_space) -> &'a Self {
+        // SAFETY: Self is a transparent Opaque; the caller keeps the mapping for 'a.
+        unsafe { &*ptr.cast() }
+    }
+
+    /// The mapping's address, for comparison and for the feature's own FFI.
+    pub fn as_ptr(&self) -> *mut bindings::address_space {
+        self.0.get()
+    }
+}
+
+/// A memory node (`pg_data_t`). Nodes are never freed on GKI (no memory hot-remove of a
+/// whole node), so a borrow from a hook stays valid for the call.
+///
+/// ```ignore
+/// // C: nid = pgdat->node_id;
+/// // C: file = node_page_state_pages(pgdat, NR_ACTIVE_FILE) +
+/// // C:        node_page_state_pages(pgdat, NR_INACTIVE_FILE);
+/// let nid = pgdat.id();
+/// let file = pgdat.file_pages();
+/// ```
+#[repr(transparent)]
+pub struct PgData(Opaque<bindings::pglist_data>);
+
+impl PgData {
+    /// Borrows the node at `ptr`.
+    ///
+    /// # Safety
+    ///
+    /// `ptr` is a non-NULL, online node for `'a`.
+    #[doc(hidden)]
+    pub unsafe fn from_raw<'a>(ptr: *mut bindings::pglist_data) -> &'a Self {
+        // SAFETY: Self is a transparent Opaque; the caller keeps the node for 'a.
+        unsafe { &*ptr.cast() }
+    }
+
+    /// The node id (C `pgdat->node_id`).
+    pub fn id(&self) -> i32 {
+        // SAFETY: the node is live; node_id never changes after boot.
+        unsafe { bindings::node_id(self.0.get()) }
+    }
+
+    /// File pages on the node's LRUs: `NR_ACTIVE_FILE` plus `NR_INACTIVE_FILE`, a snapshot of
+    /// the node counters (C `node_page_state_pages()`).
+    pub fn file_pages(&self) -> usize {
+        // SAFETY: the node is live; the counters are read with atomics.
+        unsafe { bindings::node_file_pages(self.0.get()) }
+    }
+
+    pub(crate) fn as_ptr(&self) -> *mut bindings::pglist_data {
+        self.0.get()
+    }
+}
+
+/// Which LRU lists one reclaim pass scans, as `get_scan_count()` chose it.
+///
+/// ```ignore
+/// // C: if (*scan == SCAN_FRACT) *scan = SCAN_ANON;
+/// if scan.get() == Scan::Fract {
+///     scan.set(Scan::Anon);
+/// }
+/// ```
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Scan {
+    /// `SCAN_EQUAL`: both lists, in proportion to their size.
+    Equal,
+    /// `SCAN_FRACT`: both lists, by the anon/file fractions that C computed.
+    Fract,
+    /// `SCAN_ANON`: anonymous pages only.
+    Anon,
+    /// `SCAN_FILE`: file pages only.
+    File,
+}
+
+/// The `enum scan_balance` of one `get_scan_count()` call, borrowed by its hook.
+///
+/// The enum is private to `mm/vmscan.c` (r73 :2445, r75 :2479); the values are copied from
+/// there. The kCFI encoding names the C enum, so a probe that takes `*mut ScanBalance` has the
+/// type of the C caller.
+#[repr(transparent)]
+#[cfi_encoding = "12scan_balance"]
+pub struct ScanBalance(u32);
+
+impl ScanBalance {
+    const EQUAL: u32 = 0;
+    const FRACT: u32 = 1;
+    const ANON: u32 = 2;
+    const FILE: u32 = 3;
+
+    /// Borrows the value at `ptr`.
+    ///
+    /// # Safety
+    ///
+    /// `ptr` is the caller's initialized `scan_balance`, exclusive for `'a`.
+    #[doc(hidden)]
+    pub unsafe fn from_raw<'a>(ptr: *mut ScanBalance) -> &'a mut Self {
+        // SAFETY: the caller guarantees an initialized, exclusive value for 'a.
+        unsafe { &mut *ptr }
+    }
+
+    /// What this pass scans.
+    pub fn get(&self) -> Scan {
+        match self.0 {
+            Self::EQUAL => Scan::Equal,
+            Self::FRACT => Scan::Fract,
+            Self::ANON => Scan::Anon,
+            _ => Scan::File,
+        }
+    }
+
+    /// Changes what this pass scans.
+    ///
+    /// `Scan::Fract` keeps the current value unless it is already `Fract`: C computes the
+    /// fractions only on its way to `SCAN_FRACT`, so another pass has none to use.
+    pub fn set(&mut self, scan: Scan) {
+        self.0 = match scan {
+            Scan::Equal => Self::EQUAL,
+            Scan::Fract => return,
+            Scan::Anon => Self::ANON,
+            Scan::File => Self::FILE,
+        };
+    }
+}
+
+/// The nodes that have memory (C `for_each_node_state(nid, N_MEMORY)`), each borrowed for good:
+/// node data is never freed.
+///
+/// ```ignore
+/// // C: for_each_node_state(nid, N_MEMORY) { pgdat = NODE_DATA(nid); ... }
+/// for node in lunar::mm::memory_nodes() { ... }
+/// ```
+pub fn memory_nodes() -> MemoryNodes {
+    MemoryNodes(-1)
+}
+
+/// See [`memory_nodes`].
+pub struct MemoryNodes(i32);
+
+impl Iterator for MemoryNodes {
+    type Item = &'static PgData;
+
+    fn next(&mut self) -> Option<&'static PgData> {
+        if self.0 == i32::MAX {
+            return None;
+        }
+        // SAFETY: reads the node state mask; any context.
+        let nid = unsafe { bindings::node_next_memory(self.0) };
+        if nid < 0 {
+            self.0 = i32::MAX;
+            return None;
+        }
+        self.0 = nid;
+        // SAFETY: a node with memory has node data, which is never freed.
+        Some(unsafe { PgData::from_raw(bindings::node_data(nid)) })
+    }
+}
+
+/// The `vm.swappiness` maximum (C `MAX_SWAPPINESS`): reclaim weighs anonymous pages as high as
+/// it can.
+pub const MAX_SWAPPINESS: u32 = bindings::MAX_SWAPPINESS;
+
+/// Whether the multi-gen LRU is on (C `lru_gen_enabled()`): its `enabled` sysfs file selects the
+/// LRU that reclaim uses, so this can change at any time. False without `CONFIG_LRU_GEN`.
+pub fn lru_gen_enabled() -> bool {
+    // SAFETY: reads a static key; any context.
+    unsafe { bindings::lru_gen_on() }
 }

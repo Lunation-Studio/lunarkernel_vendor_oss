@@ -4,16 +4,16 @@
 
 #![allow(unsafe_code)]
 
-mod proc;
-
 use core::sync::atomic::{
     AtomicPtr,
     Ordering, //
 };
+
 use lunar::time::{
     ClockSource,
     RealTime, //
 };
+
 use lunar::{
     bindings,
     netfilter::{
@@ -29,10 +29,10 @@ use lunar::{
 };
 
 use crate::State;
+
 pub(crate) use proc::Buffer;
 
-static STATE: StaticSpin<State, true> = StaticSpin::new(State::new());
-static ROOT: AtomicPtr<bindings::proc_dir_entry> = AtomicPtr::new(core::ptr::null_mut());
+mod proc;
 
 pub(crate) struct Driver {
     config: Option<proc::Node>,
@@ -43,9 +43,9 @@ pub(crate) struct Driver {
 
 impl Driver {
     pub(crate) fn start(module: &ThisModule) -> Result<Self> {
-        STATE.init(c_str!("sla_state"))?;
+        STATE.init(c"sla_state")?;
         proc::init()?;
-        let root = proc::Node::root(c_str!("sla"))?;
+        let root = proc::Node::root(c"sla")?;
         let voip = proc::voip(root.raw())?;
         let hooks = [
             HookSpec {
@@ -77,13 +77,9 @@ impl Drop for Driver {
     fn drop(&mut self) {
         drop(self.config.take());
         drop(self.hook.take());
-        crate::disable(true);
+        crate::proc::disable(true);
         ROOT.store(core::ptr::null_mut(), Ordering::Release);
     }
-}
-
-pub(crate) fn with_state<T>(run: impl FnOnce(&mut State) -> T) -> T {
-    STATE.with(run)
 }
 
 pub(crate) struct Packet<'a> {
@@ -97,6 +93,14 @@ impl Packet<'_> {
     pub(crate) fn read<const N: usize>(&self, offset: usize) -> Option<[u8; N]> {
         self.skb.read(offset)
     }
+}
+
+static STATE: StaticSpin<State, true> = StaticSpin::new(State::new());
+
+static ROOT: AtomicPtr<bindings::proc_dir_entry> = AtomicPtr::new(core::ptr::null_mut());
+
+pub(crate) fn with_state<T>(run: impl FnOnce(&mut State) -> T) -> T {
+    STATE.with(run)
 }
 
 pub(crate) fn realtime_ms() -> u64 {
@@ -116,7 +120,7 @@ fn observe(skb: netfilter::Packet<'_>, state: netfilter::HookState<'_>) -> Verdi
             gso: skb.is_gso(),
             skb,
         };
-        crate::observe(packet, &name, uplink, uid);
+        crate::collector::observe(packet, &name, uplink, uid);
     }
     Verdict::Accept
 }

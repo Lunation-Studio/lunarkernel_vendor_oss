@@ -1,8 +1,0 @@
-[enable]
-symbol = "LUNAR_XIAOMI_PERF_ACTUATOR"
-type = "tristate"
-title = "Xiaomi perf_actuator (Rust)"
-depends = {
-  all = ["ANDROID_VENDOR_HOOKS"],
-}
-description = "Performance and FBT ioctl handler registries. Built-in mode blocks the stock module with the same name."

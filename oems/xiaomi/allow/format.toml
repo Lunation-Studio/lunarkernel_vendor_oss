@@ -1,5 +1,5 @@
 # Format exemptions of the Xiaomi features (scripts/fmt.sh, scripts/format/check.py; rules in
-# STYLE.md). Entry format: docs/spec/allow.md in the build repository. The scope "**" names every
+# STYLE.md). Entry format: docs/en/spec/allow.md in the build repository. The scope "**" names every
 # file of this vendor: every file under oems/xiaomi/. Remove an entry when what it exempts is gone;
 # adding an entry or moving a date later needs a maintainer first.
 
@@ -8,18 +8,18 @@ allow = [
     check = "imported",
     expires = "never",
     permanent_reason = "imported from upstream and the SoC vendor; the code keeps the upstream layout and headers",
-    reason = "imported upstream zram and zsmalloc, X-Ring source and lz4, kept as written so that upstream fixes still apply",
+    reason = "imported upstream zram and zsmalloc (extm) and X-Ring source, kept as written so that upstream fixes still apply",
     reviewed = "2026-11-21",
-    scope = "oems/xiaomi/drivers/block/zram/**/*.c",
+    scope = "oems/xiaomi/mm/zram/**/*.c",
   },
 
   {
     check = "imported",
     expires = "never",
     permanent_reason = "imported from upstream and the SoC vendor; the code keeps the upstream layout and headers",
-    reason = "imported upstream zram and zsmalloc, X-Ring source and lz4, kept as written so that upstream fixes still apply",
+    reason = "imported upstream zram and zsmalloc (extm) and X-Ring source, kept as written so that upstream fixes still apply",
     reviewed = "2026-11-21",
-    scope = "oems/xiaomi/drivers/block/zram/**/*.h",
+    scope = "oems/xiaomi/mm/zram/**/*.h",
   },
 
   {

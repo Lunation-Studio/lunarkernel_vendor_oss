@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 // Ported from ACK android17-6.18-2026-06_r75 (ca332eba048a) rust/kernel/io/mem.rs.
-// Changes: 6.12 crate paths, fallible pin initialization and C helpers; failed size checks
-// unmap the mapping; doc examples are not built.
+// Changes: 6.12 crate paths, fallible pin initialization (init_from_closure() through
+// crate::compat) and C helpers; failed size checks unmap the mapping; doc examples are not built.
 
 //! Generic memory-mapped IO.
 
@@ -18,7 +18,6 @@ use crate::io::resource::Resource;
 use crate::io::Io;
 use crate::io::IoRaw;
 use crate::prelude::*;
-use kernel::c_str;
 
 /// An IO request for a specific device and resource.
 pub struct IoRequest<'a> {
@@ -49,7 +48,7 @@ impl<'a> IoRequest<'a> {
     /// illustration purposes.
     ///
     /// ```ignore
-    /// use kernel::{bindings, c_str, platform, of, device::Core};
+    /// use kernel::{bindings, platform, of, device::Core};
     /// struct SampleDriver;
     ///
     /// impl platform::Driver for SampleDriver {
@@ -107,7 +106,7 @@ impl<'a> IoRequest<'a> {
     /// illustration purposes.
     ///
     /// ```ignore
-    /// use kernel::{bindings, c_str, platform, of, device::Core};
+    /// use kernel::{bindings, platform, of, device::Core};
     /// struct SampleDriver;
     ///
     /// impl platform::Driver for SampleDriver {
@@ -169,13 +168,13 @@ impl<const SIZE: usize> ExclusiveIoMem<SIZE> {
     fn ioremap(resource: &Resource) -> Result<Self> {
         let start = resource.start();
         let size = resource.size();
-        let name = resource.name().unwrap_or(c_str!(""));
+        let name = resource.name().unwrap_or(c"");
 
         let region = resource
             .request_region(
                 start,
                 size,
-                name.to_cstring()?,
+                crate::str::CString::try_from(name)?,
                 io::resource::Flags::IORESOURCE_MEM,
             )
             .ok_or(EBUSY)?;
@@ -198,7 +197,7 @@ impl<const SIZE: usize> ExclusiveIoMem<SIZE> {
         // SAFETY: On success the closure writes a complete movable value; on failure it
         // leaves the slot untouched.
         let init = unsafe {
-            kernel::init::init_from_closure(move |slot: *mut Self| {
+            crate::compat::init_from_closure(move |slot: *mut Self| {
                 let value = Self::ioremap(res)?;
                 // SAFETY: The initializer provides a valid, uninitialized slot.
                 slot.write(value);
@@ -283,7 +282,7 @@ impl<const SIZE: usize> IoMem<SIZE> {
         // SAFETY: On success the closure writes a complete movable value; on failure it
         // leaves the slot untouched.
         let init = unsafe {
-            kernel::init::init_from_closure(move |slot: *mut Self| {
+            crate::compat::init_from_closure(move |slot: *mut Self| {
                 let value = Self::ioremap(res)?;
                 // SAFETY: The initializer provides a valid, uninitialized slot.
                 slot.write(value);

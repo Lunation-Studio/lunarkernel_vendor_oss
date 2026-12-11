@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0
 //! Source-declared trace events, with the disabled static-key branch in Rust.
+use crate::bindings;
+use crate::cpumask::Cpumask;
 use crate::ffi::c_char;
-use kernel::str::CStr;
+use core::ffi::CStr;
 
 mod sealed {
     pub trait Sealed {}
@@ -54,6 +56,43 @@ unsafe impl<const N: usize> Argument for &[u8; N] {
     }
 }
 
+macro_rules! arrays {
+    ($($ty:ty),*) => {$(
+        impl<const N: usize> sealed::Sealed for &[$ty; N] {}
+        // SAFETY: the array borrow retains N initialized elements during the synchronous
+        // copy of `sizeof(__entry->field)` bytes, which the build sizes from the same N.
+        unsafe impl<const N: usize> Argument for &[$ty; N] {
+            type Raw = *const $ty;
+            fn raw(&self) -> Self::Raw { self.as_ptr() }
+        }
+    )*};
+}
+
+arrays!(i16, u16, i32, u32, i64, u64, isize, usize);
+
+impl sealed::Sealed for &Cpumask {}
+
+// SAFETY: the borrow retains a valid cpumask, whose first word the generated C reads
+// (`cpumask_bits(mask)[0]`) during the synchronous call.
+unsafe impl Argument for &Cpumask {
+    type Raw = *const bindings::cpumask;
+
+    fn raw(&self) -> Self::Raw {
+        self.as_raw().cast_const()
+    }
+}
+
+impl sealed::Sealed for Option<&Cpumask> {}
+
+// SAFETY: None passes NULL, which the generated C tests before it reads the first word.
+unsafe impl Argument for Option<&Cpumask> {
+    type Raw = *const bindings::cpumask;
+
+    fn raw(&self) -> Self::Raw {
+        self.map_or(core::ptr::null(), |mask| mask.as_raw().cast_const())
+    }
+}
+
 impl sealed::Sealed for &CStr {}
 
 // SAFETY: CStr retains a readable NUL-terminated string during the __string copy.
@@ -61,7 +100,7 @@ unsafe impl Argument for &CStr {
     type Raw = *const c_char;
 
     fn raw(&self) -> Self::Raw {
-        self.as_char_ptr()
+        self.as_ptr().cast()
     }
 }
 
@@ -92,6 +131,9 @@ unsafe impl Pointee for kernel::bindings::task_struct {
     const READERS: &'static [&'static str] = &["member:pid", "bits:cpus_ptr"];
     const NULLABLE_READERS: &'static [&'static str] = &["nullable:pid"];
 }
+
+/// Task pointee identity for trace declarations.
+pub use crate::bindings::task_struct as TaskPointee;
 
 // SAFETY: bindgen's cpumask has the real C bits layout. Constructors retain at
 // least the first initialized word, for one synchronous trace invocation.
@@ -202,75 +244,207 @@ impl<'a, T: Pointee> Pointer<'a, T> {
     }
 }
 
-/// Declares scalar, fixed byte-array and dynamic string trace fields.
-///
-/// The build generates `<system>.gen.h` and `lunar_traces.gen.c` in the staged
-/// feature. Explicit C field spellings and TP_printk expressions preserve tracefs
-/// ABI. Scalar assignments copy named arguments. Explicit C pointer annotations
-/// require unsafe-constructed pointer adapters and bounded C field readers.
-/// Call `trace::event::enabled()` before computing expensive arguments.
-///
-/// ```ignore
-/// lunar::trace_events! {
-///     system: demo,
-///     event count(pid: i32, count: u64) {
-///         fields: { pid: "pid_t" = pid; count: "u64" = count; }
-///         print: r#""pid=%d count=%llu", __entry->pid, __entry->count"#;
-///     }
-/// }
-/// trace::count::emit(pid, count);
-/// ```
+#[doc(hidden)]
 #[macro_export]
 #[allow_internal_unsafe]
-macro_rules! trace_events {
-    (system: $system:ident, $(headers: [$($header:literal),* $(,)?],)?
-        $(event $name:ident($($arg:ident: $ty:ty $(= $c_ty:literal)?),* $(,)?) {
-        fields: { $($fields:tt)* }
-        $(print_compat: { $($compat:tt)* })?
-        print: $print:literal;
-    })+) => {
-        #[allow(dead_code, reason = "callers may use all, some, or none of the generated event helpers")]
-        mod trace {
-            $(pub mod $name {
-                #[allow(unused_imports, reason = "event argument types may or may not need names from the caller's scope")]
-                use super::super::*;
-                ::kernel::macros::paste! {
-                    // Kernel bindgen structures may contain empty opaque types;
-                    // generated prototypes pass those structures only by pointer.
-                    #[allow(improper_ctypes, reason = "the lint depends on the chosen argument types and kernel bindings")]
-                    extern "C" {
-                        static [<__tracepoint_ $name>]: ::kernel::bindings::tracepoint;
-                        fn [<rust_do_trace_ $name>]($($arg: <$ty as $crate::trace::Argument>::Raw),*);
-                    }
-                    const _: crate::__lunar_trace_types::$name = [<rust_do_trace_ $name>];
-                    $($(const _: () = assert!($crate::trace::same_text(
-                        <$ty as $crate::trace::PointerArgument>::C_TYPE, $c_ty
-                    ), "trace pointer C type or const qualification mismatch");)?) *
-                    /// Whether this event's C static key is enabled.
-                    #[inline(always)]
-                    pub fn enabled() -> bool {
-                        #[cfg(CONFIG_TRACEPOINTS)]
-                        // SAFETY: generated C defines this real tracepoint in the same
-                        // composite module; kernel's macro handles the r73/r75 key layout.
-                        unsafe { ::kernel::jump_label::static_branch_unlikely!(
-                            [<__tracepoint_ $name>], ::kernel::bindings::tracepoint, key
-                        ) }
-                        #[cfg(not(CONFIG_TRACEPOINTS))]
-                        { false }
-                    }
-                    /// Copies arguments into the event if tracing is enabled.
-                    #[inline(always)]
-                    pub fn emit($($arg: $ty),*) {
-                        if enabled() $(&& <$ty as $crate::trace::Argument>::valid(&$arg))* {
-                            // SAFETY: sealed adapters retain readable input for this
-                            // synchronous C invocation; generated ABI assertions match.
-                            unsafe { [<rust_do_trace_ $name>]($(
-                                <$ty as $crate::trace::Argument>::raw(&$arg)
-                            ),*) };
-                        }
-                    }
+macro_rules! __trace_event {
+    ($name:ident; $($arg:ident: ($ty:ty) $(=> $c_ty:literal)?),* $(,)?) => {
+        ::kernel::macros::paste! {
+            // Kernel bindgen structures may contain empty opaque types;
+            // generated prototypes pass those structures only by pointer.
+            #[allow(improper_ctypes, reason = "the lint depends on the chosen argument types and kernel bindings")]
+            extern "C" {
+                #[cfg(CONFIG_TRACEPOINTS)]
+                static [<__tracepoint_ $name>]: ::kernel::bindings::tracepoint;
+                fn [<rust_do_trace_ $name>]($($arg: <$ty as $crate::trace::Argument>::Raw),*);
+            }
+            const _: self::__lunar_trace_types::$name = [<rust_do_trace_ $name>];
+            $($(const _: () = assert!($crate::trace::same_text(
+                <$ty as $crate::trace::PointerArgument>::C_TYPE, $c_ty
+            ), "trace pointer C type or const qualification mismatch");)?) *
+
+            #[allow(dead_code, reason = "callers may omit the enabled check and the emitter")]
+            pub(crate) mod $name {
+                #[cfg(CONFIG_TRACEPOINTS)]
+                use super::[<__tracepoint_ $name>];
+
+                /// Whether this event's C static key is enabled.
+                #[inline(always)]
+                pub(crate) fn enabled() -> bool {
+                    #[cfg(CONFIG_TRACEPOINTS)]
+                    // SAFETY: generated C defines this real tracepoint in the same
+                    // composite module; the kernel macro handles the static key layout.
+                    unsafe { ::kernel::jump_label::static_branch_unlikely!(
+                        [<__tracepoint_ $name>], ::kernel::bindings::tracepoint, key
+                    ) }
+                    #[cfg(not(CONFIG_TRACEPOINTS))]
+                    { false }
                 }
-            })+
+            }
+
+            /// Copies arguments into the event if tracing is enabled.
+            #[allow(dead_code, reason = "callers may omit the emitter")]
+            #[inline(always)]
+            pub(crate) fn $name($($arg: $ty),*) {
+                if $name::enabled() $(&& <$ty as $crate::trace::Argument>::valid(&$arg))* {
+                    // SAFETY: sealed adapters retain readable input for this
+                    // synchronous C invocation; generated ABI assertions match.
+                    unsafe { [<rust_do_trace_ $name>]($(
+                        <$ty as $crate::trace::Argument>::raw(&$arg)
+                    ),*) };
+                }
+            }
         }
     };
+}
+
+/// The backend of [`lunar::c_trace!`](crate::c_trace): runs the caller's `unsafe` block, which
+/// ends in the `rust_do_trace_<event>` bridge call, when `CONFIG_LOCKDEP` is set or the static
+/// key of the event's tracepoint `$key` (`__tracepoint_<event>`) is enabled, as the original
+/// hand-written tests did.
+#[doc(hidden)]
+#[macro_export]
+#[allow_internal_unsafe]
+macro_rules! __c_trace {
+    ($key:ident; $call:expr) => {{
+        #[cfg(CONFIG_TRACEPOINTS)]
+        {
+            extern "C" {
+                // The C trace header defines this tracepoint in the same composite module.
+                static $key: $crate::bindings::tracepoint;
+            }
+            if ::core::cfg!(CONFIG_LOCKDEP)
+                // SAFETY: the declaration above names the real C tracepoint of the event; the
+                // kernel macro handles the static key layout.
+                || unsafe {
+                    $crate::jump_label::static_branch_unlikely!(
+                        $key,
+                        $crate::bindings::tracepoint,
+                        key
+                    )
+                }
+            {
+                $call
+            }
+        }
+        #[cfg(not(CONFIG_TRACEPOINTS))]
+        if false {
+            $call
+        }
+    }};
+}
+
+/// Writes one line to the trace buffer, as C `trace_printk()`, with Rust formatting.
+///
+/// ```ignore
+/// lunar::trace_printk!("frame_index = {}, ddr_freq = {} \n", frame, ddr);
+/// ```
+///
+/// The same in C:
+///
+/// ```c
+/// trace_printk("frame_index = %llu, ddr_freq = %llu \n", frame, ddr);
+/// ```
+///
+/// The line reads `<function>: <text>` in the trace, where `<function>` is the symbol of the
+/// function that holds the call. Like C, a module or kernel that uses it makes the kernel
+/// allocate the `trace_printk()` buffers and print its debug notice when it loads or boots.
+/// The text is cut at 255 bytes (C cuts at 1023). It is a debugging aid: it formats the text
+/// even when tracing is stopped at run time. Without `CONFIG_TRACING` it only evaluates the
+/// arguments, like the empty C function.
+#[macro_export]
+#[allow_internal_unsafe]
+macro_rules! trace_printk {
+    ($($arg:tt)+) => {{
+        #[cfg(CONFIG_TRACING)]
+        {
+            // The format pointer, in the section from which the kernel allocates the
+            // trace_printk buffers and where a module's loader replaces it with a permanent copy.
+            #[used]
+            #[link_section = "__trace_printk_fmt"]
+            static FORMAT: $crate::trace::PrintkFormat = $crate::trace::PrintkFormat::new();
+            let ip: usize;
+            #[cfg(target_arch = "aarch64")]
+            // SAFETY: reads the address of this instruction, as C `_THIS_IP_`; it touches no
+            // memory, stack or flags.
+            unsafe {
+                ::core::arch::asm!("adr {}, .", out(reg) ip, options(nomem, nostack, preserves_flags));
+            }
+            #[cfg(not(target_arch = "aarch64"))]
+            {
+                ip = 0;
+            }
+            $crate::trace::printk(&FORMAT, ip, ::core::format_args!($($arg)+));
+        }
+        // Without tracing the kernel has no section for the format, and C trace_printk() is an
+        // empty function: only the arguments are evaluated.
+        #[cfg(not(CONFIG_TRACING))]
+        {
+            let _ = ::core::format_args!($($arg)+);
+        }
+    }};
+}
+
+/// The longest text that [`trace_printk!`](crate::trace_printk) writes, in bytes.
+#[cfg(CONFIG_TRACING)]
+const PRINTK_MAX: usize = 255;
+
+/// The `"%s"` format of a [`trace_printk!`](crate::trace_printk) call, in `__trace_printk_fmt`.
+///
+/// A module's loader replaces the pointer with a permanent copy of the string, so it is read
+/// once per call and never assumed constant.
+#[cfg(CONFIG_TRACING)]
+#[doc(hidden)]
+#[repr(transparent)]
+pub struct PrintkFormat(core::cell::UnsafeCell<*const c_char>);
+
+// SAFETY: only the module loader writes the pointer, before any code of the module runs; calls
+// read it with a volatile load.
+#[cfg(CONFIG_TRACING)]
+unsafe impl Sync for PrintkFormat {}
+
+#[cfg(CONFIG_TRACING)]
+impl PrintkFormat {
+    /// The format of every call: the text is formatted in Rust and copied as one string.
+    #[doc(hidden)]
+    #[inline]
+    pub const fn new() -> Self {
+        Self(core::cell::UnsafeCell::new(c"%s".as_ptr().cast()))
+    }
+}
+
+/// Formats `args` and writes them as one `trace_printk()` line attributed to `ip`, for
+/// [`trace_printk!`](crate::trace_printk).
+#[cfg(CONFIG_TRACING)]
+#[doc(hidden)]
+#[inline]
+pub fn printk(format: &PrintkFormat, ip: usize, args: core::fmt::Arguments<'_>) {
+    struct Text {
+        buf: [u8; PRINTK_MAX + 1],
+        len: usize,
+    }
+
+    impl core::fmt::Write for Text {
+        fn write_str(&mut self, text: &str) -> core::fmt::Result {
+            let room = PRINTK_MAX - self.len;
+            let take = text.len().min(room);
+            self.buf[self.len..self.len + take].copy_from_slice(&text.as_bytes()[..take]);
+            self.len += take;
+            Ok(())
+        }
+    }
+
+    let mut text = Text {
+        buf: [0; PRINTK_MAX + 1],
+        len: 0,
+    };
+    let _ = core::fmt::write(&mut text, args);
+    // A NUL inside the text ends it early, as it would in C.
+    text.buf[text.len] = 0;
+    // SAFETY: the loader leaves a valid pointer to "%s" in the format; it is read here, as C
+    // trace_printk() reads its format variable.
+    let format = unsafe { core::ptr::read_volatile(format.0.get()) };
+    // SAFETY: the format is "%s" and its one argument is a NUL-terminated buffer that lives
+    // across the call, which copies the string into the trace buffer.
+    unsafe { bindings::__trace_bprintk(ip as _, format, text.buf.as_ptr().cast::<c_char>()) };
 }

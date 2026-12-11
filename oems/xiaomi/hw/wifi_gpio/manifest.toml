@@ -1,16 +1,9 @@
 name = "Xiaomi Wi-Fi SAR GPIO (Rust)"
-authors = ["LunarKernel Developers"]
-description = "Platform driver for xiaomi,xiaomi-wifi. Publishes raw SAR GPIO level through wifi_sar."
-schema = 2
 visibility = "public"
-
-[license]
-spdx = "GPL-2.0-only"
 
 [origin]
 kind = "reverse"
 basis = ["aurora OS3.0.305.0 vendor_boot xiaomi_wifi_gpio.ko (sha256 40dce20c…88f439f)"]
-vendor = "xiaomi"
 
 [support]
 branches = ["android17-6.18"]
@@ -19,10 +12,9 @@ modes = [
   "module",
 ]
 
-[relations]
-replaces_modules = ["xiaomi_wifi_gpio"]
-requires = ["rust/lunar"]
-stock_providers = ["hwid"]
+[stock]
+replaces = true
+uses = ["hwid"]
 
 [boot]
 # The OF ID has no module device table, so the module carries no OF alias.
@@ -32,7 +24,6 @@ binds = {
 
 [abi]
 # OF: xiaomi,xiaomi-wifi with gpio and debounce-time.
-netlink = ["wifi_sar v1: admin command 1; command 2, u32 attribute 1, sar_event multicast"]
 
 [preset]
-enable = "y"
+enable = true

@@ -1,19 +1,4 @@
 name = "Read-only layer test of the lunar core, module"
-authors = ["LunarKernel Developers"]
-description = """
-Test fixture for the Rust facade of core/stats, core/state, core/ctx and
-core/boost in a loadable module: at load time it uses counters!, a stats
-directory, file and timed section, a state subscription, a category
-provider that reports game, the task and process context, the scene
-hint, which it claims and sets on the loading task, and every boost
-call; unloading drops them all. A facade
-body compiled into the module that calls a C function the kernel does
-not export makes the module fail to link.
-"""
-schema = 2
-
-[license]
-spdx = "GPL-2.0-only"
 
 [origin]
 kind = "original"
@@ -25,18 +10,8 @@ branches = [
 ]
 modes = ["module"]
 
-[relations]
-requires = [
-  "core/boost",
-  "core/ctx",
-  "core/state",
-  "core/stats",
-  "rust/lunar",
-]
-
 [abi]
 # Test interface only: no product profile selects this fixture.
-sysfs = ["/sys/kernel/lunar/test/coord_mod/stats"]
 
 [preset]
 enable = "m"

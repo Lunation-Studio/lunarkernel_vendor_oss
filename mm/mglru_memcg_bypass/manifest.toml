@@ -1,37 +1,11 @@
 name = "MGLRU rotation of bypassed memcgs"
 authors = ["LunarKernel Developers"]
-description = """
-Under MGLRU, a memcg that android_vh_should_memcg_bypass() keeps out
-of global reclaim is never rotated and pins the oldest memcg LRU
-generation, and the bypass flag is never cleared during the walk.
-Global reclaim then stops scanning and the system goes to the OOM
-killer with plenty of page cache. This feature clears the flag for
-each memcg and rotates a bypassed memcg to the young generation.
-"""
-schema = 2
 
 [license]
 spdx = "GPL-2.0-only"
 
 [origin]
 kind = "original"
-
-[support]
-branches = [
-  "android16-6.12",
-  "android17-6.18",
-]
-modes = ["builtin"]
-
-[integrate]
-patches = {
-  "android16-6.12" = [
-    "patches/android16-6.12/0001-mm-mglru-rotate-memcgs-that-a-vendor-hook-keeps-out-.patch",
-  ],
-  "android17-6.18" = [
-    "patches/android17-6.18/0001-mm-mglru-rotate-memcgs-that-a-vendor-hook-keeps-out-.patch",
-  ],
-}
 
 [preset]
 enable = true

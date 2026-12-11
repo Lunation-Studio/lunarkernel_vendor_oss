@@ -1,0 +1,6 @@
+{
+  "schema_version": 2,
+  "errors": [
+    "modules.block_lists entry \"nope\": cannot read blocklists/nope.toml: no vendor of the build has it (is the list in the vendor source?)"
+  ]
+}

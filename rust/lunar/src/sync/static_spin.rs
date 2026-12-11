@@ -3,6 +3,7 @@
 //! Once-initialized global spinlocks: plain, softirq-safe and IRQ-safe.
 
 use crate::bindings;
+use core::ffi::CStr;
 use core::{
     cell::UnsafeCell,
     sync::atomic::{
@@ -12,7 +13,6 @@ use core::{
 };
 use kernel::{
     prelude::*,
-    str::CStr,
     types::Opaque, //
 };
 
@@ -30,7 +30,7 @@ use kernel::{
 /// ```ignore
 /// static STATS: StaticSpin<Stats> = StaticSpin::new_plain(Stats::new());
 ///
-/// STATS.init(c_str!("stats_lock"))?; // spin_lock_init(&stats_lock)
+/// STATS.init(c"stats_lock")?; // spin_lock_init(&stats_lock)
 /// STATS.with(|stats| stats.count += 1); // spin_lock(&stats_lock); ...; spin_unlock(&stats_lock)
 /// ```
 ///
@@ -77,7 +77,9 @@ impl<T: 'static, const IRQ: bool> StaticSpin<T, IRQ> {
             Err(_) => return Err(EBUSY),
         }
         // SAFETY: This caller exclusively initializes the address-stable lock and its key.
-        unsafe { bindings::static_spin_init(self.lock.get(), name.as_char_ptr(), self.key.get()) };
+        unsafe {
+            bindings::static_spin_init(self.lock.get(), name.as_ptr().cast(), self.key.get())
+        };
         self.ready.store(2, Ordering::Release);
         Ok(())
     }

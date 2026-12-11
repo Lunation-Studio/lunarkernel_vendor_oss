@@ -1,11 +1,5 @@
 name = "Xiaomi MiWiLL Ethernet multipath (Rust)"
-authors = ["LunarKernel Developers"]
-description = "Provide MiWiLL virtual links, management frames, and per-UID flow statistics."
-schema = 2
 visibility = "public"
-
-[license]
-spdx = "GPL-2.0-only"
 
 [origin]
 kind = "reverse"
@@ -13,7 +7,6 @@ basis = [
   "aurora OS3.0.305.0 miwill.ko",
   "MiCode dijun-v-oss@0b42621 mi_net/miwillp",
 ]
-vendor = "xiaomi"
 
 [support]
 branches = ["android17-6.18"]
@@ -22,29 +15,12 @@ modes = [
   "module",
 ]
 
-[relations]
-replaces_modules = ["miwill"]
-requires = ["rust/lunar"]
+[stock]
+replaces = true
 
 [abi]
-netlink = [
-  "rtnetlink kind miwill, initial devices miw_oem%d with 16 TX and RX queues",
-  "miwill_genl v1, init_net, miwill_event multicast group, maxattr=9",
-  "1 set options and 2 get (ACK only), both GENL_ADMIN_PERM",
-  "1 link name (string), 2 enable (u8), 3 mode (string), 4 gateway MAC (6 bytes), 5 and 6 lower device names (strings)",
-  "3 multicast event: 7 IPv4 address (4 wire bytes), 8 reset (u8), 9 flow report (12+56*n bytes)",
-  "4 set monitored UIDs (GENL_ADMIN_PERM), attribute 9 (8+4*n native bytes)",
-]
 # init_net IPv4 and IPv6 LOCAL_IN at 1 and LOCAL_OUT at -1.
 # Ethernet 0xeee1, 8-byte MiWiLL v1 header, modes 1, 14, 15.
 
-[params]
-miwill_cnt = {
-  default = 1,
-  description = "Number of miwill devices",
-  perm = 0o400,
-  type = "int",
-}
-
 [preset]
-enable = "y"
+enable = true

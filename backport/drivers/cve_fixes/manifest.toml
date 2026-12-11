@@ -1,0 +1,24 @@
+name = "Driver and ALSA security fixes"
+authors = ["LunarKernel Developers"]
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = [
+  "CVE-2026-80716: Mainline v7.2 f495b6c4c859 ALSA: pcm: wake linked drain waiters on unlink (6.12 e8315330e4ec, 6.18 2940cc3cf43c)",
+  "CVE-2026-89979: Mainline v7.3 acac7b5e0734 ALSA: pcm: Fix race between non-atomic ops and trigger-start (6.12 5abeb4f9f202, 6.18 7ad2ea7c1004)",
+  "CVE-2026-90030: Mainline v7.3 b58e6200450d usb: dwc3: clear forceRM when issuing EndTransfer (6.12 hand port, 6.18 0afe5c31612d)",
+  "CVE-2026-90044: Mainline v7.3 e78dcb1f7ec2 usb: gadget: f_fs: Fix Use-After-Free in AIO error path (6.12 mainline e78dcb1f7ec2, 6.18 mainline e78dcb1f7ec2)",
+  "CVE-2026-90045: Mainline v7.3 5eb5c72c72fe USB: gadget: ffs: fix mm lifetime handling (6.12 1625827648f4, 6.18 f3d31484b3f2)",
+  "CVE-2026-90329: Mainline v7.3 207853d46f7e HID: synchronize input before cleaning up a failed probe (6.12 edd490b8ad85, 6.18 01eeb601a162)",
+  "CVE-2026-93121: Mainline v7.3 621707dc67c9 usb: gadget: f_fs: Fix fence cleanup in ffs_dmabuf_transfer() error paths (6.12 be539138d9a1, 6.18 5fd8baacc7dc)",
+  "CVE-2026-93189: Mainline v7.3 a4bc41504690 HID: core: quiesce input in hid_hw_stop() to prevent use-after-free (6.12 02246d8b462f, 6.18 544ebb25bd58)",
+  "CVE-2026-97575: Mainline v7.3 439058ced617 media: v4l2-ctrls: validate AV1 tile counts (6.12 85df9fc79b07, 6.18 c8891da0186f)",
+  "CVE-2026-97576: Mainline v7.3 dc694a9929f7 media: v4l2-ctrls: validate HEVC tile counts (6.12 400cd78a63cc, 6.18 c7b1ef6dc57f)",
+  "CVE-2026-98116: Mainline v7.3 9b110a9dcecc ALSA: pcm: Serialize PCM mmap with buffer reallocation to fix page UAF (6.12 cbc7ec97601d, 6.18 fd137bf8149b)",
+]
+
+[preset]
+enable = true

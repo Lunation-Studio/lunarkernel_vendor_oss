@@ -5,8 +5,9 @@
 // devres action is our own devres node (__devres_alloc_node()/devres_add(), removed with
 // devres_destroy()); the node's data pointer can be disarmed, so that dropping a Devres whose
 // action devres is about to release (nested devres) does not wait for that action (r75 waits and
-// deadlocks); Opaque::try_ffi_init() instead of pin_init::Wrapper; doc examples are not built;
-// lint attributes give a reason.
+// deadlocks); Opaque::try_ffi_init() instead of pin_init::Wrapper; Opaque::raw_get() (r75:
+// cast_into()) and the ForeignOwnable pointers (const on 6.12, mutable on 6.18) go through
+// crate::compat; doc examples are not built; lint attributes give a reason.
 
 //! Devres abstraction
 //!
@@ -42,7 +43,6 @@ use ffi::{
 };
 use kernel::{
     alloc::Flags,
-    c_str,
     error::{
         Error,
         Result, //
@@ -131,7 +131,7 @@ unsafe fn devm_add_action(
             core::mem::size_of::<Action>(),
             bindings::GFP_KERNEL,
             bindings::NUMA_NO_NODE,
-            c_str!("lunar::devres::Action").as_char_ptr(),
+            c"lunar::devres::Action".as_ptr().cast(),
         )
     };
     if res.is_null() {
@@ -326,15 +326,17 @@ impl<T: Send> Devres<T> {
     /// The `data` encapsulated within the returned `Devres` instance' `data` will be
     /// (revoked)[`Revocable`] once the device is detached.
     pub fn new<'a, E>(
-        dev: &'a Device<Bound>,
+        device: &'a Device<Bound>,
         data: impl PinInit<T, E> + 'a,
     ) -> impl PinInit<Self, Error> + 'a
     where
         T: 'a,
         Error: From<E>,
     {
+        // The parameter is not called `dev`: 6.18's `try_pin_init!` binds each initialized field by
+        // its name, so in the initializers below `dev` would be the field.
         try_pin_init!(&this in Self {
-            dev: dev.into(),
+            dev: device.into(),
             callback: Self::devres_callback,
             // INVARIANT: `inner` is properly initialized.
             inner <- {
@@ -359,14 +361,14 @@ impl<T: Send> Devres<T> {
                 let callback = unsafe { (*this.as_ptr()).callback };
 
                 // SAFETY:
-                // - `dev` is a valid bound device.
+                // - `device` is a valid bound device.
                 // - `inner` is guaranteed to be a valid for the duration of the lifetime of `Self`.
                 // - The action is not called until `this` has been properly initialized, because
-                //   we require `dev` (i.e. the *bound* device) to live at least as long as the
+                //   we require `device` (i.e. the *bound* device) to live at least as long as the
                 //   returned `impl PinInit<Self, Error>`.
                 // - `Self::drop` removes or disarms the action, or waits for it to complete.
-                unsafe { devm_add_action(dev, callback, inner.cast()) }.inspect_err(|_| {
-                    let inner = Opaque::raw_get(inner);
+                unsafe { devm_add_action(device, callback, inner.cast()) }.inspect_err(|_| {
+                    let inner = crate::compat::opaque_get(inner);
 
                     // SAFETY: `inner` is a valid pointer to an `Inner<T>` and valid for both reads
                     // and writes.
@@ -528,7 +530,7 @@ fn register_foreign<P>(dev: &Device<Bound>, data: P) -> Result
 where
     P: ForeignOwnable + Send + 'static,
 {
-    let ptr = data.into_foreign().cast_mut();
+    let ptr = crate::compat::foreign_to_c(data.into_foreign());
 
     #[allow(
         clippy::missing_safety_doc,
@@ -536,7 +538,7 @@ where
     )]
     unsafe extern "C" fn callback<P: ForeignOwnable>(ptr: *mut c_void) {
         // SAFETY: `ptr` is the pointer to the `ForeignOwnable` leaked above and hence valid.
-        drop(unsafe { P::from_foreign(ptr.cast_const()) });
+        drop(unsafe { P::from_foreign(crate::compat::foreign_from_c(ptr)) });
     }
 
     // SAFETY:

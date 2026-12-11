@@ -2,17 +2,17 @@
 
 //! Synchronous register and bulk I/O.
 
-use crate::{
-    ffi::Bus,
-    protocol, //
-};
 use core::ops::Range;
 use lunar::{
     dma::DmaBuffer,
     i2c::RawMessage,
-    pr_raw,
     prelude::*,
     spi::Transfer, //
+};
+
+use crate::{
+    ffi::Bus,
+    protocol, //
 };
 
 pub(crate) struct Wire {
@@ -22,11 +22,6 @@ pub(crate) struct Wire {
     pub(crate) loading: bool,
     address: DmaBuffer,
     scalar: DmaBuffer,
-}
-
-enum Data<'a> {
-    Read(&'a mut DmaBuffer),
-    Write(&'a DmaBuffer),
 }
 
 impl Wire {
@@ -134,7 +129,7 @@ impl Wire {
                     Ok(_) => 0,
                     Err(error) => {
                         let name = if read { "_stmvl53l5_spi_read" } else { "_stmvl53l5_spi_write" };
-                        pr_raw!(err, "{}: spi_sync failed. {}", name, error.to_errno());
+                        pr_err!("{}: spi_sync failed. {}", name, error.to_errno());
                         error.to_errno()
                     }
                 }
@@ -151,7 +146,7 @@ impl Wire {
                         ];
                         let done = i2c.transfer_raw(messages).map_or_else(|err| err.to_errno(), |count| count as i32);
                         if done != 2 {
-                            pr_raw!(err, "_stmvl53l5_i2c_read: i2c_transfer :{}, @{:x} index 0x{:x} len {}\n", done, addr, chunk.reg, len);
+                            pr_err!("_stmvl53l5_i2c_read: i2c_transfer :{}, @{:x} index 0x{:x} len {}\n", done, addr, chunk.reg, len);
                         }
                         protocol::i2c_status(done, 2)
                     }
@@ -163,12 +158,12 @@ impl Wire {
                                 let messages = &mut [RawMessage::write(addr, flags, &mut bounce[..len + 2])];
                                 let done = i2c.transfer_raw(messages).map_or_else(|err| err.to_errno(), |count| count as i32);
                                 if done != 1 {
-                                    pr_raw!(err, "_stmvl53l5_i2c_write: i2c_transfer error :{}, index 0x{:x} len {} addr {:x}", done, chunk.reg, len, addr);
+                                    pr_err!("_stmvl53l5_i2c_write: i2c_transfer error :{}, index 0x{:x} len {} addr {:x}", done, chunk.reg, len, addr);
                                 }
                                 protocol::i2c_status(done, 1)
                             }
                             Err(_) => {
-                                pr_raw!(err, "_stmvl53l5_i2c_write: Failed to allocated write buffer\n");
+                                pr_err!("_stmvl53l5_i2c_write: Failed to allocated write buffer\n");
                                 ENOMEM.to_errno()
                             }
                         }
@@ -180,12 +175,17 @@ impl Wire {
             // Log every failing chunk, while returning only the final narrowed status.
             if status != 0 {
                 if read {
-                    pr_raw!(err, "stmvl53l5_read_multi: Read failure: {}\n", status as u16);
+                    pr_err!("stmvl53l5_read_multi: Read failure: {}\n", status as u16);
                 } else {
-                    pr_raw!(err, "stmvl53l5_write_multi: Write failure: {}\n", status as u16);
+                    pr_err!("stmvl53l5_write_multi: Write failure: {}\n", status as u16);
                 }
             }
             status
         }))
     }
+}
+
+enum Data<'a> {
+    Read(&'a mut DmaBuffer),
+    Write(&'a DmaBuffer),
 }

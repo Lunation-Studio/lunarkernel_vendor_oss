@@ -6,8 +6,8 @@
  * hints from providers, the processes that are visible now (top-app and
  * foreground_window), and a reference tier derived from them.
  */
-#ifndef _LUNAR_CTX_H
-#define _LUNAR_CTX_H
+#ifndef LUNAR_CTX_H
+#define LUNAR_CTX_H
 
 #include <linux/types.h>
 
@@ -131,4 +131,4 @@ void lunar_ctx_hint_set(struct task_struct *p, enum lunar_ctx_hint h,
  */
 void lunar_ctx_hint_release(enum lunar_ctx_hint h, const void *owner);
 
-#endif /* _LUNAR_CTX_H */
+#endif /* LUNAR_CTX_H */

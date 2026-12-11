@@ -1,7 +1,4 @@
 [enable]
-symbol = "LUNAR_XIAOMI_CPQ"
-type = "tristate"
-title = "Xiaomi CPQ IO scheduler (Rust)"
 depends = {
   all = [
     "ARM64",
@@ -12,21 +9,6 @@ depends = {
     "MODULES",
   ],
 }
-description = """
-Rust rewrite of the popsicle cpq five-level blk-mq elevator and blkcg policy.
-Preserves stock names, file permissions, parsing and scheduling behavior.
-See manifest.toml for safety fixes.
-Module mode is for QEMU comparison; production uses builtin mode.
-
-With core/ctx selected, /proc/sys/lunar/block/cpq/bg_source
-chooses the background cpuset check: 0 the stock cpuset name,
-1 the core/ctx group (the stock check when the group is unknown),
-2 (default) the stock check, counting where core/ctx disagrees.
-The counts are in /sys/kernel/lunar/block/cpq/stats.
-
-If unsure, say N.
-"""
 
 [oem_hooks]
-symbol = "LUNAR_XIAOMI_CPQ_OEM_HOOKS"
 type = "bool"

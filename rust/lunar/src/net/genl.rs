@@ -4,6 +4,7 @@
 
 use crate::bindings;
 use crate::ffi::c_void;
+use core::ffi::CStr;
 use core::{
     marker::PhantomData,
     mem::ManuallyDrop,
@@ -16,11 +17,21 @@ use core::{
 use kernel::{
     error::to_result,
     prelude::*,
-    str::CStr,
     types::Opaque, //
 };
 
-pub use kernel::net::netlink::MulticastGroup;
+/// A multicast group of a generic netlink family.
+#[repr(transparent)]
+pub struct MulticastGroup(kernel::net::netlink::MulticastGroup);
+
+impl MulticastGroup {
+    /// Names a multicast group; the name is copied into the group.
+    pub const fn const_new(name: &CStr) -> Self {
+        Self(kernel::net::netlink::MulticastGroup::const_new(
+            crate::str::as_kernel(name),
+        ))
+    }
+}
 
 /// Family-level policy for a single attribute index.
 #[repr(transparent)]
@@ -226,7 +237,7 @@ impl Family {
             n_mcgrps: groups_len,
             ..Default::default()
         };
-        let name = config.name.as_bytes_with_nul();
+        let name = config.name.to_bytes_with_nul();
         if name.len() <= 1 || name.len() > raw.name.len() {
             return Err(EINVAL);
         }

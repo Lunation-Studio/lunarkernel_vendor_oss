@@ -23,6 +23,7 @@
     reason = "the lunar macros need allow_internal_unsafe and allow_internal_unstable"
 )]
 #![warn(clippy::undocumented_unsafe_blocks)]
+#![feature(asm_goto)]
 #![feature(cfi_encoding)]
 #![feature(const_maybe_uninit_as_mut_ptr)]
 #![feature(const_mut_refs)]
@@ -33,7 +34,7 @@
 #![feature(lint_reasons)]
 
 // Ensure conditional compilation based on the kernel configuration works.
-#[cfg(not(CONFIG_LUNAR_RUST))]
+#[cfg(not(CONFIG_LUNAR_RUST_LUNAR))]
 compile_error!("Missing kernel configuration for conditional compilation");
 
 #[expect(
@@ -44,6 +45,15 @@ extern crate self as lunar;
 
 #[path = "base/alloc.rs"]
 pub mod alloc;
+#[cfg(CONFIG_ARM64)]
+#[path = "sys/arm64.rs"]
+mod arm64;
+#[cfg(CONFIG_ANDROID_BINDER_IPC)]
+#[path = "kernel/binder.rs"]
+pub mod binder;
+#[cfg(CONFIG_ANDROID_BINDER_IPC)]
+#[path = "kernel/binder/v6_12.rs"]
+mod binder_abi;
 #[path = "../bindgen/v6_12/bindings.rs"]
 pub mod bindings;
 #[cfg(CONFIG_BLOCK)]
@@ -52,30 +62,42 @@ pub mod block;
 #[cfg(CONFIG_BLOCK)]
 #[path = "block/v6_12.rs"]
 mod block_abi;
+#[path = "driver/boxed.rs"]
+mod boxed;
+#[path = "sync/c_owned.rs"]
+pub mod c_owned;
 #[path = "kernel/cgroup.rs"]
 pub mod cgroup;
 #[path = "driver/clk.rs"]
 pub mod clk;
 #[path = "compat/v6_12.rs"]
 mod compat;
-#[path = "core/mod.rs"]
-pub mod core;
 #[path = "kernel/cpu.rs"]
 pub mod cpu;
 #[path = "kernel/cpufreq.rs"]
 pub mod cpufreq;
+#[path = "kernel/cpuhp.rs"]
+pub mod cpuhp;
 #[path = "kernel/cpumask.rs"]
 pub mod cpumask;
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BLOCK_IO)]
+#[path = "crypto/crypto.rs"]
+pub mod crypto;
 #[path = "driver/debugfs.rs"]
 pub mod debugfs;
 #[path = "driver/device.rs"]
 pub mod device;
 #[path = "driver/device_id.rs"]
 pub mod device_id;
+#[path = "driver/device_tables.rs"]
+mod device_tables;
 #[path = "driver/devres.rs"]
 pub mod devres;
 #[path = "driver/driver.rs"]
 pub mod driver;
+#[cfg(CONFIG_ENERGY_MODEL)]
+#[path = "kernel/em.rs"]
+pub mod em;
 #[path = "base/error.rs"]
 pub mod error;
 #[path = "sys/export.rs"]
@@ -84,10 +106,14 @@ pub mod export;
 pub mod ffi;
 #[path = "driver/firmware.rs"]
 pub mod firmware;
+#[path = "sys/glue.rs"]
+pub mod glue;
 #[path = "sys/hooks.rs"]
 pub mod hooks;
 #[path = "driver/i2c.rs"]
 pub mod i2c;
+#[path = "sys/import.rs"]
+mod import;
 #[path = "driver/io.rs"]
 pub mod io;
 #[path = "driver/irq.rs"]
@@ -109,13 +135,22 @@ pub mod mm;
 pub mod module;
 #[path = "sys/module_param.rs"]
 pub mod module_param;
+#[path = "sys/module_version.rs"]
+#[doc(hidden)]
+pub mod module_version;
 #[path = "driver/of.rs"]
 pub mod of;
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BLOCK_IO)]
+#[path = "kernel/page.rs"]
+mod page;
 #[path = "sys/parse.rs"]
 pub mod parse;
 #[path = "driver/platform.rs"]
 pub mod platform;
 pub mod prelude;
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
+#[path = "driver/probe.rs"]
+mod probe;
 #[path = "sys/procfs.rs"]
 pub mod procfs;
 #[path = "driver/pwm.rs"]
@@ -126,6 +161,8 @@ pub mod raw;
 pub mod regulator;
 #[path = "driver/revocable.rs"]
 pub mod revocable;
+#[path = "kernel/sched.rs"]
+pub mod sched;
 #[path = "base/str.rs"]
 pub mod str;
 pub mod sync;
@@ -223,6 +260,10 @@ macro_rules! __lunar_module_metadata {
 #[path = "sys/miscdevice.rs"]
 pub mod miscdevice;
 
+#[cfg(CONFIG_INPUT)]
+#[path = "sys/input.rs"]
+pub mod input;
+
 #[path = "kernel/workqueue.rs"]
 pub mod workqueue;
 
@@ -242,6 +283,15 @@ pub mod netfilter;
 #[path = "sys/export_args.rs"]
 mod export_args;
 
+#[path = "kernel/eventfd.rs"]
+pub mod eventfd;
+#[path = "kernel/lru.rs"]
+pub mod lru;
+#[path = "kernel/lru_v6_12.rs"]
+mod lru_v6_12;
+#[path = "kernel/page_cache_v6_12.rs"]
+pub mod page_cache;
+
 /// Byte-level views of plain data: [`FromBytes`](transmute::FromBytes) types can be filled
 /// from any bytes (such as a user-space copy), [`AsBytes`](transmute::AsBytes) types can be
 /// copied out as bytes.
@@ -252,20 +302,46 @@ pub mod transmute {
     };
 }
 
-/// A `&'static CStr` literal checked at compile time: `c_str!("name")`.
+/// A `&'static CStr` literal checked at compile time: `c"name"`.
 pub use kernel::c_str;
-pub use kernel::{
-    pr_alert,
-    pr_cont,
-    pr_crit,
-    pr_debug,
-    pr_emerg,
-    pr_err,
-    pr_info,
-    pr_notice,
-    pr_warn, //
-};
 pub use kernel::{
     Module,
     ThisModule, //
+};
+
+#[path = "base/perm.rs"]
+mod perm;
+
+pub use perm::Perm;
+
+pub use lunar_macros::{
+    c_fn,
+    c_trace,
+    cgroup,
+    chrdev_ops,
+    cpuhp,
+    debugfs,
+    elevator_attrs,
+    export,
+    export_var,
+    hook,
+    i2c_device_table,
+    impl_has_hr_timer,
+    indirect_call,
+    input_handler,
+    ioctl_handler,
+    ioctl_registrations,
+    miscdevice,
+    module,
+    module_version,
+    netlink,
+    of_device_table,
+    params,
+    per_cpu,
+    proc,
+    static_key,
+    sysctl,
+    sysfs,
+    trace_event,
+    trace_system, //
 };

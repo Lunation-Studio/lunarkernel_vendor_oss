@@ -1,5 +1,5 @@
 # Format exemptions of the lunar vendor features (scripts/fmt.sh, scripts/format/check.py; rules in
-# STYLE.md). Entry format: docs/spec/allow.md in the build repository. The scope "**" names every
+# STYLE.md). Entry format: docs/en/spec/allow.md in the build repository. The scope "**" names every
 # file of this vendor outside its members' directories. Remove an entry when what it exempts is gone;
 # adding an entry or moving a date later needs a maintainer first.
 
@@ -14,12 +14,39 @@ allow = [
   },
 
   {
+    check = "fmt:all",
+    expires = "never",
+    permanent_reason = "the renderer tests compare the generated headers byte for byte",
+    reason = "recorded module-swap output keeps the exact renderer layout",
+    reviewed = "2026-12-05",
+    scope = "plugins/module-swap/tests/golden/**/generated_table.h",
+  },
+
+  {
     check = "imported",
     expires = "never",
-    permanent_reason = "imported from CLO; the code keeps the upstream layout and headers",
-    reason = "CLO WALT sources stay as CLO wrote them, so that upstream fixes still apply",
+    permanent_reason = "imported from upstream and the SoC vendor; the code keeps the upstream layout and headers",
+    reason = "imported upstream zram and zsmalloc, Xiaomi's changes to them and lz4, kept as written so that upstream fixes still apply",
     reviewed = "2026-11-21",
-    scope = "kernel/sched/walt/*.c",
+    scope = "mm/zram/zram/**/*.c",
+  },
+
+  {
+    check = "imported",
+    expires = "never",
+    permanent_reason = "imported from upstream and the SoC vendor; the code keeps the upstream layout and headers",
+    reason = "imported upstream zram and zsmalloc, Xiaomi's changes to them and lz4, kept as written so that upstream fixes still apply",
+    reviewed = "2026-11-21",
+    scope = "mm/zram/zram/backend/**/*.h",
+  },
+
+  {
+    check = "imported",
+    expires = "never",
+    permanent_reason = "imported from upstream and the SoC vendor; the code keeps the upstream layout and headers",
+    reason = "imported upstream zram and zsmalloc, Xiaomi's changes to them and lz4, kept as written so that upstream fixes still apply",
+    reviewed = "2026-11-21",
+    scope = "mm/zram/zram/include/zram/*.h",
   },
 
   {
@@ -28,7 +55,7 @@ allow = [
     permanent_reason = "imported from CLO; the code keeps the upstream layout and headers",
     reason = "CLO WALT sources stay as CLO wrote them, so that upstream fixes still apply",
     reviewed = "2026-11-21",
-    scope = "kernel/sched/walt/include/linux/sched/walt.h",
+    scope = "sched/walt/*.c",
   },
 
   {
@@ -37,7 +64,7 @@ allow = [
     permanent_reason = "imported from CLO; the code keeps the upstream layout and headers",
     reason = "CLO WALT sources stay as CLO wrote them, so that upstream fixes still apply",
     reviewed = "2026-11-21",
-    scope = "kernel/sched/walt/perf_trace_counters.h",
+    scope = "sched/walt/include/linux/sched/walt.h",
   },
 
   {
@@ -46,7 +73,7 @@ allow = [
     permanent_reason = "imported from CLO; the code keeps the upstream layout and headers",
     reason = "CLO WALT sources stay as CLO wrote them, so that upstream fixes still apply",
     reviewed = "2026-11-21",
-    scope = "kernel/sched/walt/preemptirq_long.h",
+    scope = "sched/walt/perf_trace_counters.h",
   },
 
   {
@@ -55,7 +82,7 @@ allow = [
     permanent_reason = "imported from CLO; the code keeps the upstream layout and headers",
     reason = "CLO WALT sources stay as CLO wrote them, so that upstream fixes still apply",
     reviewed = "2026-11-21",
-    scope = "kernel/sched/walt/sysctl_walt_stats.h",
+    scope = "sched/walt/trace.h",
   },
 
   {
@@ -64,7 +91,7 @@ allow = [
     permanent_reason = "imported from CLO; the code keeps the upstream layout and headers",
     reason = "CLO WALT sources stay as CLO wrote them, so that upstream fixes still apply",
     reviewed = "2026-11-21",
-    scope = "kernel/sched/walt/trace.h",
+    scope = "sched/walt/voter.h",
   },
 
   {
@@ -73,25 +100,7 @@ allow = [
     permanent_reason = "imported from CLO; the code keeps the upstream layout and headers",
     reason = "CLO WALT sources stay as CLO wrote them, so that upstream fixes still apply",
     reviewed = "2026-11-21",
-    scope = "kernel/sched/walt/voter.h",
-  },
-
-  {
-    check = "imported",
-    expires = "never",
-    permanent_reason = "imported from CLO; the code keeps the upstream layout and headers",
-    reason = "CLO WALT sources stay as CLO wrote them, so that upstream fixes still apply",
-    reviewed = "2026-11-21",
-    scope = "kernel/sched/walt/walt.h",
-  },
-
-  {
-    check = "imported",
-    expires = "never",
-    permanent_reason = "imported from CLO; the code keeps the upstream layout and headers",
-    reason = "CLO WALT sources stay as CLO wrote them, so that upstream fixes still apply",
-    reviewed = "2026-11-21",
-    scope = "kernel/sched/walt/walt_debug.h",
+    scope = "sched/walt/walt.h",
   },
 
   {
@@ -156,29 +165,13 @@ allow = [
     check = "fmt:checkpatch",
     expires = "2027-03-31",
     reason = "C helper code of the lunar crate written before the checkpatch rules; not cleaned up yet",
-    scope = "rust/lunar/include/lunar_rust_export.h",
+    scope = "rust/lunar/include/rust/export.h",
   },
 
   {
     check = "fmt:checkpatch",
     expires = "2027-03-31",
     reason = "C helper code of the lunar crate written before the checkpatch rules; not cleaned up yet",
-    scope = "rust/lunar/include/lunar_rust_param.h",
-  },
-
-  {
-    check = "fmt:checkpatch",
-    expires = "2027-03-31",
-    reason = "C helper code of the lunar crate written before the checkpatch rules; not cleaned up yet",
-    scope = "rust/lunar/include/lunar_rust_vh.h",
-  },
-
-  {
-    check = "fmt:doc-lang",
-    expires = "never",
-    permanent_reason = "the root README is the front page of the public snapshot and is written in both languages (see STYLE.md)",
-    reason = "each English paragraph of the root README is followed by the same paragraph in Chinese, so it has no README.zh-CN.md",
-    reviewed = "2026-11-29",
-    scope = "README.md",
+    scope = "rust/lunar/include/rust/vh.h",
   },
 ]

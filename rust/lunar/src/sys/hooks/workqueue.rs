@@ -14,9 +14,9 @@ macro_rules! __lunar_hook_workqueue {
             data: $data: $data_ty;
             iterator: __traceiter_android_rvh_create_worker; tracepoint: __tracepoint_android_rvh_create_worker;
             raw: ($task: *mut $crate::bindings::task_struct, $attrs: *mut $crate::bindings::workqueue_attrs);
-            safe: ($task: Option<&::kernel::task::Task>, $attrs: Option<&$crate::workqueue::WorkqueueAttrs>);
+            safe: ($task: Option<&$crate::task::Task>, $attrs: Option<&$crate::workqueue::WorkqueueAttrs>);
             valid: true;
-            convert: (if $task.is_null() { None } else { Some(&*$task.cast::<::kernel::task::Task>()) }, if $attrs.is_null() { None } else { Some($crate::workqueue::WorkqueueAttrs::from_raw($attrs)) }); body: $body
+            convert: (if $task.is_null() { None } else { Some(&*$task.cast::<$crate::task::Task>()) }, if $attrs.is_null() { None } else { Some($crate::workqueue::WorkqueueAttrs::from_raw($attrs)) }); body: $body
         }
     };
     // r73 kernel/workqueue.c:5468-5469,5506; r75:5589-5590,5627.

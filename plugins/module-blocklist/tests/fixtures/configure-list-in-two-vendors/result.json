@@ -1,0 +1,6 @@
+{
+  "schema_version": 2,
+  "errors": [
+    "modules.block_lists entry \"qcom-debug\": found in vendor lunar (blocklists/qcom-debug.toml) and vendor xiaomi (blocklists/qcom-debug.toml); rename one of the lists"
+  ]
+}

@@ -15,13 +15,13 @@
 )]
 
 use crate::prelude::*;
+use core::ffi::CStr;
 use core::fmt;
 use core::marker::PhantomData;
 use core::marker::PhantomPinned;
 #[cfg(CONFIG_DEBUG_FS)]
 use core::mem::ManuallyDrop;
 use core::ops::Deref;
-use kernel::str::CStr;
 #[cfg(CONFIG_DEBUG_FS)]
 use kernel::sync::Arc;
 use kernel::uaccess::UserSliceReader;
@@ -40,6 +40,8 @@ mod resident;
 pub use resident::{
     ReadAt,
     ReadBytes,
+    ReadOperations,
+    Registration,
     ResidentDir, //
 };
 
@@ -138,9 +140,8 @@ impl Dir {
     /// # Examples
     ///
     /// ```ignore
-    /// # use kernel::c_str;
     /// # use lunar::debugfs::Dir;
-    /// let debugfs = Dir::new(c_str!("parent"));
+    /// let debugfs = Dir::new(c"parent");
     /// ```
     pub fn new(name: &CStr) -> Self {
         Dir::create(name, None)
@@ -151,10 +152,9 @@ impl Dir {
     /// # Examples
     ///
     /// ```ignore
-    /// # use kernel::c_str;
     /// # use lunar::debugfs::Dir;
-    /// let parent = Dir::new(c_str!("parent"));
-    /// let child = parent.subdir(c_str!("child"));
+    /// let parent = Dir::new(c"parent");
+    /// let child = parent.subdir(c"child");
     /// ```
     pub fn subdir(&self, name: &CStr) -> Self {
         Dir::create(name, Some(self))
@@ -168,11 +168,10 @@ impl Dir {
     /// # Examples
     ///
     /// ```ignore
-    /// # use kernel::c_str;
     /// # use lunar::debugfs::Dir;
     /// # use kernel::prelude::*;
-    /// # let dir = Dir::new(c_str!("my_debugfs_dir"));
-    /// let file = KBox::pin_init(dir.read_only_file(c_str!("foo"), 200), GFP_KERNEL)?;
+    /// # let dir = Dir::new(c"my_debugfs_dir");
+    /// let file = KBox::pin_init(dir.read_only_file(c"foo", 200), GFP_KERNEL)?;
     /// // "my_debugfs_dir/foo" now contains the number 200.
     /// // The file is removed when `file` is dropped.
     /// # Ok::<(), Error>(())
@@ -198,12 +197,11 @@ impl Dir {
     ///
     /// ```ignore
     /// # use core::sync::atomic::{AtomicU32, Ordering};
-    /// # use kernel::c_str;
     /// # use lunar::debugfs::Dir;
     /// # use kernel::prelude::*;
-    /// # let dir = Dir::new(c_str!("foo"));
+    /// # let dir = Dir::new(c"foo");
     /// let file = KBox::pin_init(
-    ///     dir.read_callback_file(c_str!("bar"),
+    ///     dir.read_callback_file(c"bar",
     ///     AtomicU32::new(3),
     ///     &|val, f| {
     ///       let out = val.load(Ordering::Relaxed);
@@ -233,16 +231,16 @@ impl Dir {
     ///
     /// Reading the file uses the [`Writer`] implementation.
     /// Writing to the file uses the [`Reader`] implementation.
-    pub fn read_write_file<'a, T, E: 'a>(
+    pub fn read_write_file<'a, T>(
         &'a self,
         name: &'a CStr,
-        data: impl PinInit<T, E> + 'a,
-    ) -> impl PinInit<File<T>, E> + 'a
+        data: impl PinInit<T, Error> + 'a,
+    ) -> Result<Pin<KBox<File<T>>>>
     where
         T: Writer + Reader + Send + Sync + 'static,
     {
         let file_ops = &<T as ReadWriteFile<_>>::FILE_OPS;
-        self.create_file(name, data, file_ops)
+        KBox::pin_init(self.create_file(name, data, file_ops), GFP_KERNEL)
     }
 
     /// Creates a read-write file in this directory, with logic from callbacks.
@@ -276,15 +274,15 @@ impl Dir {
     /// implementation.
     ///
     /// The file is removed when the returned [`File`] is dropped.
-    pub fn write_only_file<'a, T, E: 'a>(
+    pub fn write_only_file<'a, T>(
         &'a self,
         name: &'a CStr,
-        data: impl PinInit<T, E> + 'a,
-    ) -> impl PinInit<File<T>, E> + 'a
+        data: impl PinInit<T, Error> + 'a,
+    ) -> Result<Pin<KBox<File<T>>>>
     where
         T: Reader + Send + Sync + 'static,
     {
-        self.create_file(name, data, &T::FILE_OPS)
+        KBox::pin_init(self.create_file(name, data, &T::FILE_OPS), GFP_KERNEL)
     }
 
     /// Creates a write-only file in this directory, with write logic from a callback.

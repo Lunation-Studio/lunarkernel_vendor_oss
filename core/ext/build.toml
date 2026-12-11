@@ -2,7 +2,7 @@ object = [
   {
     name = "lunar_ext",
     sources = [
-      "lunar_ext.c",
+      "ext.c",
     ],
     when = "enable",
   },

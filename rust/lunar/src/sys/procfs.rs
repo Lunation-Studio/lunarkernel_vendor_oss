@@ -12,6 +12,7 @@ use crate::ffi::{
     c_int,
     c_void, //
 };
+use core::ffi::CStr;
 use core::ptr;
 use kernel::{
     alloc::{
@@ -19,7 +20,6 @@ use kernel::{
         KVec, //
     },
     prelude::*,
-    str::CStr,
     sync::Arc,
     uaccess::UserSlice, //
 };
@@ -33,7 +33,8 @@ pub enum ReadMode {
     /// `single_open`, `seq_read_iter`, `seq_lseek`, `single_release`.
     ///
     /// `read(2)` behaves as with `seq_read`, which only wraps `seq_read_iter`; `splice(2)` and
-    /// `sendfile(2)` also work, as with C's `proc_create_single`.
+    /// `sendfile(2)` also work, as with C's `proc_create_single`, unless [`ProcFile::SPLICE`] is
+    /// false.
     Show,
     /// Generate a whole bounded buffer on every read, then serve it from `*ppos` with
     /// `simple_read_from_buffer` (a partial user fault returns the bytes copied and advances
@@ -89,15 +90,23 @@ pub trait ProcFile: Sync + 'static {
     /// Copy one byte regardless of count, substituting zero if it is inaccessible.
     const FIRST_BYTE_WRITE: bool = false;
 
+    /// Advance the file position by the bytes that a write accepted, as a C `proc_write` that
+    /// ends with `*ppos += len; return len;`.
+    const WRITE_SEEKS: bool = false;
+
+    /// Whether `splice(2)` and `sendfile(2)` read a [`ReadMode::Show`] file. False installs
+    /// `seq_read` as `proc_read` instead of `seq_read_iter` as `proc_read_iter`, as a C
+    /// `proc_ops` with `.proc_read = seq_read`: only `read(2)` works, and those calls fail with
+    /// `EINVAL`.
+    const SPLICE: bool = true;
+
     /// Optionally selects how many prefix bytes to copy from a write. The returned length
     /// is capped at both the original count and WRITE_MAX. An error precedes any user copy.
-    #[cfg(CONFIG_LUNAR_RUST_DEVICE_IO)]
     fn write_prefix_len(&self, _: usize) -> Option<Result<usize>> {
         None
     }
 
     /// Handles a prefix write with its original count.
-    #[cfg(CONFIG_LUNAR_RUST_DEVICE_IO)]
     fn write_prefix(&self, _: &[u8], _: usize) -> Result<usize> {
         Err(EINVAL)
     }
@@ -190,12 +199,14 @@ impl<T: ProcFile> FileData<T> {
                 ReadMode::Snapshot => Some(snapshot_open::<T>),
             },
             proc_read: match T::READ_MODE {
-                ReadMode::Show => None,
+                ReadMode::Show if T::SPLICE => None,
+                ReadMode::Show => Some(bindings::seq_read),
                 ReadMode::Whole => Some(read::<T>),
                 ReadMode::Snapshot => Some(snapshot_read::<T>),
             },
             proc_read_iter: match T::READ_MODE {
-                ReadMode::Show => Some(bindings::seq_read_iter),
+                ReadMode::Show if T::SPLICE => Some(bindings::seq_read_iter),
+                ReadMode::Show => None,
                 ReadMode::Whole | ReadMode::Snapshot => None,
             },
             proc_lseek: match T::READ_MODE {
@@ -229,7 +240,7 @@ impl File {
     /// The parent and every directory resolved through name must outlive this file.
     unsafe fn new<T: ProcFile>(
         name: &CStr,
-        mode: u16,
+        mode: crate::Perm,
         parent: *mut bindings::proc_dir_entry,
         data: Data<T>,
     ) -> Result<Self> {
@@ -246,7 +257,7 @@ impl File {
             // NUL-terminated string, copied by procfs. The initialized boxed operations and data
             // stay at these addresses until `File::drop` removes the entry and drains callbacks;
             // on creation failure the entry is not published and the box can be dropped.
-            unsafe { bindings::shim_proc_create(name.as_char_ptr(), mode, parent, &data.ops, raw) };
+            unsafe { bindings::shim_proc_create(name.as_ptr().cast(), mode.mode(), parent, &data.ops, raw) };
         if entry.is_null() {
             return Err(ENOMEM);
         }
@@ -305,9 +316,41 @@ pub struct Root {
     children: Children,
 }
 
+#[doc(hidden)]
+#[macro_export]
+#[allow_internal_unsafe]
+macro_rules! __proc {
+    ($({ attrs: [$($attrs:tt)*], vis: [$vis:vis,], name: $name:ident,
+         dir: $dir:tt, entries: [$(
+             { name: $file:literal, ty: ($ty:ty), unit: $unit:tt, data: $data:tt, perm: $mode:literal, },
+         )*], },)*) => {
+        $($($attrs)*
+        /// Declared proc files and their registration method.
+        #[allow(non_camel_case_types, reason = "declaration names are often uppercase")]
+        $vis struct $name;
+        $($attrs)*
+        impl $name {
+            /// Registers the files in declaration order. The returned guard removes them.
+            $vis fn register(&self) -> ::kernel::prelude::Result<$crate::__proc!(@owner $dir)> {
+                #[allow(unused_mut, reason = "an empty declaration has no entries to add")]
+                let mut owner = $crate::__proc!(@new $dir);
+                $(owner.add_file::<$ty>($crate::__c_str!($file), $crate::Perm::octal($mode),
+                    $crate::__proc!(@data $unit $data))?;)*
+                Ok(owner)
+            }
+        })*
+    };
+    (@owner []) => { $crate::procfs::Root };
+    (@owner [$dir:literal]) => { $crate::procfs::Dir };
+    (@new []) => { $crate::procfs::Root::new() };
+    (@new [$dir:literal]) => { $crate::procfs::Dir::new($crate::__c_str!($dir))? };
+    (@data [$unit:path] []) => { &$unit };
+    (@data $unit:tt [$data:expr]) => { $data };
+}
+
 #[inline]
 fn validate_name(name: &CStr) -> Result {
-    if name.as_bytes().is_empty() || name.as_bytes().contains(&b'/') {
+    if name.to_bytes().is_empty() || name.to_bytes().contains(&b'/') {
         return Err(EINVAL);
     }
     Ok(())
@@ -326,7 +369,7 @@ impl Root {
     pub fn add_file<T: ProcFile>(
         &mut self,
         name: &CStr,
-        mode: u16,
+        mode: crate::Perm,
         data: impl Into<Data<T>>,
     ) -> Result {
         validate_name(name)?;
@@ -349,10 +392,10 @@ impl Root {
     pub unsafe fn add_file_at_path<T: ProcFile>(
         &mut self,
         name: &CStr,
-        mode: u16,
+        mode: crate::Perm,
         data: impl Into<Data<T>>,
     ) -> Result {
-        if name.as_bytes().is_empty() {
+        if name.to_bytes().is_empty() {
             return Err(EINVAL);
         }
         // SAFETY: the caller guarantees the lifetime of every resolved directory.
@@ -390,7 +433,7 @@ impl Dir {
     fn create(name: &CStr, parent: *mut bindings::proc_dir_entry) -> Result<Self> {
         validate_name(name)?;
         // SAFETY: parent is NULL or retained by the owner calling add_dir; name is copied by C.
-        let entry = unsafe { bindings::shim_proc_mkdir(name.as_char_ptr(), parent) };
+        let entry = unsafe { bindings::shim_proc_mkdir(name.as_ptr().cast(), parent) };
         if entry.is_null() {
             return Err(ENOMEM);
         }
@@ -405,7 +448,7 @@ impl Dir {
     pub fn add_file<T: ProcFile>(
         &mut self,
         name: &CStr,
-        mode: u16,
+        mode: crate::Perm,
         data: impl Into<Data<T>>,
     ) -> Result {
         validate_name(name)?;
@@ -459,7 +502,7 @@ impl SubDir<'_> {
     pub fn add_file<T: ProcFile>(
         &mut self,
         name: &CStr,
-        mode: u16,
+        mode: crate::Perm,
         data: impl Into<Data<T>>,
     ) -> Result {
         self.dir.add_file(name, mode, data)
@@ -517,8 +560,8 @@ unsafe extern "C" fn read<T: ProcFile>(
     let run = || -> Result<isize> {
         // SAFETY: live proc callback; the registered FileData<T> is protected by rundown.
         let data = unsafe { &*bindings::shim_proc_file_data(file).cast::<FileData<T>>() };
-        // Small legacy proc reads used stack buffers and cannot fail with ENOMEM. Keep that
-        // behaviour for their migration; larger renderers retain the bounded heap allocation.
+        // Read buffers up to 256 bytes use the stack and require no heap allocation.
+        // Larger read buffers allocate `T::READ_MAX` bytes on the heap.
         let mut stack = [0u8; 256];
         let mut heap = if T::READ_MAX > stack.len() {
             KVec::from_elem(0u8, T::READ_MAX, GFP_KERNEL)?
@@ -549,7 +592,7 @@ unsafe extern "C" fn write<T: ProcFile>(
     file: *mut bindings::file,
     buf: *const c_char,
     count: usize,
-    _: *mut bindings::loff_t,
+    pos: *mut bindings::loff_t,
 ) -> isize {
     let run = || -> Result<usize> {
         const {
@@ -557,7 +600,6 @@ unsafe extern "C" fn write<T: ProcFile>(
         }
         // SAFETY: live proc callback; rundown keeps the registered FileData<T> alive.
         let data = unsafe { &*bindings::shim_proc_file_data(file).cast::<FileData<T>>() };
-        #[cfg(CONFIG_LUNAR_RUST_DEVICE_IO)]
         if let Some(len) = data.data.write_prefix_len(count) {
             let mut bytes = [0u8; 256];
             let len = len?.min(count).min(T::WRITE_MAX);
@@ -602,7 +644,16 @@ unsafe extern "C" fn write<T: ProcFile>(
         }
         Ok(n)
     };
-    run().map_or_else(|e| e.to_errno() as isize, |n| n as isize)
+    match run() {
+        Ok(n) => {
+            if T::WRITE_SEEKS {
+                // SAFETY: the VFS passes the file's position, which this write call owns.
+                unsafe { *pos += n as bindings::loff_t };
+            }
+            n as isize
+        }
+        Err(e) => e.to_errno() as isize,
+    }
 }
 
 /// # Safety

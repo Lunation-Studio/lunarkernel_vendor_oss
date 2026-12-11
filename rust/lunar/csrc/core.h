@@ -4,8 +4,8 @@
  * part exists only when its feature is configured, because the feature
  * installs its header only when it is selected.
  */
-#ifndef _LUNAR_RUST_HELPERS_CORE_H
-#define _LUNAR_RUST_HELPERS_CORE_H
+#ifndef LUNAR_RUST_LUNAR_CSRC_CORE_H
+#define LUNAR_RUST_LUNAR_CSRC_CORE_H
 
 #include <linux/types.h>
 
@@ -16,4 +16,4 @@ u64 lunar_rust_helper_stats_timed_start(void);
 u64 lunar_rust_helper_stats_clock(void);
 #endif
 
-#endif /* _LUNAR_RUST_HELPERS_CORE_H */
+#endif /* LUNAR_RUST_LUNAR_CSRC_CORE_H */

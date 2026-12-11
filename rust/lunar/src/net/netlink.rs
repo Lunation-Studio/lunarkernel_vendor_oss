@@ -66,7 +66,8 @@ pub struct Endpoint {
 
 impl Endpoint {
     /// Describes a single kernel socket, with a callback taking a scoped packet view.
-    pub const fn new(protocol: u8, receive: fn(Input<'_>)) -> Self {
+    #[doc(hidden)]
+    pub const fn __new(protocol: u8, receive: fn(Input<'_>)) -> Self {
         Self {
             protocol,
             receive,
@@ -156,6 +157,19 @@ impl Endpoint {
         })
         .map(|_| ())
     }
+}
+
+#[doc(hidden)]
+#[macro_export]
+#[allow_internal_unsafe]
+macro_rules! __netlink {
+    ($({ attrs: [$($attrs:tt)*], vis: [$vis:vis,], name: $name:ident,
+         protocol: ($protocol:expr), receive: ($receive:path), },)*) => {
+        $($($attrs)*
+        /// Declared netlink endpoint.
+        $vis static $name: $crate::netlink::Endpoint =
+            $crate::netlink::Endpoint::__new($protocol, $receive);)*
+    };
 }
 
 fn count(ret: i32) -> Result<usize> {

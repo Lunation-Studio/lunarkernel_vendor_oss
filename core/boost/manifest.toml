@@ -1,16 +1,5 @@
 name = "Boost accounting of the lunar core"
 authors = ["LunarKernel Developers"]
-description = """
-Counts and traces which mechanism boosts which task (WALT MVP, the
-vip_sched VIP lists, RT promotion) and which system-wide boost is held,
-for how long, and how often several of them hold at once. Sources report
-where a boost takes effect and where it ends. Read-only: removing it
-changes no behavior, only the data goes away.
-"""
-schema = 2
-
-[license]
-spdx = "GPL-2.0-only"
 
 [origin]
 kind = "original"
@@ -23,19 +12,7 @@ branches = [
 modes = ["builtin"]
 
 [relations]
-requires = [
-  "core/ext",
-  "core/stats",
-]
-
-[integrate]
-headers = {
-  "include/lunar/boost.h" = "include/boost.h",
-  "include/lunar/boost_test.h" = "include/boost_test.h",
-}
-
-[abi]
-sysfs = ["/sys/kernel/lunar/core/boost/stats"]
+requires = ["core/stats"]
 
 [ext]
 task = {

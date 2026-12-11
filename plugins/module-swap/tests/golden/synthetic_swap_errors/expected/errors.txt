@@ -1,0 +1,8 @@
+7 module swap checks failed:
+  N2: member radio is among the modules the build expects not to load
+  N2: member radio is built into this kernel (modules.builtin)
+  N2: member wifi_client is also built by this build as a module
+  N1: the stock image vendor_dlkm/radio.ko of member radio: no .gnu.linkonce.this_module section
+  N1: the stock image system_dlkm/radio.ko of member radio: __versions has 1 bytes, which is not a multiple of 64
+  N8: module set set-c has no stock image of member radio (searched vendor_boot, vendor_dlkm, system_dlkm)
+  N8: vendor_dlkm/wifi-client.ko: the module signature has id_type 0, not PKCS#7 (2)

@@ -1,0 +1,69 @@
+[
+  [
+    {
+      "module_set": "s",
+      "crc": {
+        "vmlinux": {
+          "equal": 3,
+          "differ": []
+        },
+        "built_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_providers": {
+          "hwid": {
+            "equal": 1,
+            "differ": [],
+            "uncovered": [],
+            "source_vs_stock": {
+              "equal": 1,
+              "differ": []
+            },
+            "set_stock": {
+              "equal": 1,
+              "differ": []
+            }
+          },
+          "ipam": {
+            "equal": 1,
+            "differ": [],
+            "uncovered": [],
+            "source_vs_stock": {
+              "equal": 1,
+              "differ": []
+            },
+            "set_stock": {
+              "equal": 1,
+              "differ": []
+            }
+          }
+        },
+        "in_group": 2,
+        "no_provider": []
+      },
+      "n3": [],
+      "n4": [],
+      "n5": [
+        "plat: mhi_x is also exported by vendor_dlkm/mhi"
+      ],
+      "n6": [],
+      "new_parameters": [
+        "wl: new parameter extra"
+      ],
+      "replay": {
+        "equal": 3,
+        "differ": 0,
+        "missing": 0
+      },
+      "problems": [
+        "N5: plat: mhi_x is also exported by vendor_dlkm/mhi"
+      ],
+      "passed": false
+    }
+  ]
+]

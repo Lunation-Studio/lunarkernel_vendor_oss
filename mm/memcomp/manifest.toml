@@ -1,0 +1,19 @@
+name = "memcomp storage engine for zram swap slots"
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[relations]
+# The direct option needs the swap write hook of core/hooks.
+optional = ["core/hooks"]
+requires = ["mm/zram/zram"]
+
+[preset]
+enable = true

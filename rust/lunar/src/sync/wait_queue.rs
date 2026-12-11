@@ -31,7 +31,7 @@ impl WaitQueue {
         pin_init!(Self {
             head <- Opaque::ffi_init(move |head| {
                 // SAFETY: head is pinned writable storage and both lockdep arguments are static.
-                unsafe { bindings::__init_waitqueue_head(head, name.as_char_ptr(), key.as_ptr()) };
+                unsafe { bindings::__init_waitqueue_head(head, name.as_ptr().cast(), key.as_ptr()) };
             }),
         })
     }

@@ -16,8 +16,8 @@
  *	lunar_stats_file_add(dir, &my_stats);
  *	lunar_stats_inc(&my_stats, 0);
  */
-#ifndef _LUNAR_STATS_H
-#define _LUNAR_STATS_H
+#ifndef LUNAR_STATS_H
+#define LUNAR_STATS_H
 
 #include <linux/jump_label.h>
 #include <linux/kobject.h>
@@ -102,4 +102,4 @@ static inline void lunar_stats_timed_end(struct lunar_stats_file *file,
 	lunar_stats_inc(file, ns_idx + 1);
 }
 
-#endif /* _LUNAR_STATS_H */
+#endif /* LUNAR_STATS_H */

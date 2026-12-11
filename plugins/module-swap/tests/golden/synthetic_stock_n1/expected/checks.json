@@ -1,0 +1,240 @@
+[
+  [
+    {
+      "module_set": "set-b",
+      "crc": {
+        "vmlinux": {
+          "equal": 1,
+          "differ": []
+        },
+        "built_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_providers": {
+          "anchor": {
+            "equal": 1,
+            "differ": [],
+            "uncovered": [],
+            "source_vs_stock": {
+              "equal": 1,
+              "differ": []
+            },
+            "set_stock": {
+              "equal": 1,
+              "differ": []
+            }
+          }
+        },
+        "in_group": 0,
+        "no_provider": []
+      },
+      "n3": [],
+      "n4": [],
+      "n5": [],
+      "n6": [],
+      "new_parameters": [],
+      "replay": {
+        "equal": 1,
+        "differ": 1,
+        "missing": 1
+      },
+      "problems": [],
+      "passed": true
+    },
+    {
+      "module_set": "set-a",
+      "crc": {
+        "vmlinux": {
+          "equal": 1,
+          "differ": []
+        },
+        "built_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_providers": {
+          "anchor": {
+            "equal": 1,
+            "differ": [],
+            "uncovered": [],
+            "source_vs_stock": {
+              "equal": 1,
+              "differ": []
+            },
+            "set_stock": {
+              "equal": 1,
+              "differ": []
+            }
+          }
+        },
+        "in_group": 0,
+        "no_provider": []
+      },
+      "n3": [],
+      "n4": [],
+      "n5": [],
+      "n6": [],
+      "new_parameters": [],
+      "replay": {
+        "equal": 1,
+        "differ": 1,
+        "missing": 1
+      },
+      "problems": [],
+      "passed": true
+    },
+    {
+      "module_set": "set-c",
+      "crc": {
+        "vmlinux": {
+          "equal": 1,
+          "differ": []
+        },
+        "built_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_providers": {
+          "anchor": {
+            "equal": 1,
+            "differ": [],
+            "uncovered": [],
+            "source_vs_stock": {
+              "equal": 1,
+              "differ": []
+            },
+            "set_stock": {
+              "equal": 1,
+              "differ": []
+            }
+          }
+        },
+        "in_group": 0,
+        "no_provider": []
+      },
+      "n3": [],
+      "n4": [],
+      "n5": [],
+      "n6": [],
+      "new_parameters": [],
+      "replay": {
+        "equal": 1,
+        "differ": 1,
+        "missing": 1
+      },
+      "problems": [],
+      "passed": true
+    }
+  ],
+  [
+    {
+      "module_set": "set-b",
+      "crc": {
+        "vmlinux": {
+          "equal": 0,
+          "differ": []
+        },
+        "built_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_providers": {},
+        "in_group": 0,
+        "no_provider": []
+      },
+      "n3": [],
+      "n4": [],
+      "n5": [],
+      "n6": [],
+      "new_parameters": [],
+      "replay": {
+        "equal": 0,
+        "differ": 1,
+        "missing": 0
+      },
+      "problems": [],
+      "passed": true
+    },
+    {
+      "module_set": "set-a",
+      "crc": {
+        "vmlinux": {
+          "equal": 0,
+          "differ": []
+        },
+        "built_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_providers": {},
+        "in_group": 0,
+        "no_provider": []
+      },
+      "n3": [],
+      "n4": [],
+      "n5": [],
+      "n6": [],
+      "new_parameters": [],
+      "replay": {
+        "equal": 0,
+        "differ": 0,
+        "missing": 0
+      },
+      "problems": [],
+      "passed": true
+    },
+    {
+      "module_set": "set-c",
+      "crc": {
+        "vmlinux": {
+          "equal": 0,
+          "differ": []
+        },
+        "built_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_modules": {
+          "equal": 0,
+          "differ": []
+        },
+        "stock_providers": {},
+        "in_group": 0,
+        "no_provider": []
+      },
+      "n3": [],
+      "n4": [],
+      "n5": [],
+      "n6": [],
+      "new_parameters": [],
+      "replay": {
+        "equal": 0,
+        "differ": 0,
+        "missing": 0
+      },
+      "problems": [],
+      "passed": true
+    }
+  ]
+]

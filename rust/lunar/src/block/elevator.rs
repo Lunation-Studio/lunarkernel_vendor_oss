@@ -216,8 +216,8 @@ impl<E: ElevatorOps> Table<E> {
         let result = unsafe {
             raw.write(MaybeUninit::<bindings::elevator_type>::zeroed().assume_init());
             let ty = &mut *raw;
-            ty.elevator_name = name.as_char_ptr();
-            ty.elevator_alias = alias.as_char_ptr();
+            ty.elevator_name = name.as_ptr().cast();
+            ty.elevator_alias = alias.as_ptr().cast();
             ty.elevator_owner = module.as_ptr();
             ty.elevator_attrs = attrs;
             ty.ops.init_sched = Some(init::<E>);

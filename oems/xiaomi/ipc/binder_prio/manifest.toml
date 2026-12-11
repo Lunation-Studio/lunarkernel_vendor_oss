@@ -1,0 +1,27 @@
+name = "Xiaomi Binder priority policy (Rust)"
+visibility = "public"
+
+[origin]
+kind = "reverse"
+basis = [
+  "aurora OS3.0.305.0 vendor_boot binder_prio.ko (sha256 9105b9f7…24c9)",
+  "MiCode bixi-v-oss and warsaw-w-oss binder_prio",
+]
+
+[support]
+branches = ["android17-6.18"]
+modes = [
+  "builtin",
+  "module",
+]
+
+[stock]
+replaces = true
+
+[abi]
+# Hooks: android_vh_binder_set_priority, android_vh_binder_trans,
+# android_vh_binder_transaction_init, android_vh_binder_proc_transaction,
+# and android_vh_binder_proc_transaction_finish.
+
+[preset]
+enable = true

@@ -1,0 +1,2 @@
+1 module group checks failed (details in module-groups.json):
+  wlan on s: CRC (stock module): wl: mhi_x recorded 0x0000000a, vendor_dlkm/mhi exports 0x0000000b

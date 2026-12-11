@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 //! Counted OF nodes and owned property strings.
 use crate::bindings;
-use kernel::str::CStr;
+use core::ffi::CStr;
 
 /// A counted device-tree node, released with of_node_put.
 pub struct Node(core::ptr::NonNull<bindings::device_node>);
@@ -16,7 +16,7 @@ impl Node {
     /// Finds the first node with the given exact name, taking a reference.
     pub fn by_name(name: &CStr) -> Option<Self> {
         // SAFETY: name is terminated; C returns a counted node or NULL.
-        core::ptr::NonNull::new(unsafe { bindings::node_find(name.as_char_ptr()) }).map(Self)
+        core::ptr::NonNull::new(unsafe { bindings::node_find(name.as_ptr().cast()) }).map(Self)
     }
 
     /// A raw node address for subsystem-specific FFI, valid only while self is retained.
@@ -28,7 +28,7 @@ impl Node {
     pub fn string(&self, name: &CStr) -> crate::error::Result<OwnedString> {
         // SAFETY: both node and name are live; C copies the property to a private allocation.
         let raw = kernel::error::from_err_ptr(unsafe {
-            bindings::node_string(self.0.as_ptr(), name.as_char_ptr())
+            bindings::node_string(self.0.as_ptr(), name.as_ptr().cast())
         })?;
         Ok(OwnedString(
             core::ptr::NonNull::new(raw).ok_or(kernel::error::code::ENOMEM)?,
@@ -63,7 +63,7 @@ impl core::ops::Deref for OwnedString {
 
     fn deref(&self) -> &CStr {
         // SAFETY: node_string returned a private terminated allocation, freed only after self.
-        unsafe { CStr::from_char_ptr(self.0.as_ptr()) }
+        unsafe { CStr::from_ptr(self.0.as_ptr().cast()) }
     }
 }
 
@@ -75,13 +75,13 @@ impl Drop for OwnedString {
 }
 
 /// The OF node borrowed during a device-core callback.
-#[cfg(CONFIG_LUNAR_RUST_DEVICE_IO)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_DEVICE_IO)]
 pub struct DeviceNode<'a>(
     core::ptr::NonNull<bindings::device_node>,
     core::marker::PhantomData<&'a crate::device::Device<crate::device::Core>>,
 );
 
-#[cfg(CONFIG_LUNAR_RUST_DEVICE_IO)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_DEVICE_IO)]
 impl<'a> DeviceNode<'a> {
     /// Borrows the node attached to the device, if the bus supplied one.
     pub fn of_device(dev: &'a crate::device::Device<crate::device::Core>) -> Option<Self> {
@@ -102,7 +102,7 @@ impl<'a> DeviceNode<'a> {
         kernel::error::to_result(unsafe {
             bindings::of_property_read_variable_u32_array(
                 self.as_ptr(),
-                property.as_char_ptr(),
+                property.as_ptr().cast(),
                 &mut value,
                 1,
                 0,
@@ -131,7 +131,7 @@ impl Node {
         // SAFETY: the node reference and name are live; the lookup takes the tree lock and
         // returns a property pointer that is only compared with NULL.
         !unsafe {
-            bindings::of_find_property(self.0.as_ptr(), name.as_char_ptr(), core::ptr::null_mut())
+            bindings::of_find_property(self.0.as_ptr(), name.as_ptr().cast(), core::ptr::null_mut())
         }
         .is_null()
     }
@@ -140,7 +140,9 @@ impl Node {
     /// `of_device_is_compatible`).
     pub fn is_compatible(&self, compatible: &CStr) -> bool {
         // SAFETY: the node reference and string are live; the lookup takes the tree lock.
-        unsafe { bindings::of_device_is_compatible(self.0.as_ptr(), compatible.as_char_ptr()) != 0 }
+        unsafe {
+            bindings::of_device_is_compatible(self.0.as_ptr(), compatible.as_ptr().cast()) != 0
+        }
     }
 }
 

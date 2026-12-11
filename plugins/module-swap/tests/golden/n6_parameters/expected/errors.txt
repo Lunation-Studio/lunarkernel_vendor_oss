@@ -1,0 +1,2 @@
+1 module group checks failed (details in module-groups.json):
+  wlan on s: N6: wl: parameter con_mode of the stock module is missing

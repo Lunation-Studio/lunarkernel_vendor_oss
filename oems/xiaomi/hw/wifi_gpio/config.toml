@@ -1,8 +1,5 @@
 [enable]
-symbol = "LUNAR_XIAOMI_WIFI_GPIO"
-type = "tristate"
 title = "Xiaomi Wi-Fi SAR GPIO"
-description = "Report the WLAN SAR GPIO level to the wifi_sar netlink family."
 depends = {
   all = [
     "NET",
@@ -14,7 +11,7 @@ depends = {
 }
 select = {
   force = [
-    "LUNAR_RUST_DEVICE_IO",
-    "LUNAR_RUST_NETWORK",
+    "LUNAR_RUST_LUNAR_DEVICE_IO",
+    "LUNAR_RUST_LUNAR_NETWORK",
   ],
 }

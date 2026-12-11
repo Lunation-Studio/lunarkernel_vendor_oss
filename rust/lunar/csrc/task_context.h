@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0 */
-#ifndef LUNAR_TASK_CONTEXT_H
-#define LUNAR_TASK_CONTEXT_H
+#ifndef LUNAR_RUST_LUNAR_CSRC_TASK_CONTEXT_H
+#define LUNAR_RUST_LUNAR_CSRC_TASK_CONTEXT_H
 #include <linux/sched.h>
 u32 lunar_rust_helper_task_cpu_css_id(struct task_struct *p);
 void lunar_rust_helper_task_fix_timer_slack(struct task_struct *p);

@@ -1,6 +1,0 @@
-description = """
-Mainline (6.19 and later) mm changes carried as built-in patches that
-leave the KMI unchanged: struct layouts, exports and vendor hook
-prototypes stay as in ACK. One feature per upstream series.
-"""
-title = "Mainline backports"

@@ -1,0 +1,9 @@
+object = [
+  {
+    name = "lunar_cpufreq_fake",
+    sources = [
+      "cpufreq_fake.c",
+    ],
+    when = "enable",
+  },
+]

@@ -17,7 +17,7 @@ void lunar_rust_netlink_input(void *skb, void *sk, unsigned int protocol);
 static struct srcu_struct netlink_readers;
 static bool netlink_ready;
 
-static int __init lunar_netlink_init(void)
+static int __init rust_netlink_init(void)
 {
 	int error = init_srcu_struct(&netlink_readers);
 
@@ -27,11 +27,11 @@ static int __init lunar_netlink_init(void)
 	smp_store_release(&netlink_ready, true);
 	return 0;
 }
-subsys_initcall(lunar_netlink_init);
+subsys_initcall(rust_netlink_init);
 
 int lunar_rust_helper_netlink_read_lock(void)
 {
-	/* Pairs with lunar_netlink_init() before touching netlink_readers. */
+	/* Pairs with rust_netlink_init() before touching netlink_readers. */
 	if (!smp_load_acquire(&netlink_ready))
 		return -ENODEV;
 	return srcu_read_lock(&netlink_readers);
@@ -63,7 +63,7 @@ void *lunar_rust_helper_netlink_open(struct module *owner, int protocol,
 	struct netlink_kernel_cfg cfg = { .input = netlink_input,
 					  .groups = groups };
 
-	/* Pairs with lunar_netlink_init() before publishing a socket. */
+	/* Pairs with rust_netlink_init() before publishing a socket. */
 	if (!smp_load_acquire(&netlink_ready))
 		return NULL;
 	return __netlink_kernel_create(&init_net, protocol, owner, &cfg);
@@ -131,7 +131,7 @@ unsigned int lunar_rust_helper_skb_len(const void *skb)
 }
 EXPORT_SYMBOL_GPL(lunar_rust_helper_skb_len);
 
-struct lunar_nf_hook {
+struct rust_nf_hook {
 	struct nf_hook_ops ops;
 	unsigned int (*run)(void *skb);
 };
@@ -139,7 +139,7 @@ struct lunar_nf_hook {
 static unsigned int packet_hook(void *priv, struct sk_buff *skb,
 				const struct nf_hook_state *state)
 {
-	struct lunar_nf_hook *hook = priv;
+	struct rust_nf_hook *hook = priv;
 
 	return hook->run(skb);
 }
@@ -148,7 +148,7 @@ void *lunar_rust_helper_packet_hook_register(u8 family, unsigned int point,
 					     int priority,
 					     unsigned int (*run)(void *skb))
 {
-	struct lunar_nf_hook *hook;
+	struct rust_nf_hook *hook;
 	int error;
 
 	hook = kmalloc(sizeof(*hook), GFP_KERNEL);
@@ -171,7 +171,7 @@ EXPORT_SYMBOL_GPL(lunar_rust_helper_packet_hook_register);
 
 void lunar_rust_helper_packet_hook_unregister(void *handle)
 {
-	struct lunar_nf_hook *hook = handle;
+	struct rust_nf_hook *hook = handle;
 
 	nf_unregister_net_hook(&init_net, &hook->ops);
 	synchronize_net();

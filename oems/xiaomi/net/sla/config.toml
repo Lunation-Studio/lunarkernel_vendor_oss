@@ -1,8 +1,5 @@
 [enable]
-symbol = "LUNAR_XIAOMI_SLA"
-type = "tristate"
 title = "Xiaomi SLA statistics"
-description = "Provide the Xiaomi stock SLA statistics procfs interface."
 depends = {
   all = [
     "PROC_FS",
@@ -12,5 +9,5 @@ depends = {
   ],
 }
 select = {
-  force = ["LUNAR_RUST_NETWORK"],
+  force = ["LUNAR_RUST_LUNAR_NETWORK"],
 }

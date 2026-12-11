@@ -12,16 +12,16 @@ use crate::{
     bindings,
     device::Device, //
 };
-use core::ptr::NonNull;
-use kernel::{
-    error::{
-        Error,
-        Result, //
-    },
-    str::CStr, //
+use core::{
+    ffi::CStr,
+    ptr::NonNull, //
+};
+use kernel::error::{
+    Error,
+    Result, //
 };
 
-#[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
 mod asynchronous {
     use super::*;
     use crate::{
@@ -93,7 +93,7 @@ mod asynchronous {
                 bindings::request_firmware_nowait(
                     module.as_ptr(),
                     uevent,
-                    name.as_char_ptr(),
+                    name.as_ptr().cast(),
                     crate::compat::device_raw(dev),
                     bindings::GFP_KERNEL,
                     context.cast(),
@@ -145,7 +145,7 @@ mod asynchronous {
     }
 }
 
-#[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
 pub use asynchronous::FirmwareRequest;
 
 /// # Invariants
@@ -185,14 +185,13 @@ impl FwFunc {
 /// # Examples
 ///
 /// ```ignore
-/// # use kernel::c_str;
 /// # use lunar::{device::Device, firmware::Firmware};
 ///
 /// # fn no_run() -> Result<(), Error> {
 /// # // SAFETY: *NOT* safe, just for the example to get an `ARef<Device>` instance
 /// # let dev = unsafe { Device::get_device(core::ptr::null_mut()) };
 ///
-/// let fw = Firmware::request(c_str!("path/to/firmware.bin"), &dev)?;
+/// let fw = Firmware::request(c"path/to/firmware.bin", &dev)?;
 /// let blob = fw.data();
 ///
 /// # Ok(())
@@ -208,7 +207,7 @@ impl Firmware {
 
         // SAFETY: `pfw` is a valid pointer to a NULL initialized `bindings::firmware` pointer.
         // `name` and `dev` are valid as by their type invariants.
-        let ret = unsafe { func.0(pfw, name.as_char_ptr(), crate::compat::device_raw(dev)) };
+        let ret = unsafe { func.0(pfw, name.as_ptr().cast(), crate::compat::device_raw(dev)) };
         if ret != 0 {
             return Err(Error::from_errno(ret));
         }
@@ -307,7 +306,7 @@ unsafe impl Sync for Firmware {}
 ///     const DIR: &'static str = "vendor/chip/";
 ///     const FILES: [&'static str; 3] = [ "foo", "bar", "baz" ];
 ///
-///     const fn create(module_name: &'static kernel::str::CStr) -> firmware::ModInfoBuilder<N> {
+///     const fn create(module_name: &'static core::ffi::CStr) -> firmware::ModInfoBuilder<N> {
 ///         let mut builder = firmware::ModInfoBuilder::new(module_name);
 ///
 ///         let mut i = 0;
@@ -341,7 +340,7 @@ macro_rules! module_firmware {
     // this macro. Hence, we can neither use `expr` nor `ty`.
     ($($builder:tt)*) => {
         const _: () = {
-            const __MODULE_FIRMWARE_PREFIX: &'static ::kernel::str::CStr = ::kernel::c_str!("");
+            const __MODULE_FIRMWARE_PREFIX: &'static ::core::ffi::CStr = c"";
 
             #[link_section = ".modinfo"]
             #[used(compiler)]
@@ -432,7 +431,7 @@ impl<const N: usize> ModInfoBuilder<N> {
         let module_name = this.module_name;
 
         if !this.module_name.is_empty() {
-            this = this.push_internal(crate::compat::cstr_bytes_with_nul(module_name));
+            this = this.push_internal(module_name.to_bytes_with_nul());
 
             if N != 0 {
                 // Re-use the space taken by the NULL terminator and swap it with the '.' separator.

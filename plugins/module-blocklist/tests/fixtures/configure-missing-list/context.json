@@ -1,0 +1,65 @@
+{
+  "schema_version": 2,
+  "stage": "configure",
+  "plugin": {
+    "name": "module-blocklist",
+    "version": "1.0.0",
+    "dir": "/lunar/plugin",
+    "vendor": "lunar"
+  },
+  "run": {
+    "dir": "/lunar/run"
+  },
+  "build": {
+    "profile": "gki-android16-6.12",
+    "branch": "android16-6.12",
+    "device": null
+  },
+  "keys": {
+    "modules.block": {
+      "value": [],
+      "origins": []
+    },
+    "modules.block_lists": {
+      "value": [
+        "nope"
+      ],
+      "origins": [
+        "boards/soc/qcom/pineapple.toml:5"
+      ]
+    }
+  },
+  "targets": [
+    "core/blocklist"
+  ],
+  "features": [
+    {
+      "id": "core/blocklist",
+      "vendor": "lunar",
+      "mode": "builtin",
+      "replaces_modules": [],
+      "options": {
+        "enable": {
+          "type": "bool"
+        },
+        "names": {
+          "type": "string"
+        }
+      }
+    }
+  ],
+  "data": [
+    {
+      "vendor": "lunar",
+      "dir": "blocklists",
+      "file": "blocklists/qcom-debug.toml",
+      "value": {
+        "description": "Qualcomm debug modules",
+        "modules": [
+          "rdbg",
+          "qcom-iommu-debug"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+[enable]
+title = "Memory management security fixes (high-severity CVEs)"
+depends = {
+  all = ["MMU"],
+}

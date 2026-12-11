@@ -107,12 +107,12 @@ unsafe impl<T: Driver> driver::RegistrationOps for Adapter<T> {
 
     unsafe fn register(
         drv: &Opaque<Self::RegType>,
-        name: &'static CStr,
+        name: &'static crate::compat::DriverName,
         module: &'static ThisModule,
     ) -> Result {
         // SAFETY: registration exclusively initializes the pinned driver before publishing it.
         unsafe {
-            (*drv.get()).driver.name = name.as_char_ptr();
+            (*drv.get()).driver.name = name.as_ptr().cast();
             (*drv.get()).driver.of_match_table =
                 T::OF_ID_TABLE.map_or(ptr::null(), |ids| ids.as_ptr());
             (*drv.get()).id_table = T::SPI_ID_TABLE.map_or(ptr::null(), |ids| ids.as_ptr());

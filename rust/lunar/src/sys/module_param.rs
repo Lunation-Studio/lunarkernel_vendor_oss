@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0
 
-//! Module-local C parameter storage, accessed through READ_ONCE/WRITE_ONCE helpers.
-//!
-//! Declare storage with `LUNAR_RUST_PARAM` in the module's C file. IDs must include a feature
-//! prefix when features can coexist as builtins. `charp` exposes only its pointer snapshot;
-//! dereferencing that pointer requires the kernel parameter lock and a live module.
+//! Module parameters: [`params!`] declares them in Rust, with module-local storage accessed
+//! through READ_ONCE/WRITE_ONCE helpers. A `charp`'s contents are read only under the
+//! parameter lock.
 
-use crate::ffi::c_char;
 use crate::{
     bindings,
     sysfs::SysfsBuf, //
 };
+use core::ffi::CStr;
 use core::marker::PhantomData;
 use kernel::{
-    prelude::*,
-    str::CStr, //
+    prelude::*, //
 };
 
 mod sealed {
@@ -113,32 +110,6 @@ impl<T: Scalar> Param<T> {
     }
 }
 
-/// A read-only snapshot accessor for a C `charp` parameter's pointer.
-pub struct Charp {
-    ptr: fn() -> *const *mut c_char,
-}
-
-impl Charp {
-    /// Creates an accessor to live C `char *` storage.
-    ///
-    /// # Safety
-    ///
-    /// `ptr()` returns valid initialized C pointer storage throughout every use of this view.
-    #[doc(hidden)]
-    pub const unsafe fn new(ptr: fn() -> *const *mut c_char) -> Self {
-        Self { ptr }
-    }
-
-    /// Reads the pointer using READ_ONCE; NULL is permitted.
-    ///
-    /// To use the pointee, hold `kernel_param_lock(THIS_MODULE)` against concurrent charp writes
-    /// and keep the defining module loaded. This returns no Rust reference to mutable C memory.
-    pub fn get(&self) -> *const c_char {
-        // SAFETY: constructor guarantees the pointer storage remains live.
-        unsafe { bindings::shim_read_charp((self.ptr)()) }
-    }
-}
-
 /// Fixed callback-parameter interface. Callbacks execute under the kernel parameter lock.
 pub trait ParamCb {
     /// Parses a NUL-terminated parameter value without retaining a reference to it.
@@ -192,66 +163,17 @@ macro_rules! __lunar_storage_type {
     };
 }
 
-/// Declares a module-local scalar parameter view; `charp` has only `get()`.
-/// A C/Rust storage type mismatch leaves an undefined type marker at link time.
-#[macro_export]
-macro_rules! module_param {
-    ($(#[$meta:meta])* $vis:vis static $name:ident: charp = $id:ident;) => {
-        $(#[$meta])*
-        $vis static $name: $crate::module_param::Charp = {
-            $crate::__lunar_storage_type!(@charp "lunar_rust_param.", $id);
-            extern "C" { #[link_name = stringify!($id)] static mut STORAGE: *mut $crate::ffi::c_char; }
-            // SAFETY: LUNAR_RUST_PARAM(charp, ..., id, ...) defines this module's storage.
-            unsafe { $crate::module_param::Charp::new(|| ::core::ptr::addr_of!(STORAGE)) }
-        };
-    };
-    ($(#[$meta:meta])* $vis:vis static $name:ident: $ty:ty = $id:ident;) => {
-        $(#[$meta])*
-        $vis static $name: $crate::module_param::Param<$ty> = {
-            $crate::__lunar_storage_type!(@scalar "lunar_rust_param.", $id, $ty);
-            extern "C" { #[link_name = stringify!($id)] static mut STORAGE: $ty; }
-            // SAFETY: LUNAR_RUST_PARAM of the same type/id defines this module's storage.
-            unsafe { $crate::module_param::Param::new(|| ::core::ptr::addr_of_mut!(STORAGE)) }
-        };
-    };
-}
-
-/// Generates the Rust functions called by `LUNAR_RUST_PARAM_CB(id, name, perm)`.
-#[macro_export]
-macro_rules! module_param_cb {
-    ($id:ident: $handler:ty) => {
-        const _: () = {
-            #[export_name = concat!("lunar_rust_param_", stringify!($id), "_set")]
-            unsafe extern "C" fn set(value: *const $crate::ffi::c_char) -> $crate::ffi::c_int {
-                // SAFETY: kernel_param_ops.set supplies a live terminated kernel string.
-                let value = unsafe { ::kernel::str::CStr::from_char_ptr(value) };
-                <$handler as $crate::module_param::ParamCb>::set(value)
-                    .map_or_else(|e| e.to_errno(), |()| 0)
-            }
-            #[export_name = concat!("lunar_rust_param_", stringify!($id), "_get")]
-            unsafe extern "C" fn get(buf: *mut $crate::ffi::c_char) -> $crate::ffi::c_int {
-                // SAFETY: kernel_param_ops.get supplies an exclusive sysfs page.
-                let mut buf = unsafe { $crate::sysfs::SysfsBuf::from_raw(buf) };
-                match <$handler as $crate::module_param::ParamCb>::get(&mut buf) {
-                    Ok(n) if n <= buf.len() => n as $crate::ffi::c_int,
-                    Ok(_) => ::kernel::error::code::EINVAL.to_errno(),
-                    Err(e) => e.to_errno(),
-                }
-            }
-        };
-    };
-}
-
 #[path = "module_param/native.rs"]
 mod native;
 
 #[doc(hidden)]
 pub use native::{
-    info_bytes,
-    info_len,
     name_bytes,
     name_len,
     permissions,
+    records_bytes,
+    records_len,
+    ArrayDescriptor,
     Descriptor,
     Operations, //
 };
@@ -260,3 +182,9 @@ pub use native::{
     CharpSnapshot,
     NativeCharp, //
 };
+
+// Its own module: a new impl block here would renumber the exported Scalar impls.
+#[path = "module_param/array.rs"]
+mod array;
+
+pub use array::ParamArray;

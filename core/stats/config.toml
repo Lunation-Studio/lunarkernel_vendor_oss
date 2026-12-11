@@ -1,11 +1,1 @@
 [enable]
-symbol = "LUNAR_CORE_STATS"
-type = "bool"
-title = "Statistics files and overhead timing of the lunar core"
-description = """
-Let LunarKernel features publish per-CPU counters in
-/sys/kernel/lunar/<subsystem>/<feature>/stats, and time their hooks
-while /proc/sys/lunar/core/stats/overhead is 1. Only collects data.
-
-If unsure, say N.
-"""

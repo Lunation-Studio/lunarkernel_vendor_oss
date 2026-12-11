@@ -1,0 +1,26 @@
+name = "Xiaomi MPAM arch and policy (Rust)"
+visibility = "public"
+
+[origin]
+kind = "reverse"
+basis = [
+  "aurora OS3.0.305.0 vendor_boot mpam_arch.ko and mpam_policy.ko",
+  "aurora OS3.0.305.0 Qualcomm mpam.ko SCMI cache portion transport",
+]
+
+[support]
+branches = ["android17-6.18"]
+modes = [
+  "builtin",
+  "module",
+]
+
+[stock]
+replaces = true
+
+[kmi]
+# mpam_arch and mpam_policy share the task's PARTID word.
+slots = ["task_struct.android_oem_data1[5]"]
+
+[preset]
+enable = true

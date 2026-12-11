@@ -14,6 +14,7 @@ use core::{
 };
 
 use super::private::Sealed;
+use crate::str::CString;
 use crate::{
     bindings,
     prelude::*, //
@@ -24,10 +25,6 @@ use kernel::{
     error::{
         to_result,
         Result, //
-    },
-    str::{
-        CStr,
-        CString, //
     },
     types::{
         ARef,
@@ -105,8 +102,8 @@ impl FwNode {
                 // SAFETY:
                 // - `fwnode_get_name` returns null or a valid C string.
                 // - `name` was checked to be non-null.
-                let name = unsafe { CStr::from_char_ptr(name) };
-                fmt::Display::fmt(name, f)
+                let name = unsafe { CStr::from_ptr(name.cast()) };
+                fmt::Display::fmt(&crate::str::display(name), f)
             }
         }
 
@@ -116,7 +113,9 @@ impl FwNode {
     /// Checks if property is present or not.
     pub fn property_present(&self, name: &CStr) -> bool {
         // SAFETY: By the invariant of `CStr`, `name` is null-terminated.
-        unsafe { bindings::fwnode_property_present(self.as_raw().cast_const(), name.as_char_ptr()) }
+        unsafe {
+            bindings::fwnode_property_present(self.as_raw().cast_const(), name.as_ptr().cast())
+        }
     }
 
     /// Returns firmware property `name` boolean value.
@@ -124,7 +123,7 @@ impl FwNode {
         // SAFETY:
         // - `name` is non-null and null-terminated.
         // - `self.as_raw()` is valid because `self` is valid.
-        unsafe { bindings::fwnode_property_read_bool(self.as_raw(), name.as_char_ptr()) }
+        unsafe { bindings::fwnode_property_read_bool(self.as_raw(), name.as_ptr().cast()) }
     }
 
     /// Returns the index of matching string `match_str` for firmware string
@@ -136,8 +135,8 @@ impl FwNode {
         let ret = unsafe {
             bindings::fwnode_property_match_string(
                 self.as_raw(),
-                name.as_char_ptr(),
-                match_str.as_char_ptr(),
+                name.as_ptr().cast(),
+                match_str.as_ptr().cast(),
             )
         };
         to_result(ret)?;
@@ -196,12 +195,12 @@ impl FwNode {
     /// # Examples
     ///
     /// ```ignore
-    /// # use kernel::{c_str, str::CString};
+    /// # use crate::str::CString;
     /// # use lunar::device::{Device, property::FwNode};
     /// fn examples(dev: &Device) -> Result {
     ///     let fwnode = dev.fwnode().ok_or(ENOENT)?;
-    ///     let b: u32 = fwnode.property_read(c_str!("some-number")).required_by(dev)?;
-    ///     if let Some(s) = fwnode.property_read::<CString>(c_str!("some-str")).optional() {
+    ///     let b: u32 = fwnode.property_read(c"some-number").required_by(dev)?;
+    ///     if let Some(s) = fwnode.property_read::<CString>(c"some-str").optional() {
     ///         // ...
     ///     }
     ///     Ok(())
@@ -224,7 +223,7 @@ impl FwNode {
             // SAFETY: `self` retains a valid, reference-counted firmware node throughout the
             // lookup; `name` is a live NUL-terminated `CStr`. The lookup takes its own child
             // reference and does not retain the name pointer.
-            unsafe { bindings::fwnode_get_named_child_node(self.as_raw(), name.as_char_ptr()) };
+            unsafe { bindings::fwnode_get_named_child_node(self.as_raw(), name.as_ptr().cast()) };
         if child.is_null() {
             return None;
         }
@@ -286,13 +285,13 @@ impl FwNode {
         let mut out_args = FwNodeReferenceArgs::default();
 
         let (nargs_prop, nargs) = match nargs {
-            NArgs::Prop(nargs_prop) => (nargs_prop.as_char_ptr(), 0),
+            NArgs::Prop(nargs_prop) => (nargs_prop.as_ptr().cast(), 0),
             NArgs::N(nargs) => (ptr::null(), nargs),
         };
 
         // SAFETY:
         // - `self.0.get()` is valid.
-        // - `prop.as_char_ptr()` is valid and zero-terminated.
+        // - `prop.as_ptr().cast()` is valid and zero-terminated.
         // - `nargs_prop` is valid and zero-terminated if `nargs`
         //   is zero, otherwise it is allowed to be a null-pointer.
         // - The function upholds the type invariants of `out_args`,
@@ -304,7 +303,7 @@ impl FwNode {
         let ret = unsafe {
             bindings::fwnode_property_get_reference_args(
                 self.0.get(),
-                prop.as_char_ptr(),
+                prop.as_ptr().cast(),
                 nargs_prop,
                 nargs,
                 index,
@@ -434,8 +433,8 @@ impl fmt::Display for FwNode {
             if !prefix.is_null() {
                 // SAFETY: `fwnode_get_name_prefix` returns null or a
                 // valid C string.
-                let prefix = unsafe { CStr::from_char_ptr(prefix) };
-                fmt::Display::fmt(prefix, f)?;
+                let prefix = unsafe { CStr::from_ptr(prefix.cast()) };
+                fmt::Display::fmt(&crate::str::display(prefix), f)?;
             }
             fmt::Display::fmt(&fwnode.display_name(), f)?;
         }
@@ -471,7 +470,11 @@ impl Property for CString {
         // - `name` is non-null and null-terminated.
         // - `fwnode.as_raw` is valid because `fwnode` is valid.
         let ret = unsafe {
-            bindings::fwnode_property_read_string(fwnode.as_raw(), name.as_char_ptr(), pstr.cast())
+            bindings::fwnode_property_read_string(
+                fwnode.as_raw(),
+                name.as_ptr().cast(),
+                pstr.cast(),
+            )
         };
         to_result(ret)?;
 
@@ -480,7 +483,7 @@ impl Property for CString {
         // - It is valid for at least as long as `fwnode`, but it's only used
         //   within the current function.
         // - The memory it points to is not mutated during that time.
-        let str = unsafe { CStr::from_char_ptr(*pstr) };
+        let str = unsafe { CStr::from_ptr((*pstr).cast()) };
         Ok(str.try_into()?)
     }
 }
@@ -531,7 +534,7 @@ macro_rules! impl_property_for_int {
                 let ret = unsafe {
                     bindings::$f(
                         fwnode.as_raw(),
-                        name.as_char_ptr(),
+                        name.as_ptr().cast(),
                         out.as_mut_ptr().cast(),
                         out.len(),
                     )
@@ -553,7 +556,7 @@ macro_rules! impl_property_for_int {
                 let ret = unsafe {
                     bindings::$f(
                         fwnode.as_raw(),
-                        name.as_char_ptr(),
+                        name.as_ptr().cast(),
                         ptr::null_mut(),
                         0,
                     )
@@ -622,7 +625,7 @@ impl<T> PropertyGuard<'_, '_, T> {
                 dev,
                 "{}: property '{}' is missing\n",
                 self.fwnode,
-                self.name
+                crate::str::display(self.name)
             );
         }
         self.inner

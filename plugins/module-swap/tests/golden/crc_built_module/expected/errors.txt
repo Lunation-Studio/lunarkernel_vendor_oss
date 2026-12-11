@@ -1,0 +1,3 @@
+2 module group checks failed (details in module-groups.json):
+  wlan on s: CRC (built module): wl: gki_x recorded 0x0000000a, gki of this build has 0x0000000b
+  wlan on s: N4: wl: nothing provides gki_x

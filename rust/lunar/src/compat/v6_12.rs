@@ -4,21 +4,78 @@
 // (debugfs, firmware) build against both the r73 and the r75 `kernel` crate.
 
 use crate::ffi::c_void;
+
+pub(crate) use core::ffi::CStr as DriverName;
+
+pub(crate) fn driver_name(name: &core::ffi::CStr) -> &DriverName {
+    name
+}
+
 use crate::{
     bindings,
     device::Device, //
 };
 use kernel::{
     bindings as raw,
-    str::CStr,
+    types::Opaque,
     uaccess::UserPtr, //
 };
 
-// The destination is exclusively writable and both masks have their full C allocation.
-pub(crate) unsafe fn cpumask_copy(dst: *mut bindings::cpumask, src: *const bindings::cpumask) {
+/// C `cpumask_copy()` through raw pointers: `dst` has one writer, but C code may read it on another
+/// CPU meanwhile and see old and new bits mixed, as in C, which a `&mut Cpumask` would deny. Both
+/// are full C masks for the call and do not overlap unless they are the same mask.
+pub unsafe fn cpumask_copy(dst: *mut bindings::cpumask, src: *const bindings::cpumask) {
     // SAFETY: the caller supplies valid masks; the C helper permits an unlocked source.
     unsafe { bindings::shim_cpumask_copy(dst, src) }
 }
+
+/// The C cpumask operations of the shared `cpumask` port: lunar's C helpers, as 6.12's kernel crate
+/// has none for them.
+pub(crate) mod mask {
+    #[cfg(CONFIG_CPUMASK_OFFSTACK)]
+    pub(crate) use crate::bindings::shim_cpumask_free as free;
+    pub(crate) use crate::bindings::{
+        shim_cpumask_clear as clear,
+        shim_cpumask_copy as copy,
+        shim_cpumask_empty as empty,
+        shim_cpumask_full as full,
+        shim_cpumask_set as set,
+        shim_cpumask_setall as setall,
+        shim_cpumask_test as test,
+        shim_cpumask_weight as weight, //
+    };
+}
+
+/// A `ForeignOwnable` pointer as C stores it: 6.12's `ForeignOwnable` hands out const pointers.
+pub(crate) fn foreign_to_c(ptr: *const c_void) -> *mut c_void {
+    ptr.cast_mut()
+}
+
+/// A pointer that C stored, as 6.12's `ForeignOwnable` takes it back (const).
+pub(crate) fn foreign_from_c(ptr: *mut c_void) -> *const c_void {
+    ptr.cast_const()
+}
+
+/// The wrapped value of an `Opaque`: `Opaque::raw_get()` on 6.12.
+pub(crate) fn opaque_get<T>(this: *const Opaque<T>) -> *mut T {
+    Opaque::raw_get(this)
+}
+
+/// An initializer from a closure, which 6.12 has in `kernel::init`.
+pub(crate) use kernel::init::init_from_closure;
+
+/// The marker of types that may start all zero, which 6.12 has in `kernel::init` (its prelude only has the derive macro).
+pub(crate) use kernel::init::Zeroable;
+
+/// The `remove` callback of a `struct platform_driver`: 6.12 has it in an anonymous union with
+/// `remove_new`.
+macro_rules! platform_remove {
+    ($drv:expr) => {
+        $drv.__bindgen_anon_1.remove
+    };
+}
+
+pub(crate) use platform_remove;
 
 /// # Safety
 /// The file must be live and non-null for the lifetime of the returned path pointer.
@@ -32,13 +89,8 @@ pub(crate) fn user_ptr(ptr: *mut c_void) -> UserPtr {
     ptr as usize
 }
 
-pub(crate) const fn cstr_bytes_with_nul(s: &CStr) -> &[u8] {
+pub(crate) const fn kernel_cstr_bytes(s: &kernel::str::CStr) -> &[u8] {
     s.as_bytes_with_nul()
-}
-
-#[inline]
-pub(crate) const fn sysctl_name(name: &CStr) -> *const crate::ffi::c_char {
-    name.as_char_ptr()
 }
 
 #[inline]

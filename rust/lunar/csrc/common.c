@@ -14,6 +14,7 @@
 #include <linux/rcupdate.h>
 #include <linux/sched/signal.h>
 #include <linux/seqlock.h>
+#include <linux/stop_machine.h>
 #include <linux/suspend.h>
 #include <linux/swap.h>
 
@@ -427,6 +428,52 @@ int lunar_rust_helper_shim_set_current_affinity(const struct cpumask *mask)
 }
 EXPORT_SYMBOL_GPL(lunar_rust_helper_shim_set_current_affinity);
 
+/* The Rust StopWork (src/kernel/cpu/stop.rs) holds a cpu_stop_work as six words. */
+static_assert(sizeof(struct cpu_stop_work) == 6 * sizeof(unsigned long));
+static_assert(__alignof__(struct cpu_stop_work) == __alignof__(unsigned long));
+
+int lunar_rust_helper_shim_stop_machine(int (*fn)(void *), void *data,
+					const struct cpumask *cpus)
+{
+	return stop_machine(fn, data, cpus);
+}
+EXPORT_SYMBOL_GPL(lunar_rust_helper_shim_stop_machine);
+
+int lunar_rust_helper_shim_stop_one_cpu(unsigned int cpu, int (*fn)(void *),
+					void *arg)
+{
+	return stop_one_cpu(cpu, fn, arg);
+}
+EXPORT_SYMBOL_GPL(lunar_rust_helper_shim_stop_one_cpu);
+
+bool lunar_rust_helper_shim_stop_one_cpu_nowait(unsigned int cpu,
+						int (*fn)(void *), void *arg,
+						void *work)
+{
+	return stop_one_cpu_nowait(cpu, fn, arg, work);
+}
+EXPORT_SYMBOL_GPL(lunar_rust_helper_shim_stop_one_cpu_nowait);
+
+static int stop_noop(void *arg)
+{
+	return 0;
+}
+
+int lunar_rust_helper_shim_stop_flush(unsigned int cpu)
+{
+	int ret;
+
+	cpus_read_lock();
+	/*
+	 * An online CPU's stopper runs its works in order. An offline CPU's stopper ran every
+	 * queued work before it parked, and stop_one_cpu() returns -ENOENT there.
+	 */
+	ret = stop_one_cpu(cpu, stop_noop, NULL);
+	cpus_read_unlock();
+	return ret == -ENOENT ? 0 : ret;
+}
+EXPORT_SYMBOL_GPL(lunar_rust_helper_shim_stop_flush);
+
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 18, 0)
 void lunar_rust_helper_shim_cpumask_set(unsigned int cpu, struct cpumask *mask)
 {
@@ -537,7 +584,8 @@ bool lunar_rust_helper_shim_cpufreq_next(struct cpufreq_policy *policy,
 	bool found = false;
 
 	down_read(&policy->rwsem);
-	if (!policy->freq_table)
+	/* An inactive policy's table may be freed already (driver ->exit). */
+	if (policy_is_inactive(policy) || !policy->freq_table)
 		goto out;
 	cpufreq_for_each_entry(entry, policy->freq_table) {
 		if (i++ < *index || entry->frequency == CPUFREQ_ENTRY_INVALID)
@@ -559,7 +607,7 @@ u64 lunar_rust_helper_shim_jiffies64(void)
 }
 EXPORT_SYMBOL_GPL(lunar_rust_helper_shim_jiffies64);
 
-#define LUNAR_SHIM_SCALAR(type, suffix)                                   \
+#define SHIM_SCALAR(type, suffix)                                         \
 	type lunar_rust_helper_shim_read_##suffix(const type *ptr)        \
 	{                                                                 \
 		return READ_ONCE(*ptr);                                   \
@@ -570,12 +618,12 @@ EXPORT_SYMBOL_GPL(lunar_rust_helper_shim_jiffies64);
 		WRITE_ONCE(*ptr, value);                                  \
 	}                                                                 \
 	EXPORT_SYMBOL_GPL(lunar_rust_helper_shim_write_##suffix)
-LUNAR_SHIM_SCALAR(bool, bool);
-LUNAR_SHIM_SCALAR(int, int);
-LUNAR_SHIM_SCALAR(unsigned int, uint);
-LUNAR_SHIM_SCALAR(long, long);
-LUNAR_SHIM_SCALAR(unsigned long, ulong);
-#undef LUNAR_SHIM_SCALAR
+SHIM_SCALAR(bool, bool);
+SHIM_SCALAR(int, int);
+SHIM_SCALAR(unsigned int, uint);
+SHIM_SCALAR(long, long);
+SHIM_SCALAR(unsigned long, ulong);
+#undef SHIM_SCALAR
 
 const char *lunar_rust_helper_shim_read_charp(char *const *ptr)
 {
@@ -608,3 +656,9 @@ unsigned int lunar_rust_helper_shim_raw_cpu(void)
 	return raw_smp_processor_id();
 }
 EXPORT_SYMBOL_GPL(lunar_rust_helper_shim_raw_cpu);
+
+bool lunar_rust_helper_shim_try_to_freeze(void)
+{
+	return try_to_freeze();
+}
+EXPORT_SYMBOL_GPL(lunar_rust_helper_shim_try_to_freeze);

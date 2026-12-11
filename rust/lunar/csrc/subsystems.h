@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-2.0 */
-#ifndef LUNAR_SUBSYSTEMS_H
-#define LUNAR_SUBSYSTEMS_H
+#ifndef LUNAR_RUST_LUNAR_CSRC_SUBSYSTEMS_H
+#define LUNAR_RUST_LUNAR_CSRC_SUBSYSTEMS_H
 #include <linux/cpufreq.h>
 #include <linux/notifier.h>
 #include <linux/workqueue.h>
 #include <linux/thermal.h>
 /* The elevator sysfs entry is private to block/ on both supported branches. */
-#include "../../../../block/elevator.h"
+#include <../block/elevator.h>
 #include <drm/drm_panel.h>
 
 /* Process context. Policy references cover every call and the request's lifetime. */
@@ -27,6 +27,10 @@ struct workqueue_struct *lunar_rust_helper_ordered_queue(const char *name,
 /* Work storage must remain pinned through cancel; a NULL queue means system_wq. */
 void lunar_rust_helper_delayed_init(struct delayed_work *work, work_func_t run,
 				    void (*timer)(struct timer_list *));
+/* As above with a deferrable timer: an idle CPU does not wake up for it. */
+void lunar_rust_helper_delayed_init_deferrable(
+	struct delayed_work *work, work_func_t run,
+	void (*timer)(struct timer_list *));
 bool lunar_rust_helper_delayed_queue(struct workqueue_struct *queue,
 				     struct delayed_work *work,
 				     unsigned long delay);

@@ -4,7 +4,7 @@ object = [
   {
     name = "lunar_module_blocklist",
     sources = [
-      "lunar_module_blocklist.c",
+      "module_blocklist.c",
     ],
     when = "enable",
   },

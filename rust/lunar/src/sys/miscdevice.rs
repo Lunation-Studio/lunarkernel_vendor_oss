@@ -1,20 +1,34 @@
 // SPDX-License-Identifier: GPL-2.0
-//! Small miscdevice/ioctl API shared by 6.12 and 6.18. No file-private Rust allocation.
+//! Small miscdevice/ioctl API shared by 6.12 and 6.18. A device declared with `file:` keeps a
+//! [`File`] state per open file, behind a mutex; the others keep no file-private Rust data.
 use crate::ffi::{
     c_int,
-    c_long,
-    c_ulong,
     c_void, //
 };
 use crate::{
     bindings,
     export::Argument, //
 };
+use core::ffi::CStr;
 use core::ptr;
 use kernel::{
     prelude::*,
-    str::CStr,
     uaccess::UserSlice, //
+};
+
+#[path = "miscdevice/file.rs"]
+mod file;
+
+#[doc(hidden)]
+pub use file::{
+    __file_open,
+    __file_read,
+    __file_release, //
+};
+pub use file::{
+    Fasync,
+    File,
+    ReadBuf, //
 };
 
 /// A userspace address supplied by an ioctl. It is never dereferenced as a kernel pointer.
@@ -45,13 +59,13 @@ impl UserArg {
     }
 
     /// Constructs a userspace address token from an embedded pointer field.
-    #[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+    #[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
     pub fn from_value(value: usize) -> Self {
         Self(value as *mut c_void)
     }
 
     /// Copies into kernel memory, returning the uncopied byte count and zeroing the remainder.
-    #[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+    #[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
     pub fn read_partial(self, buffer: &mut [u8]) -> usize {
         // SAFETY: the slice is writable and the uaccess helper validates the user address.
         unsafe {
@@ -60,7 +74,7 @@ impl UserArg {
     }
 
     /// Copies to userspace, returning the uncopied byte count.
-    #[cfg(CONFIG_LUNAR_RUST_BUS_IO)]
+    #[cfg(CONFIG_LUNAR_RUST_LUNAR_BUS_IO)]
     pub fn write_partial(self, buffer: &[u8]) -> usize {
         // SAFETY: the slice is readable and the uaccess helper validates the user address.
         unsafe {
@@ -151,197 +165,229 @@ unsafe impl Argument for ForeignHandler {
     }
 }
 
-/// Ioctl-only miscdevice behaviour. The callback data must be permanent and shared.
-///
-/// All files of the device share the one `&'static Self`; there is no per-file data.
-pub trait Ioctl: Sync + 'static {
-    /// Handles the native ioctl.
-    fn ioctl(&self, command: u32, arg: UserArg) -> c_long;
-
-    /// Handles open after the misc core has acquired the module reference.
-    ///
-    /// Process context; may sleep. The misc core holds its global `misc_mtx` across this call
-    /// (`misc_open` on both 6.12 and 6.18), so a slow call blocks every misc open: do not block
-    /// for long, and do not take a lock that is held around `misc_register` or
-    /// `misc_deregister`. An error fails the `open(2)` and [`Ioctl::release`] is not called for
-    /// that file, so undo here whatever this call did before it failed.
-    fn open(&self) -> Result {
-        Ok(())
-    }
-
-    /// Handles the release of a file that [`Ioctl::open`] accepted.
-    ///
-    /// Called once per such file, when its last reference goes away: the last `close(2)` of
-    /// every descriptor that `dup(2)`, `fork(2)` or descriptor passing made of it, including the
-    /// ones closed by process exit. Process context; may sleep.
-    fn release(&self) {}
-
-    /// Enables forwarding through `compat_ptr_ioctl` for layout-compatible arguments.
-    ///
-    /// Only takes effect with `CONFIG_COMPAT`; otherwise 32-bit callers do not exist.
-    const COMPAT_PTR: bool = false;
-}
-
-/// A module-local static operations table. Instantiate with miscdevice!.
-pub struct Definition<T: Ioctl> {
-    data: &'static T,
+/// A module-local miscdevice descriptor declared by [`miscdevice!`](crate::miscdevice!).
+pub struct Definition {
+    name: &'static CStr,
+    mode: crate::Perm,
     ops: bindings::file_operations,
 }
 
-// SAFETY: the table is immutable and permanent; shared callbacks require T: Sync.
-unsafe impl<T: Ioctl> Sync for Definition<T> {}
+// SAFETY: The descriptor is immutable and its operations belong to the owning module.
+unsafe impl Sync for Definition {}
 
-impl<T: Ioctl> Definition<T> {
+impl Definition {
+    /// Builds a descriptor for a static operations table.
+    ///
     /// # Safety
-    /// Owner must be the module instantiating the operations and callbacks.
+    /// `ops` must obey the VFS contracts and its owner must pin all the callbacks.
     #[doc(hidden)]
-    pub const unsafe fn new(data: &'static T, owner: *mut bindings::module) -> Self {
-        Self {
-            data,
-            ops: bindings::file_operations {
-                owner,
-                open: Some(open::<T>),
-                release: Some(release::<T>),
-                unlocked_ioctl: Some(ioctl::<T>),
-                #[cfg(CONFIG_COMPAT)]
-                compat_ioctl: if T::COMPAT_PTR {
-                    Some(bindings::compat_ptr_ioctl)
-                } else {
-                    None
-                },
-                // SAFETY: remaining C operation pointers are optional and flags are zero-valid.
+    pub const unsafe fn new(
+        name: &'static CStr,
+        mode: crate::Perm,
+        ops: bindings::file_operations,
+    ) -> Self {
+        Self { name, mode, ops }
+    }
+
+    /// Registers the device with the declared name, permissions and operations.
+    pub fn register(&'static self) -> Result<Registration> {
+        let mut device = KBox::new(
+            bindings::miscdevice {
+                minor: 255,
+                name: self.name.as_ptr().cast(),
+                fops: &self.ops,
+                mode: self.mode.mode(),
+                // SAFETY: the remaining fields are optional or initialized by misc_register.
                 ..unsafe { core::mem::zeroed() }
-            },
-        }
-    }
-
-    /// Registers a misc device; the static name and operations outlive existing open files.
-    pub fn register(&'static self, name: &'static CStr) -> Result<Registration<T>> {
-        self.register_inner(name, 0)
-    }
-
-    /// Registers a misc device with explicit devnode permissions (0 leaves the default).
-    pub fn register_mode(&'static self, name: &'static CStr, mode: u16) -> Result<Registration<T>> {
-        self.register_inner(name, mode)
-    }
-
-    fn register_inner(&'static self, name: &'static CStr, mode: u16) -> Result<Registration<T>> {
-        let mut data = KBox::new(
-            DeviceData {
-                device: bindings::miscdevice {
-                    minor: 255,
-                    name: name.as_char_ptr(),
-                    fops: &self.ops,
-                    mode,
-                    // SAFETY: all omitted miscdevice fields are initialized by misc_register or optional.
-                    ..unsafe { core::mem::zeroed() }
-                },
-                data: self.data,
             },
             GFP_KERNEL,
         )?;
-        // SAFETY: KBox keeps the device address stable; data/name/ops are permanent.
-        kernel::error::to_result(unsafe { bindings::misc_register(&mut data.device) })?;
-        Ok(Registration { data })
+        // SAFETY: the box keeps the address stable, and name and operations are permanent.
+        kernel::error::to_result(unsafe { bindings::misc_register(&mut *device) })?;
+        Ok(Registration { device })
     }
 }
 
-#[repr(C)]
-struct DeviceData<T: Ioctl> {
-    device: bindings::miscdevice,
-    data: &'static T,
+/// Removes the device on drop. Open files retain the module's static operations table.
+pub struct Registration {
+    device: KBox<bindings::miscdevice>,
 }
 
-/// Removes the node on drop. Existing files retain static callbacks and static data.
-pub struct Registration<T: Ioctl> {
-    data: KBox<DeviceData<T>>,
-}
+// SAFETY: the ownership can move while the box and all published addresses stay fixed.
+unsafe impl Send for Registration {}
 
-// SAFETY: registration ownership may move; the KBox and all published addresses stay fixed.
-unsafe impl<T: Ioctl> Send for Registration<T> {}
+// SAFETY: shared access exposes no mutating operation, and misc core serializes its state.
+unsafe impl Sync for Registration {}
 
-// SAFETY: no public operation mutates the registration; misc core serializes its own state.
-unsafe impl<T: Ioctl> Sync for Registration<T> {}
-
-impl<T: Ioctl> Drop for Registration<T> {
+impl Drop for Registration {
     fn drop(&mut self) {
-        // SAFETY: registration succeeded and this is its unique teardown. Open files use no box data.
-        unsafe { bindings::misc_deregister(&mut self.data.device) };
+        // SAFETY: this is the unique owner of the device, and open files retain no box data.
+        unsafe { bindings::misc_deregister(&mut *self.device) };
     }
 }
 
-unsafe extern "C" fn open<T: Ioctl>(_: *mut bindings::inode, file: *mut bindings::file) -> c_int {
-    // SAFETY: misc_open retains the registered device and initializes private_data to its
-    // address. device is first in DeviceData; copy the permanent T reference before calling
-    // T::open, so that every file this table sees from now on holds a `&'static T`.
-    let data = unsafe {
-        let data = (*file).private_data.cast::<DeviceData<T>>();
-        (*file).private_data = ((*data).data as *const T).cast_mut().cast();
-        (*data).data
-    };
-    match data.open() {
-        Ok(()) => 0,
-        Err(error) => error.to_errno(),
-    }
-}
-
-unsafe extern "C" fn release<T: Ioctl>(
-    _: *mut bindings::inode,
-    file: *mut bindings::file,
-) -> c_int {
-    // SAFETY: the VFS calls release once, for a live file whose open succeeded, and open stored
-    // the permanent T in private_data before it could succeed. file_operations.owner retains
-    // the module text and data.
-    let data = unsafe { &*(*file).private_data.cast::<T>() };
-    data.release();
-    0
-}
-
-unsafe extern "C" fn ioctl<T: Ioctl>(file: *mut bindings::file, cmd: u32, arg: c_ulong) -> c_long {
-    // SAFETY: the VFS calls unlocked_ioctl only with a live file whose open succeeded, and open
-    // stored the permanent T in private_data before it could succeed. file_operations.owner
-    // retains the module text and data.
-    let data = unsafe { &*(*file).private_data.cast::<T>() };
-    data.ioctl(cmd, UserArg(arg as *mut c_void))
-}
-
-/// Declares a module-local miscdevice table with the correct THIS_MODULE owner.
+#[doc(hidden)]
 #[macro_export]
 #[allow_internal_unsafe]
-macro_rules! miscdevice {
-    (static $name:ident: $ty:ty = $data:expr;) => {
-        static $name: $crate::miscdevice::Definition<$ty> = {
-            // SAFETY: macro is instantiated in the module owning both callbacks and data.
-            unsafe { $crate::miscdevice::Definition::new($data, crate::THIS_MODULE.as_ptr()) }
+macro_rules! __miscdevice {
+    ($({ attrs: $attrs:tt, vis: [$vis:vis,], name: $name:ident,
+         device: $device:literal, perm: $mode:literal, file: $file:tt, open: $open:tt,
+         release: $release:tt, read: $read:tt, write: $write:tt, poll: $poll:tt, ioctl: $ioctl:tt,
+         fasync: $fasync:tt, compat_ptr: ($compat:literal), },)*) => {
+        $($crate::__miscdevice!(@device $attrs [$vis,] $name $device $mode
+            $file $open $release $read $write $poll $ioctl $fasync $compat);)*
+    };
+    (@device [$($attrs:tt)*] [$vis:vis,] $name:ident $device:literal $mode:literal
+        [$($file:ty)?] [$($open:path)?] [$($release:path)?] [$($read:path)?] [$($write:path)?]
+        [$($poll:path)?] [$($ioctl:path)?] [$($fasync:path)?] $compat:literal) => {
+        $($attrs)*
+        /// Declared miscdevice and its registration method.
+        $vis static $name: $crate::miscdevice::Definition = {
+            unsafe extern "C" fn lunar_open(
+                inode: *mut $crate::bindings::inode, file: *mut $crate::bindings::file,
+            ) -> $crate::ffi::c_int {
+                // SAFETY: misc core supplied a live file. It starts with private_data pointing
+                // at the miscdevice, which need not outlive the file. Discard that pointer.
+                unsafe { (*file).private_data = ::core::ptr::null_mut() };
+                let _ = inode;
+                $crate::__miscdevice!(@open [$($file)?] inode file $($open)?)
+            }
+            unsafe extern "C" fn lunar_release(
+                _: *mut $crate::bindings::inode, file: *mut $crate::bindings::file,
+            ) -> $crate::ffi::c_int {
+                let _ = file;
+                $(
+                    // A static: a const would give each use its own temporary list.
+                    let list: &'static $crate::miscdevice::Fasync = &$fasync;
+                    // SAFETY: the VFS releases a live file of this device once, after its last
+                    // operation; as C fasync_helper(-1, file, 0, &list), this takes it off the
+                    // list.
+                    let _ = unsafe { $crate::miscdevice::Fasync::__change(list, -1, file, 0) };
+                )?
+                $(let callback: fn() = $release; callback();)?
+                // SAFETY: as above; open stored the state of this type, or nothing on failure.
+                $(unsafe { $crate::miscdevice::__file_release::<$file>(file) };)?
+                0
+            }
+            $(unsafe extern "C" fn lunar_fasync(
+                fd: $crate::ffi::c_int, file: *mut $crate::bindings::file, on: $crate::ffi::c_int,
+            ) -> $crate::ffi::c_int {
+                let list: &'static $crate::miscdevice::Fasync = &$fasync;
+                // SAFETY: the VFS calls fasync for a live open file of this device.
+                unsafe { $crate::miscdevice::Fasync::__change(list, fd, file, on) }
+            })?
+            $(unsafe extern "C" fn lunar_file_read(
+                file: *mut $crate::bindings::file, buf: *mut $crate::ffi::c_char, len: usize,
+                pos: *mut $crate::bindings::loff_t,
+            ) -> isize {
+                // SAFETY: the VFS reads a live file that open gave a state of this type.
+                unsafe { $crate::miscdevice::__file_read::<$file>(file, buf, len, pos) }
+            })?
+            $(unsafe extern "C" fn lunar_ioctl(
+                _: *mut $crate::bindings::file, cmd: u32, arg: $crate::ffi::c_ulong,
+            ) -> $crate::ffi::c_long {
+                let callback: fn(u32, $crate::miscdevice::UserArg) ->
+                    ::kernel::prelude::Result<$crate::ffi::c_long> = $ioctl;
+                match callback(cmd, $crate::miscdevice::UserArg::from_address(arg as *mut $crate::ffi::c_void)) {
+                    Ok(value) => value,
+                    Err(error) => error.to_errno() as $crate::ffi::c_long,
+                }
+            })?
+            // SAFETY: the VFS fields accept zero or NULL and every operation carries the ABI
+            // of its slot. The owner is the module containing the generated operations.
+            unsafe {
+                $crate::miscdevice::Definition::new($crate::__c_str!($device), $crate::Perm::octal($mode),
+                    $crate::bindings::file_operations {
+                        owner: crate::THIS_MODULE.as_ptr(),
+                        open: Some(lunar_open),
+                        release: Some(lunar_release),
+                        read: $crate::__miscdevice!(@read [$($file)?] $($read)?),
+                        write: $crate::__miscdevice!(@write $($write)?),
+                        poll: $crate::__miscdevice!(@poll $($poll)?),
+                        unlocked_ioctl: $crate::__miscdevice!(@ioctl lunar_ioctl $($ioctl)?),
+                        fasync: $crate::__miscdevice!(@fasync $($fasync)?),
+                        #[cfg(CONFIG_COMPAT)]
+                        compat_ioctl: if $compat { Some($crate::bindings::compat_ptr_ioctl) } else { None },
+                        ..::core::mem::zeroed()
+                    })
+            }
         };
     };
+    (@open [] $inode:ident $file:ident) => { 0 };
+    (@open [] $inode:ident $file:ident $callback:path) => {{
+        let callback: fn() -> ::kernel::prelude::Result = $callback;
+        match callback() { Ok(()) => 0, Err(error) => error.to_errno() }
+    }};
+    (@open [$ty:ty] $inode:ident $file:ident) => {{
+        // SAFETY: the VFS opens a live file, whose private_data is NULL until here.
+        unsafe {
+            $crate::miscdevice::__file_open::<$ty>($inode, $file, ::kernel::static_lock_class!())
+        }
+    }};
+    (@ioctl $entry:ident) => { None };
+    (@ioctl $entry:ident $callback:path) => { Some($entry) };
+    (@read []) => { None };
+    (@read [$ty:ty]) => { Some(lunar_file_read) };
+    (@read [] $callback:path) => {{
+        let callback: extern "C" fn(*mut $crate::bindings::file, *mut $crate::ffi::c_char,
+            usize, *mut $crate::bindings::loff_t) -> isize = $callback;
+        Some(callback)
+    }};
+    (@write) => { None };
+    (@write $callback:path) => {{
+        let callback: extern "C" fn(*mut $crate::bindings::file, *const $crate::ffi::c_char,
+            usize, *mut $crate::bindings::loff_t) -> isize = $callback;
+        Some(callback)
+    }};
+    (@poll) => { None };
+    (@poll $callback:path) => {{
+        let callback: extern "C" fn(*mut $crate::bindings::file,
+            *mut $crate::bindings::poll_table_struct) -> u32 = $callback;
+        Some(callback)
+    }};
+    (@fasync) => { None };
+    (@fasync $list:path) => { Some(lunar_fasync) };
 }
 
-/// Defines a safe userspace handler and its checked int(void *) C entry trampoline.
+/// The backend of [`#[lunar::ioctl_handler]`](crate::ioctl_handler): a safe userspace handler
+/// and its checked int(void *) C entry trampoline; `fn HANDLER as entry(arg)` also exposes the
+/// trampoline as `entry` for direct calls.
+#[doc(hidden)]
 #[macro_export]
 #[allow_internal_unsafe]
-macro_rules! ioctl_handler {
-    ($(#[$meta:meta])* $vis:vis fn $name:ident($arg:ident) => $handler:path;) => {
-        $crate::ioctl_handler! { $(#[$meta])* $vis fn $name($arg) {
+macro_rules! __ioctl_handler {
+    ($(#[$meta:meta])* $vis:vis fn $name:ident $(as $entry:ident)? ($arg:ident) => $handler:path;) => {
+        $crate::__ioctl_handler! { $(#[$meta])* $vis fn $name $(as $entry)? ($arg) {
             const _: fn($crate::miscdevice::UserArg) -> i32 = $handler;
             $handler($arg)
         } }
     };
+    ($(#[$meta:meta])* $vis:vis fn $name:ident as $entry:ident($arg:ident) $body:block) => {
+        $crate::__ioctl_handler! { @define [$(#[$meta])*] $vis static $name = $name; $entry($arg) $body }
+    };
     ($(#[$meta:meta])* $vis:vis fn $name:ident($arg:ident) $body:block) => {
         $(#[$meta])*
         $vis static $name: $crate::miscdevice::Handler = {
+            $crate::__ioctl_handler! { @define [] const HANDLER = $name; bridge($arg) $body }
+            HANDLER
+        };
+    };
+    (@define [$(#[$meta:meta])*] $vis:vis $kind:ident $handler:ident = $name:ident; $entry:ident($arg:ident) $body:block) => {
+        $(#[$meta])*
+        #[export_name = concat!("lunar_callback.perf_ioctl.", module_path!(), "::", stringify!($name))]
+        $vis unsafe extern "C" fn $entry(raw: *mut $crate::ffi::c_void) -> i32 {
             fn callback($arg: $crate::miscdevice::UserArg) -> i32 $body
-            #[export_name = concat!("lunar_callback.perf_ioctl.", module_path!(), "::", stringify!($name))]
-            unsafe extern "C" fn bridge(raw: *mut $crate::ffi::c_void) -> i32 {
-                callback($crate::miscdevice::UserArg::from_address(raw))
-            }
+            callback($crate::miscdevice::UserArg::from_address(raw))
+        }
+        $(#[$meta])*
+        $vis $kind $handler: $crate::miscdevice::Handler = {
             #[used]
             #[link_section = ".rodata..lunar_kcfi"]
             static KCFI: $crate::hooks::NamedKcfiRecord<unsafe extern "C" fn(*mut $crate::ffi::c_void) -> i32> =
-                $crate::hooks::NamedKcfiRecord { function: bridge, caller: &b"lunar_rust_helper_perf_ioctl_type\0"[0], name: &concat!("lunar_callback.perf_ioctl.", module_path!(), "::", stringify!($name), "\0").as_bytes()[0] };
+                $crate::hooks::NamedKcfiRecord { function: $entry, caller: &b"lunar_rust_helper_perf_ioctl_type\0"[0], name: &concat!("lunar_callback.perf_ioctl.", module_path!(), "::", stringify!($name), "\0").as_bytes()[0] };
             // SAFETY: bridge is the audited C entry in this module; the registration owner
             // unregisters and drains readers before releasing its module lifetime.
-            unsafe { $crate::miscdevice::Handler::new(bridge) }
+            unsafe { $crate::miscdevice::Handler::new($entry) }
         };
     };
 }
@@ -445,20 +491,23 @@ impl<const N: usize> Registry<N> {
     }
 }
 
-/// Instantiates module-owned registrations with a foreign ioctl registry.
-///
-/// # Safety
-///
-/// The specified C symbols must match the declared signatures. The registry must drain
-/// readers on unregister, and the caller must own each registered command until drop.
+#[doc(hidden)]
 #[macro_export]
 #[allow_internal_unsafe]
-macro_rules! ioctl_registrations {
-    (unsafe; $vis:vis struct $name:ident; register: $register:ident; unregister: $unregister:ident;) => {
+macro_rules! __ioctl_registrations {
+    ($({ attrs: $attrs:tt, vis: [$vis:vis,], name: $name:ident,
+         unsafe: (true), register: $register:ident, unregister: $unregister:ident, },)*) => {
+        $($crate::__ioctl_registrations!(@define $attrs [$vis,] $name $register $unregister);)*
+    };
+    (@define [$($attrs:tt)*] [$vis:vis,] $name:ident $register:ident $unregister:ident) => {
+        $($attrs)*
+        /// Owns the ioctl commands registered by this module.
         $vis struct $name<const N: usize> {
             commands: [u32; N],
         }
+        $($attrs)*
         impl<const N: usize> $name<N> {
+            /// Registers the fixed command list and returns its ownership guard.
             $vis fn new(handlers: [(u32, $crate::miscdevice::Handler); N]) -> Self {
                 extern "C" {
                     fn $register(
@@ -478,6 +527,7 @@ macro_rules! ioctl_registrations {
                 }
             }
         }
+        $($attrs)*
         impl<const N: usize> Drop for $name<N> {
             fn drop(&mut self) {
                 extern "C" {
@@ -492,8 +542,5 @@ macro_rules! ioctl_registrations {
                 }
             }
         }
-    };
-    ($($rest:tt)*) => {
-        compile_error!("ioctl_registrations! requires an unsafe declaration with C register and unregister symbols");
     };
 }

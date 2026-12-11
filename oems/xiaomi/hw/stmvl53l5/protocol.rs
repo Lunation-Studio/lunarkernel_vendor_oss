@@ -16,88 +16,15 @@ pub(crate) const REV_L5: u8 = 2;
 pub(crate) const REV_L8: u8 = 0x0c;
 pub(crate) const DEVICE_ID: u8 = 0xf0;
 
+const _: () = {
+    assert!(size_of::<Patch>() == 160);
+    assert!(offset_of!(Patch, patch_offset) == 20 && offset_of!(Patch, tcpm) == 32);
+    assert!(offset_of!(Patch, checksum_enable) == 96 && offset_of!(Patch, code) == 112);
+};
+
 pub(crate) struct Chunk {
     pub(crate) reg: u32,
     pub(crate) bytes: Range<usize>,
-}
-
-pub(crate) fn chunks(index: u16, count: u32) -> impl Iterator<Item = Chunk> {
-    let chunks = count.div_ceil(CHUNK) as u16;
-    (0..u32::from(chunks)).map(move |chunk| {
-        let offset = (chunk * CHUNK) as u16;
-        let len = (count - chunk * CHUNK).min(CHUNK) as usize;
-        let start = usize::from(offset);
-        Chunk {
-            reg: u32::from(index) + u32::from(offset),
-            bytes: start..start + len,
-        }
-    })
-}
-
-pub(crate) fn address(index: u16, reg: u32, spi_read: Option<bool>) -> [u8; 2] {
-    let high = (reg >> 8) as u8;
-    let high = match spi_read {
-        Some(true) => high & 0x7f,
-        Some(false) => high | 0x80,
-        None => high,
-    };
-    [high, index as u8]
-}
-
-pub(crate) fn spi_speed(revision: u8, loading: bool, selected: u32, maximum: u32) -> u32 {
-    if !loading && revision == REV_L8 {
-        selected
-    } else {
-        maximum
-    }
-}
-
-pub(crate) fn last_status(statuses: impl Iterator<Item = i32>) -> i32 {
-    i32::from(statuses.fold(0, |_, status| status as u16))
-}
-
-pub(crate) fn i2c_status(result: i32, expected: i32) -> i32 {
-    if result == expected {
-        0
-    } else {
-        -93
-    }
-}
-
-pub(crate) fn expired(start: u32, now: u32, timeout: u32) -> bool {
-    now.wrapping_sub(start) > timeout
-}
-
-pub(crate) fn word(bytes: &[u8], offset: usize) -> Option<u32> {
-    let end = offset.checked_add(4)?;
-    Some(u32::from_le_bytes(bytes.get(offset..end)?.try_into().ok()?))
-}
-
-pub(crate) fn outer_version(bytes: &[u8]) -> Option<[i32; 4]> {
-    if bytes.len() < 24 {
-        return None;
-    }
-    Some([
-        word(bytes, 0)? as i32,
-        word(bytes, 4)? as i32,
-        word(bytes, 8)? as i32,
-        word(bytes, 12)? as i32,
-    ])
-}
-
-pub(crate) fn payload(bytes: &[u8]) -> Option<&[u8]> {
-    let start = word(bytes, 16)? as usize;
-    let end = start.checked_add(word(bytes, 20)? as usize)?;
-    bytes.get(start..end)
-}
-
-pub(crate) fn section(len: usize, offset: u32, count: u32) -> Option<Range<usize>> {
-    if count == 0 {
-        return Some(0..0);
-    }
-    let start = offset as usize;
-    let end = start.checked_add(count as usize)?;
-    (end <= len).then_some(start..end)
 }
 
 #[repr(C)]
@@ -123,12 +50,6 @@ pub(crate) struct Patch {
     pub(crate) code: Block,
     unused_tail: [u32; 8],
 }
-
-const _: () = {
-    assert!(size_of::<Patch>() == 160);
-    assert!(offset_of!(Patch, patch_offset) == 20 && offset_of!(Patch, tcpm) == 32);
-    assert!(offset_of!(Patch, checksum_enable) == 96 && offset_of!(Patch, code) == 112);
-};
 
 impl Patch {
     pub(crate) fn parse(bytes: &[u8]) -> Option<Self> {
@@ -212,6 +133,85 @@ impl Tcpm {
         self.remaining = self.remaining.wrapping_sub(self.done);
         false
     }
+}
+
+pub(crate) fn chunks(index: u16, count: u32) -> impl Iterator<Item = Chunk> {
+    let chunks = count.div_ceil(CHUNK) as u16;
+    (0..u32::from(chunks)).map(move |chunk| {
+        let offset = (chunk * CHUNK) as u16;
+        let len = (count - chunk * CHUNK).min(CHUNK) as usize;
+        let start = usize::from(offset);
+        Chunk {
+            reg: u32::from(index) + u32::from(offset),
+            bytes: start..start + len,
+        }
+    })
+}
+
+pub(crate) fn address(index: u16, reg: u32, spi_read: Option<bool>) -> [u8; 2] {
+    let high = (reg >> 8) as u8;
+    let high = match spi_read {
+        Some(true) => high & 0x7f,
+        Some(false) => high | 0x80,
+        None => high,
+    };
+    [high, index as u8]
+}
+
+pub(crate) fn spi_speed(revision: u8, loading: bool, selected: u32, maximum: u32) -> u32 {
+    if !loading && revision == REV_L8 {
+        selected
+    } else {
+        maximum
+    }
+}
+
+pub(crate) fn last_status(statuses: impl Iterator<Item = i32>) -> i32 {
+    i32::from(statuses.fold(0, |_, status| status as u16))
+}
+
+pub(crate) fn i2c_status(result: i32, expected: i32) -> i32 {
+    if result == expected {
+        0
+    } else {
+        -93
+    }
+}
+
+pub(crate) fn expired(start: u32, now: u32, timeout: u32) -> bool {
+    now.wrapping_sub(start) > timeout
+}
+
+pub(crate) fn word(bytes: &[u8], offset: usize) -> Option<u32> {
+    let end = offset.checked_add(4)?;
+    Some(u32::from_le_bytes(bytes.get(offset..end)?.try_into().ok()?))
+}
+
+pub(crate) fn outer_version(bytes: &[u8]) -> Option<[i32; 4]> {
+    if bytes.len() < 24 {
+        return None;
+    }
+    Some([
+        word(bytes, 0)? as i32,
+        word(bytes, 4)? as i32,
+        word(bytes, 8)? as i32,
+        word(bytes, 12)? as i32,
+    ])
+}
+
+pub(crate) fn payload(bytes: &[u8]) -> Option<&[u8]> {
+    let start = word(bytes, 16)? as usize;
+    let end = start.checked_add(word(bytes, 20)? as usize)?;
+    bytes.get(start..end)
+}
+
+pub(crate) fn section(len: usize, offset: u32, count: u32) -> Option<Range<usize>> {
+    if count == 0 {
+        return Some(0..0);
+    }
+    let start = offset as usize;
+    let end = start.checked_add(count as usize)?;
+    (end <= len).then_some(start..end)
 }
 
 #[cfg(test)]

@@ -1,0 +1,4 @@
+title = "Platform tests"
+description = """
+Test fixtures for the SoC platform features under platform/. Only test profiles use them.
+"""

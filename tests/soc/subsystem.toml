@@ -1,4 +1,0 @@
-description = """
-Test fixtures for the SoC drivers under drivers/soc/. Only test profiles use them.
-"""
-title = "SoC driver tests"

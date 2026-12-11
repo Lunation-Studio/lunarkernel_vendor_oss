@@ -1,0 +1,16 @@
+object = [
+  {
+    name = "panel_event_notifier",
+    sources = [
+      "panel_event_notifier.c",
+    ],
+    when = "enable",
+  },
+  {
+    name = "lunar_test_panel_proprietary",
+    sources = [
+      "test_panel_proprietary.c",
+    ],
+    when = "enable",
+  },
+]

@@ -10,16 +10,16 @@
 use crate::bindings;
 use crate::ffi::c_void;
 use crate::module_param::Scalar;
+use crate::str::{
+    CStr,
+    CString, //
+};
 use core::cell::UnsafeCell;
 use core::fmt;
 use core::marker::PhantomData;
 use core::sync::atomic::AtomicBool;
 use core::sync::atomic::Ordering;
 use kernel::prelude::*;
-use kernel::str::{
-    CStr,
-    CString, //
-};
 
 /// Applies `proc_dointvec_minmax` to a copy of a C entry, capped to `max_bytes`.
 ///
@@ -138,7 +138,7 @@ pub use request::{
 #[repr(transparent)]
 pub struct Entry(bindings::ctl_table);
 
-// SAFETY: C leaves the entries immutable. Constructors ensure that their handler and the
+// SAFETY: C leaves the entries immutable. Each entry's handler and the
 // pointed-to storage support the sysctl core's concurrent accesses.
 unsafe impl Sync for Entry {}
 
@@ -159,17 +159,17 @@ impl Entry {
         name: &'static CStr,
         data: *mut c_void,
         bytes: usize,
-        mode: u16,
+        mode: crate::Perm,
         handler: ProcHandler,
         min: *mut c_void,
         max: *mut c_void,
     ) -> Self {
         assert!(bytes <= i32::MAX as usize);
         Self(bindings::ctl_table {
-            procname: crate::compat::sysctl_name(name),
+            procname: name.as_ptr().cast(),
             data,
             maxlen: bytes as i32,
-            mode,
+            mode: mode.mode(),
             proc_handler: handler,
             poll: core::ptr::null_mut(),
             extra1: min,
@@ -180,7 +180,7 @@ impl Entry {
     const fn scalar<T: Scalar>(
         name: &'static CStr,
         value: &'static Value<T>,
-        mode: u16,
+        mode: crate::Perm,
         handler: ProcHandler,
         min: *mut c_void,
         max: *mut c_void,
@@ -197,27 +197,29 @@ impl Entry {
     }
 
     /// An unsigned int parsed by proc_douintvec_minmax.
+    #[doc(hidden)]
     #[cfg_attr(lunar_sysctl_inline, inline)]
-    pub const fn uint(
+    pub const fn __uint(
         name: &'static CStr,
         value: &'static Value<u32>,
-        mode: u16,
-        min: Bound<u32>,
-        max: Bound<u32>,
+        mode: crate::Perm,
+        min: Option<Bound<u32>>,
+        max: Option<Bound<u32>>,
     ) -> Self {
         Self::scalar(
             name,
             value,
             mode,
             Some(bindings::proc_douintvec_minmax),
-            min.as_ptr(),
-            max.as_ptr(),
+            Bound::optional(min),
+            Bound::optional(max),
         )
     }
 
     /// An int parsed by proc_dointvec, without range constraints.
+    #[doc(hidden)]
     #[inline]
-    pub const fn int(name: &'static CStr, value: &'static Value<i32>, mode: u16) -> Self {
+    pub const fn __int(name: &'static CStr, value: &'static Value<i32>, mode: crate::Perm) -> Self {
         Self::scalar(
             name,
             value,
@@ -229,29 +231,31 @@ impl Entry {
     }
 
     /// An int parsed by proc_dointvec_minmax.
+    #[doc(hidden)]
     #[cfg_attr(lunar_sysctl_inline, inline)]
-    pub const fn int_minmax(
+    pub const fn __int_minmax(
         name: &'static CStr,
         value: &'static Value<i32>,
-        mode: u16,
-        min: Bound<i32>,
-        max: Bound<i32>,
+        mode: crate::Perm,
+        min: Option<Bound<i32>>,
+        max: Option<Bound<i32>>,
     ) -> Self {
         Self::scalar(
             name,
             value,
             mode,
             Some(bindings::proc_dointvec_minmax),
-            min.as_ptr(),
-            max.as_ptr(),
+            Bound::optional(min),
+            Bound::optional(max),
         )
     }
 
     /// An int array parsed by the kernel's vector handler, with optional bounds.
-    pub const fn int_array<const N: usize>(
+    #[doc(hidden)]
+    pub const fn __int_array<const N: usize>(
         name: &'static CStr,
         value: &'static Array<i32, N>,
-        mode: u16,
+        mode: crate::Perm,
         min: Option<Bound<i32>>,
         max: Option<Bound<i32>>,
     ) -> Self {
@@ -268,10 +272,11 @@ impl Entry {
 
     /// A u32 array. Writes replace the entire array with N whitespace-separated decimal
     /// values at offset zero. The kernel's stock unsigned-int handler only accepts scalars.
-    pub const fn uint_array<const N: usize>(
+    #[doc(hidden)]
+    pub const fn __uint_array<const N: usize>(
         name: &'static CStr,
         value: &'static Array<u32, N>,
-        mode: u16,
+        mode: crate::Perm,
         min: Option<Bound<u32>>,
         max: Option<Bound<u32>>,
     ) -> Self {
@@ -287,10 +292,11 @@ impl Entry {
     }
 
     /// A byte string parsed by `proc_dostring`, with capacity N including the final NUL.
-    pub const fn string<const N: usize>(
+    #[doc(hidden)]
+    pub const fn __string<const N: usize>(
         name: &'static CStr,
         value: &'static StringValue<N>,
-        mode: u16,
+        mode: crate::Perm,
     ) -> Self {
         Self::with_data(
             name,
@@ -304,20 +310,21 @@ impl Entry {
     }
 
     /// An unsigned int whose handler is safe Rust code. Its C trampoline has proc_handler ABI.
-    pub const fn custom_uint<H: UintHandler>(
+    #[doc(hidden)]
+    pub const fn __custom_uint<H: UintHandler>(
         name: &'static CStr,
         value: &'static Value<u32>,
-        mode: u16,
-        min: Bound<u32>,
-        max: Bound<u32>,
+        mode: crate::Perm,
+        min: Option<Bound<u32>>,
+        max: Option<Bound<u32>>,
     ) -> Self {
         Self::scalar(
             name,
             value,
             mode,
             Some(handle::<H>),
-            min.as_ptr(),
-            max.as_ptr(),
+            Bound::optional(min),
+            Bound::optional(max),
         )
     }
 }
@@ -349,7 +356,7 @@ impl UintRequest<'_> {
     /// Shared scalar storage associated with this entry.
     #[inline]
     pub fn data(&self) -> &Value<u32> {
-        // SAFETY: custom_uint establishes initialized u32 Value storage for this callback.
+        // SAFETY: the declaration establishes initialized u32 Value storage for this callback.
         unsafe { Value::from_raw((*self.table).data.cast()) }
     }
 
@@ -518,7 +525,7 @@ impl<const N: usize> Table<N> {
         // SAFETY: Entry is transparent over bindgen ctl_table. Every pointer is static, N
         // is the exact array length, and the atomic guard prevents duplicate registrations.
         let header = unsafe {
-            crate::compat::register_sysctl(path.as_char_ptr(), self.entries.as_ptr().cast(), N)
+            crate::compat::register_sysctl(path.as_ptr().cast(), self.entries.as_ptr().cast(), N)
         };
         if header.is_null() {
             self.registered.store(false, Ordering::Release);
@@ -593,6 +600,24 @@ impl<T, const N: usize> Array<T, N> {
     }
 }
 
+impl<T: Scalar, const N: usize> Array<T, N> {
+    /// Samples each entry independently. Concurrent writes may produce a mixed snapshot.
+    pub fn get(&self) -> [T; N] {
+        let values = self.0.get().cast::<T>();
+        // SAFETY: the cell owns N initialized shared-access scalars.
+        core::array::from_fn(|index| unsafe { T::read(values.add(index)) })
+    }
+
+    /// Stores each entry independently, with no serialization against concurrent writes.
+    pub fn set(&self, array: [T; N]) {
+        let values = self.0.get().cast::<T>();
+        for (index, value) in array.into_iter().enumerate() {
+            // SAFETY: the cell owns the N initialized shared-access scalars being written.
+            unsafe { T::write(values.add(index), value) };
+        }
+    }
+}
+
 /// Fixed-size storage for a NUL-terminated string parsed by `proc_dostring`.
 pub struct StringValue<const N: usize>(UnsafeCell<[u8; N]>);
 
@@ -605,4 +630,115 @@ impl<const N: usize> StringValue<N> {
         assert!(N > 0 && value[N - 1] == 0);
         Self(UnsafeCell::new(value))
     }
+
+    /// Samples the NUL-terminated buffer byte by byte.
+    pub fn get(&self) -> [u8; N] {
+        let bytes = self.0.get().cast::<u8>();
+        // SAFETY: the cell owns N initialized bytes and the C handler permits shared access.
+        core::array::from_fn(|index| unsafe {
+            crate::sync::read_once::read_u8::<0>(bytes.add(index))
+        })
+    }
+
+    /// Writes a buffer whose last byte is NUL, preserving the final sentinel during updates.
+    pub fn set(&self, value: [u8; N]) {
+        assert!(value[N - 1] == 0);
+        let bytes = self.0.get().cast::<u8>();
+        for (index, byte) in value.into_iter().take(N - 1).enumerate() {
+            // SAFETY: the cell owns initialized storage for each shared byte being written.
+            unsafe { crate::sync::read_once::write_u8(bytes.add(index), byte) };
+        }
+    }
+}
+
+#[doc(hidden)]
+#[macro_export]
+#[allow_internal_unsafe]
+macro_rules! __sysctl {
+    ($({ attrs: [$($attrs:tt)*], vis: [$vis:vis,], name: $table:ident, path: $path:tt,
+         entries: [$(
+            { name: $name:ident, file: $file:literal, kind: $kind:ident, size: $size:tt,
+              default: ($default:expr), data: $data:tt, perm: $mode:literal, min: $min:tt, max: $max:tt,
+              handler: $handler:tt, },
+         )*], },)*) => {
+        $($crate::__sysctl!(@table [$($attrs)*] [$vis,] $table $path
+            [$(($name $file $kind $size ($default) $data $mode $min $max $handler))*]);)*
+    };
+    (@table [$($attrs:tt)*] [$vis:vis,] $table:ident $path:tt
+      [$(($name:ident $file:literal $kind:ident $size:tt ($default:expr) $data:tt $mode:literal
+          $min:tt $max:tt $handler:tt))*]) => {
+        $($attrs)*
+        /// Named storage references for a declared sysctl table.
+        #[allow(non_camel_case_types, reason = "the descriptor shares its static's name")]
+        $vis struct $table {
+            $(#[doc = concat!("Storage for the `", $file, "` entry.")]
+            $vis $name: &'static $crate::__sysctl!(@type $kind $size),)*
+        }
+        $($attrs)*
+        /// Accessors and registration for the declared sysctl table.
+        $vis static $table: $table = $table {
+            $($name: $crate::__sysctl!(@storage $data ($crate::__sysctl!(@type $kind $size)) ($default)),)*
+        };
+        $($attrs)*
+        impl $table {
+            /// Registers the table at the declared path and returns its owner.
+            $vis fn register(&'static self) -> ::kernel::prelude::Result<
+                $crate::sysctl::Registration<{ <[&str]>::len(&[$($file),*]) }>,
+            > {
+                static __LUNAR_ENTRIES: $crate::sysctl::Table<{ <[&str]>::len(&[$($file),*]) }> =
+                    $crate::sysctl::Table::new([
+                        $($crate::__sysctl!(@entry $kind $file ($table.$name)
+                            ($crate::Perm::octal($mode)) $min $max $handler),)*
+                    ]);
+                $crate::__sysctl!(@register __LUNAR_ENTRIES $path)
+            }
+        }
+    };
+    (@storage [] ($ty:ty) ($default:expr)) => {{
+        static VALUE: $ty = <$ty>::new($default);
+        &VALUE
+    }};
+    (@storage [$data:expr] ($ty:ty) ($default:expr)) => { $data };
+    (@register $table:ident [$path:literal]) => { $table.register($crate::__c_str!($path)) };
+    (@register $table:ident [$subsystem:literal $feature:literal]) => {
+        $table.register_lunar($crate::__c_str!($subsystem), $crate::__c_str!($feature))
+    };
+    (@type uint []) => { $crate::sysctl::Value<u32> };
+    (@type int []) => { $crate::sysctl::Value<i32> };
+    (@type uint_array [$size:expr]) => { $crate::sysctl::Array<u32, { $size }> };
+    (@type int_array [$size:expr]) => { $crate::sysctl::Array<i32, { $size }> };
+    (@type string [$size:expr]) => { $crate::sysctl::StringValue<{ $size }> };
+    (@bound $ty:ty []) => { None };
+    (@bound $ty:ty [shared $bound:ident]) => { Some($crate::sysctl::Bound::$bound) };
+    (@bound $ty:ty [address ($value:expr)]) => { Some($crate::sysctl::Bound::Value($value)) };
+    (@bound $ty:ty [value ($value:expr)]) => {{
+        static BOUND: $ty = $value;
+        Some($crate::sysctl::Bound::Value(&BOUND))
+    }};
+    (@entry uint $file:literal ($value:expr) ($mode:expr) $min:tt $max:tt [$handler:ty]) => {
+        $crate::sysctl::Entry::__custom_uint::<$handler>($crate::__c_str!($file), $value, $mode,
+            $crate::__sysctl!(@bound u32 $min), $crate::__sysctl!(@bound u32 $max))
+    };
+    (@entry int $file:literal ($value:expr) ($mode:expr) [] [] []) => {
+        $crate::sysctl::Entry::__int($crate::__c_str!($file), $value, $mode)
+    };
+    (@entry string $file:literal ($value:expr) ($mode:expr) [] [] []) => {
+        $crate::sysctl::Entry::__string($crate::__c_str!($file), $value, $mode)
+    };
+    (@entry int $file:literal ($value:expr) ($mode:expr) $min:tt $max:tt []) => {
+        $crate::__sysctl!(@bounded __int_minmax (i32) $file ($value) ($mode) $min $max)
+    };
+    (@entry int_array $file:literal ($value:expr) ($mode:expr) $min:tt $max:tt []) => {
+        $crate::__sysctl!(@bounded __int_array (i32) $file ($value) ($mode) $min $max)
+    };
+    (@entry uint $file:literal ($value:expr) ($mode:expr) $min:tt $max:tt []) => {
+        $crate::__sysctl!(@bounded __uint (u32) $file ($value) ($mode) $min $max)
+    };
+    (@entry uint_array $file:literal ($value:expr) ($mode:expr) $min:tt $max:tt []) => {
+        $crate::__sysctl!(@bounded __uint_array (u32) $file ($value) ($mode) $min $max)
+    };
+    (@bounded $kind:ident ($ty:ty) $file:literal ($value:expr) ($mode:expr) $min:tt $max:tt) => {
+        $crate::sysctl::Entry::$kind($crate::__c_str!($file), $value, $mode,
+            $crate::__sysctl!(@bound $ty $min), $crate::__sysctl!(@bound $ty $max))
+    };
 }

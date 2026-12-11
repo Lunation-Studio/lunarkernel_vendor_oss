@@ -35,7 +35,7 @@ index 8cc13c2..b96f1ef 100644
  #include <linux/dynamic_debug.h>
  #include <linux/audit.h>
  #include <linux/cfi.h>
-+#include <linux/lunar_module_blocklist.h>
++#include <lunar/module_blocklist.h>
  #include <uapi/linux/module.h>
  #include "internal.h"
  

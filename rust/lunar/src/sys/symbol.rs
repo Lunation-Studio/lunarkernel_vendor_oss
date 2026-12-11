@@ -5,12 +5,12 @@
 //! call site with `indirect_call!` for kCFI verification.
 use crate::bindings;
 use crate::ffi::c_void;
+use core::ffi::CStr;
 use core::marker::PhantomData;
 use core::ptr;
 use core::sync::atomic::AtomicPtr;
 use core::sync::atomic::Ordering;
 use kernel::prelude::*;
-use kernel::str::CStr;
 
 /// A consumer's audited linker name and function type.
 ///
@@ -36,7 +36,7 @@ impl<S: Provider> Symbol<S> {
     #[doc(hidden)]
     pub fn get() -> Option<Self> {
         // SAFETY: the permanent name is terminated; the kernel obtains a strong provider ref.
-        let raw = unsafe { bindings::__symbol_get(S::NAME.as_char_ptr()) };
+        let raw = unsafe { bindings::__symbol_get(S::NAME.as_ptr().cast()) };
         if raw.is_null() {
             return None;
         }
@@ -63,7 +63,7 @@ impl<S: Provider> Symbol<S> {
 impl<S: Provider> Drop for Symbol<S> {
     fn drop(&mut self) {
         // SAFETY: balances exactly the successful __symbol_get, after all borrowed calls finish.
-        unsafe { bindings::__symbol_put(S::NAME.as_char_ptr()) };
+        unsafe { bindings::__symbol_put(S::NAME.as_ptr().cast()) };
     }
 }
 
@@ -210,7 +210,7 @@ impl RawSymbol {
     /// Gets a symbol without assigning it a callable Rust type.
     pub fn get(name: &'static CStr) -> Option<Self> {
         // SAFETY: permanent terminated name; the kernel takes the provider module reference.
-        let raw = unsafe { bindings::__symbol_get(name.as_char_ptr()) };
+        let raw = unsafe { bindings::__symbol_get(name.as_ptr().cast()) };
         if raw.is_null() {
             None
         } else {
@@ -227,6 +227,6 @@ impl RawSymbol {
 impl Drop for RawSymbol {
     fn drop(&mut self) {
         // SAFETY: balances our successful lookup after all calls borrowing this handle finish.
-        unsafe { bindings::__symbol_put(self.name.as_char_ptr()) };
+        unsafe { bindings::__symbol_put(self.name.as_ptr().cast()) };
     }
 }

@@ -3,12 +3,13 @@
 //! Process context only for registration/drop; do not drop while holding callback data locks.
 use crate::bindings;
 
-#[cfg(CONFIG_LUNAR_RUST_NETWORK)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_NETWORK)]
 #[path = "notifier/netdev.rs"]
 pub mod netdev;
 
 use crate::ffi::c_void;
 use crate::power_supply::Supply;
+use core::ffi::CStr;
 use core::ptr;
 use kernel::prelude::*;
 use kernel::types::Opaque;
@@ -19,7 +20,7 @@ pub trait ModuleObserver: Send + Sync + 'static {
     fn live(&self);
 
     /// A provider has become live. The view is retained for the duration of the callback.
-    #[cfg(CONFIG_LUNAR_RUST_DEVICE_IO)]
+    #[cfg(CONFIG_LUNAR_RUST_LUNAR_DEVICE_IO)]
     fn live_module(&self, _: &LiveModule) {
         self.live();
     }
@@ -29,15 +30,15 @@ pub trait ModuleObserver: Send + Sync + 'static {
 }
 
 /// A module borrowed from a LIVE notification.
-#[cfg(CONFIG_LUNAR_RUST_DEVICE_IO)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_DEVICE_IO)]
 pub struct LiveModule(*mut bindings::module);
 
-#[cfg(CONFIG_LUNAR_RUST_DEVICE_IO)]
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_DEVICE_IO)]
 impl LiveModule {
     /// The notifying module's immutable name.
     pub fn name(&self) -> &CStr {
         // SAFETY: the module notifier retains the object. name is immutable and terminated.
-        unsafe { CStr::from_char_ptr(core::ptr::addr_of!((*self.0).name).cast()) }
+        unsafe { CStr::from_ptr(core::ptr::addr_of!((*self.0).name).cast()) }
     }
 
     /// Samples a native unsigned-int parameter while holding the module parameter mutex.
@@ -50,7 +51,7 @@ impl LiveModule {
             for index in 0..(*module).num_kp as usize {
                 let param = &*(*module).kp.add(index);
                 if param.ops != core::ptr::addr_of!(bindings::param_ops_uint)
-                    || CStr::from_char_ptr(param.name).as_bytes() != name.as_bytes()
+                    || CStr::from_ptr(param.name.cast()).to_bytes() != name.to_bytes()
                 {
                     continue;
                 }
@@ -140,7 +141,7 @@ unsafe extern "C" fn module_event<T: ModuleObserver>(
     // C changes only nb, whose Opaque storage contains UnsafeCell; data is shared as Sync.
     let item = unsafe { &*nb.cast::<Data<T>>() };
     if event == bindings::module_state_MODULE_STATE_LIVE as _ {
-        #[cfg(CONFIG_LUNAR_RUST_DEVICE_IO)]
+        #[cfg(CONFIG_LUNAR_RUST_LUNAR_DEVICE_IO)]
         if !module.is_null() {
             item.data.live_module(&LiveModule(module.cast()));
             return 1;
@@ -150,9 +151,7 @@ unsafe extern "C" fn module_event<T: ModuleObserver>(
         // SAFETY: the module notifier retains the module for this call. Its terminated name
         // is immutable after loading, including during GOING, so this CStr cannot race a write.
         let name = unsafe {
-            CStr::from_char_ptr(
-                core::ptr::addr_of!((*module.cast::<bindings::module>()).name).cast(),
-            )
+            CStr::from_ptr(core::ptr::addr_of!((*module.cast::<bindings::module>()).name).cast())
         };
         item.data.going(name);
     }
@@ -269,7 +268,7 @@ pub trait RebootObserver: Send + Sync + 'static {
 /// impl RebootObserver for Panics {
 ///     fn reboot(&self, event: RebootEvent) {
 ///         if event == RebootEvent::Restart {
-///             lunar::log::panic(c_str!("restart\n"));
+///             lunar::log::panic(c"restart\n");
 ///         }
 ///     }
 /// }
@@ -329,4 +328,195 @@ unsafe extern "C" fn reboot_event<T: RebootObserver>(
     let item = unsafe { &*nb.cast::<Data<T>>() };
     item.data.reboot(RebootEvent::from_raw(event));
     bindings::NOTIFY_DONE as i32
+}
+
+/// An atomic notifier chain (C `struct atomic_notifier_head`) that the object glue defines,
+/// whose calls pass a `D`.
+///
+/// [`atomic_notifier_head!(name: D)`](crate::atomic_notifier_head) has the glue define the chain
+/// with `ATOMIC_NOTIFIER_HEAD(name)` and declares this handle, a `static` of the same name, in
+/// the Rust source. `D` is the type of the data that every call of the chain passes, from Rust
+/// through [`call`](Self::call) and from the feature's C code, and that every listener receives.
+/// Callbacks run under RCU in the caller's context, which may be atomic.
+///
+/// ```ignore
+/// // C: ATOMIC_NOTIFIER_HEAD(demo_chain);
+/// //    atomic_notifier_call_chain(&demo_chain, 0, &data);
+/// //    atomic_notifier_chain_register(&demo_chain, &nb);
+/// lunar::atomic_notifier_head!(demo_chain: DemoData);
+///
+/// demo_chain.call(0, &mut data)?;
+/// let registration = demo_chain.register(Counter::new())?;
+/// ```
+pub struct AtomicHead<D> {
+    head: *mut bindings::atomic_notifier_head,
+    _data: core::marker::PhantomData<fn(&mut D)>,
+}
+
+// SAFETY: the chain's own spinlock serializes registration, and calls read it under RCU from
+// any CPU; the handle is only the address of the permanent chain.
+unsafe impl<D> Sync for AtomicHead<D> {}
+
+impl<D: 'static> AtomicHead<D> {
+    /// Use [`atomic_notifier_head!`](crate::atomic_notifier_head).
+    ///
+    /// # Safety
+    /// `head` is an initialized chain (`ATOMIC_NOTIFIER_HEAD`) that is never freed, and every
+    /// call of it passes the address of a valid `D` that nothing else uses during the call.
+    #[doc(hidden)]
+    pub const unsafe fn from_raw(head: *mut bindings::atomic_notifier_head) -> Self {
+        Self {
+            head,
+            _data: core::marker::PhantomData,
+        }
+    }
+
+    /// Calls every callback of the chain in priority order (C `atomic_notifier_call_chain()`).
+    ///
+    /// Works in any context; the callbacks run on this CPU under an RCU read lock and receive
+    /// `val` and `data`, which they must not keep. Returns the error of the callback that
+    /// stopped the chain (C `notifier_to_errno()`), if any.
+    pub fn call(&self, val: crate::ffi::c_ulong, data: &mut D) -> Result {
+        // SAFETY: the chain is permanent by the invariant of from_raw. data is exclusively
+        // borrowed for this synchronous call; atomic chain callbacks do not keep it.
+        let ret = unsafe {
+            bindings::atomic_notifier_call_chain(self.head, val, ptr::from_mut(data).cast())
+        };
+        let ret = ret & !(bindings::NOTIFY_STOP_MASK as i32);
+        if ret > bindings::NOTIFY_OK as i32 {
+            return Err(Error::from_errno(bindings::NOTIFY_OK as i32 - ret));
+        }
+        Ok(())
+    }
+
+    /// Whether no callback is registered (C `atomic_notifier_call_chain_is_empty()`, which GKI
+    /// does not export: the same `rcu_access_pointer()` test of the head, read once here).
+    ///
+    /// The answer may change at once; use it only to skip preparing the data of a call.
+    pub fn is_empty(&self) -> bool {
+        // SAFETY: the chain is permanent and its head pointer an aligned word that registration
+        // changes under the chain lock; the read never dereferences it.
+        unsafe {
+            let head = core::ptr::addr_of!((*self.head).head);
+            crate::sync::read_once::read_word::<0>(head.cast()) == 0
+        }
+    }
+
+    /// Registers a listener (C `atomic_notifier_chain_register()`) and returns the owner of the
+    /// registration, which unregisters it on drop.
+    ///
+    /// Call it in process context: it allocates the notifier block with `GFP_KERNEL`.
+    pub fn register<T: AtomicObserver<D>>(
+        &'static self,
+        observer: T,
+    ) -> Result<AtomicNotifier<T, D>> {
+        let item = KBox::new(
+            Data {
+                nb: Opaque::uninit(),
+                data: observer,
+            },
+            GFP_KERNEL,
+        )?;
+        // SAFETY: storage is exclusively unpublished; the C-compatible callback is monomorphized
+        // for this exact allocation. No pointer is retained if registration fails.
+        unsafe {
+            ptr::write(
+                item.nb.get(),
+                bindings::notifier_block {
+                    notifier_call: Some(atomic_event::<T, D>),
+                    next: ptr::null_mut(),
+                    priority: 0,
+                },
+            );
+            kernel::error::to_result(bindings::atomic_notifier_chain_register(
+                self.head,
+                item.nb.get(),
+            ))?;
+        }
+        Ok(AtomicNotifier { head: self, item })
+    }
+
+    /// Registers a notifier block that C owns (C `atomic_notifier_chain_register()`), for an
+    /// exported registration function.
+    ///
+    /// # Safety
+    /// `block` is a valid notifier block whose callback reads the data of a call as a `D` that
+    /// it borrows exclusively until it returns, without keeping its address, and whose callback
+    /// and storage stay live until [`unregister_raw`](Self::unregister_raw) has returned for it.
+    pub unsafe fn register_raw(&self, block: *mut bindings::notifier_block) -> Result {
+        // SAFETY: the chain is permanent; the caller keeps the block live while registered.
+        kernel::error::to_result(unsafe {
+            bindings::atomic_notifier_chain_register(self.head, block)
+        })
+    }
+
+    /// Unregisters a C-owned notifier block (C `atomic_notifier_chain_unregister()`) and waits
+    /// until no call still runs its callback.
+    ///
+    /// # Safety
+    /// `block` was registered with [`register_raw`](Self::register_raw) or is not on the
+    /// chain; the caller is in process context (this sleeps in `synchronize_rcu()`).
+    pub unsafe fn unregister_raw(&self, block: *mut bindings::notifier_block) -> Result {
+        // SAFETY: the chain is permanent; the caller may sleep and owns the block.
+        kernel::error::to_result(unsafe {
+            bindings::atomic_notifier_chain_unregister(self.head, block)
+        })
+    }
+}
+
+/// A listener on an atomic notifier chain whose calls pass a `D` ([`AtomicHead::register`]).
+pub trait AtomicObserver<D>: Send + Sync + 'static {
+    /// Handles one call of the chain with the caller's `val` and data.
+    ///
+    /// Runs on the calling CPU under an RCU read lock, possibly with IRQs disabled: it must not
+    /// sleep, nor register or drop a notifier. The listeners of one call run one after the
+    /// other and may change `data`. An error stops the chain and is what [`AtomicHead::call`]
+    /// returns (C `notifier_from_errno()`).
+    fn notify(&self, val: crate::ffi::c_ulong, data: &mut D) -> Result;
+}
+
+/// Owns an atomic-chain registration and its data; dropping it unregisters.
+///
+/// Drop it in process context and never inside a callback of the chain: unregistering waits for
+/// running callbacks with `synchronize_rcu()`, which sleeps. `Drop` is the only thing that
+/// unregisters: do not leak one in a module that can be unloaded.
+pub struct AtomicNotifier<T: AtomicObserver<D>, D: 'static> {
+    head: &'static AtomicHead<D>,
+    item: KBox<Data<T>>,
+}
+
+// SAFETY: T is Send+Sync; the notifier allocation is pinned and the chain serializes removal.
+unsafe impl<T: AtomicObserver<D>, D: 'static> Send for AtomicNotifier<T, D> {}
+
+// SAFETY: the chain synchronizes callbacks and all callback state is Sync.
+unsafe impl<T: AtomicObserver<D>, D: 'static> Sync for AtomicNotifier<T, D> {}
+
+impl<T: AtomicObserver<D>, D: 'static> Drop for AtomicNotifier<T, D> {
+    fn drop(&mut self) {
+        // SAFETY: this object owns one registered block; unregistering waits for an RCU grace
+        // period, so no callback uses the allocation once it returns.
+        unsafe { bindings::atomic_notifier_chain_unregister(self.head.head, self.item.nb.get()) };
+    }
+}
+
+/// # Safety
+/// nb belongs to the registered Data<T> and the chain retains it through this call; data is
+/// the address of a valid D used by nothing else during the call (AtomicHead::from_raw).
+unsafe extern "C" fn atomic_event<T: AtomicObserver<D>, D>(
+    nb: *mut bindings::notifier_block,
+    val: crate::ffi::c_ulong,
+    data: *mut c_void,
+) -> i32 {
+    // SAFETY: the notifier is the first repr(C) field and unregister waits for this callback.
+    // C changes only nb, whose Opaque storage contains UnsafeCell; data is shared as Sync.
+    let item = unsafe { &*nb.cast::<Data<T>>() };
+    // SAFETY: every call of the chain passes an exclusive valid D, by the invariant of the
+    // head, and the listeners run one at a time.
+    let data = unsafe { &mut *data.cast::<D>() };
+    match item.data.notify(val, data) {
+        Ok(()) => bindings::NOTIFY_OK as i32,
+        Err(error) => {
+            bindings::NOTIFY_STOP_MASK as i32 | (bindings::NOTIFY_OK as i32 - error.to_errno())
+        }
+    }
 }

@@ -1,16 +1,9 @@
 name = "Xiaomi launch booster (Rust)"
-authors = ["LunarKernel Developers"]
-description = "Xiaomi file access collection, preread profiles, and hot mapping snapshots."
-schema = 2
 visibility = "public"
-
-[license]
-spdx = "GPL-2.0-only"
 
 [origin]
 kind = "reverse"
 basis = ["aurora OS3.0.305.0 vendor_boot lb.ko"]
-vendor = "xiaomi"
 
 [support]
 branches = ["android17-6.18"]
@@ -19,168 +12,13 @@ modes = [
   "module",
 ]
 
-[relations]
-replaces_modules = ["lb"]
-requires = ["rust/lunar"]
+[stock]
+replaces = true
 
 [abi]
-dev = ["/dev/iorap_dev (dynamic major, minor 0, default devtmpfs mode 0600)"]
-ioctl = [
-  {
-    name = "COLLECT_START",
-    on = "/dev/iorap_dev",
-    value = "0xc1084c01",
-  },
-  {
-    name = "DEBUG_OWNER",
-    on = "/dev/iorap_dev",
-    value = "0xc1084c02",
-  },
-  {
-    name = "CLEAR",
-    on = "/dev/iorap_dev",
-    value = "0xc1084c03",
-  },
-  {
-    name = "COLLECT_FINISH",
-    on = "/dev/iorap_dev",
-    value = "0xc1084c05",
-  },
-  {
-    name = "COLLECT_ABORT",
-    on = "/dev/iorap_dev",
-    value = "0xc1084c06",
-  },
-  {
-    name = "GET_PREREAD_INFO_SIZE",
-    on = "/dev/iorap_dev",
-    value = "0xc1084c07",
-  },
-  {
-    name = "GET_PREREAD_INFO",
-    on = "/dev/iorap_dev",
-    value = "0xc1084c08",
-  },
-  {
-    name = "GET_APP_NAMES",
-    on = "/dev/iorap_dev",
-    value = "0xc1084c09",
-  },
-  {
-    name = "PTE_SNAPSHOT",
-    on = "/dev/iorap_dev",
-    value = "0xc1084c10",
-  },
-  {
-    name = "PTE_PREREAD",
-    on = "/dev/iorap_dev",
-    value = "0xc1084c11",
-  },
-  {
-    name = "PTE_INTERRUPT",
-    on = "/dev/iorap_dev",
-    value = "0xc1084c13",
-  },
-]
 # ACK hooks: android_vh_filemap_read, android_vh_filemap_map_pages, android_vh_mmput.
 # The mmap read lock uses the ACK start/acquire/release trace instrumentation.
-proc = [
-  "/proc/iorap_node/collect (0444)",
-  "/proc/iorap_node/hot_collect (0444)",
-]
 sysfs = ["/sys/class/iorap/iorap_dev"]
 
-[params]
-lb_atrace_enable = {
-  default = false,
-  description = "Emit atrace markers.",
-  perm = 0o644,
-  type = "bool",
-}
-lb_collect_pinfilee = {
-  default = true,
-  description = "Collect pinned file pages.",
-  perm = 0o644,
-  type = "bool",
-}
-lb_collect_specify_filetype = {
-  default = false,
-  description = "Collect only the specified file types.",
-  perm = 0o644,
-  type = "bool",
-}
-lb_debug = {
-  default = 3,
-  description = "Debug level.",
-  perm = 0o644,
-  type = "int",
-}
-lb_debug_verbose = {
-  default = false,
-  description = "Verbose debug logging.",
-  perm = 0o644,
-  type = "bool",
-}
-lb_max_pte_segment_count = {
-  default = 1638400,
-  description = "Maximum number of PTE segments the collector keeps.",
-  perm = 0o644,
-  type = "uint",
-}
-lb_only_collect = {
-  default = false,
-  description = "Only collect, without swapping in or advising.",
-  perm = 0o644,
-  type = "bool",
-}
-lb_pte_anon_swapin_enable = {
-  default = true,
-  description = "Allow swapping in anonymous pages from the collected PTE segments.",
-  perm = 0o644,
-  type = "bool",
-}
-lb_pte_fadvise_enable = {
-  default = false,
-  description = "Apply file advice to the collected mappings after revalidating them.",
-  perm = 0o644,
-  type = "bool",
-}
-lb_pte_mark_file_anon_enable = {
-  default = true,
-  description = "Mark the collected file and anonymous pages.",
-  perm = 0o644,
-  type = "bool",
-}
-lb_pte_max_active_apps = {
-  default = 50,
-  description = "Maximum number of apps with active PTE collection.",
-  perm = 0o644,
-  type = "uint",
-}
-lb_rlock_acquire_threshold = {
-  default = 2000,
-  description = "Time limit for acquiring the read lock, in microseconds.",
-  perm = 0o644,
-  type = "uint",
-}
-lb_rlock_expire_interruput_enable = {
-  default = true,
-  description = "Stop a pass when acquiring the read lock exceeds its time limit.",
-  perm = 0o644,
-  type = "bool",
-}
-lb_swapin_expire_interruput_enable = {
-  default = true,
-  description = "Stop a swap-in pass when its time limit expires.",
-  perm = 0o644,
-  type = "bool",
-}
-lb_swapin_total_time_threshold = {
-  default = 30000,
-  description = "Total time limit of one swap-in pass, in microseconds.",
-  perm = 0o644,
-  type = "uint",
-}
-
 [preset]
-enable = "y"
+enable = true

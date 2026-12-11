@@ -122,6 +122,48 @@ object = [
   },
 
   {
+    name = "csrc/bit_lock",
+    branches = [
+      "android16-6.12",
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/bit_lock.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+
+  {
+    name = "csrc/kernel_inline",
+    branches = [
+      "android16-6.12",
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/kernel_inline.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+
+  {
+    name = "csrc/input",
+    branches = [
+      "android16-6.12",
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/input.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+
+  {
     name = "csrc/task_ref",
     branches = [
       "android16-6.12",
@@ -130,6 +172,34 @@ object = [
     modinfo = "none",
     sources = [
       "csrc/task_ref.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+
+  {
+    name = "csrc/task_io",
+    branches = [
+      "android16-6.12",
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/task_io.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+
+  {
+    name = "csrc/ufs",
+    branches = [
+      "android16-6.12",
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/ufs.c",
     ],
     symbol_prefix = "lunar_rust_helper_",
     when = "enable",
@@ -187,6 +257,68 @@ object = [
     modinfo = "none",
     sources = [
       "csrc/block.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+  {
+    name = "csrc/block_ext",
+    branches = [
+      "android16-6.12",
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/block_ext.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+  {
+    name = "csrc/block_io",
+    branches = [
+      "android16-6.12",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/block_io.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "block_io",
+  },
+  {
+    name = "csrc/mm_ext",
+    branches = [
+      "android16-6.12",
+      "android17-6.18",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/mm_ext.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+  {
+    name = "csrc/mm_v6_12",
+    branches = [
+      "android16-6.12",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/mm_v6_12.c",
+    ],
+    symbol_prefix = "lunar_rust_helper_",
+    when = "enable",
+  },
+  {
+    name = "csrc/cache_v6_12",
+    branches = [
+      "android16-6.12",
+    ],
+    modinfo = "none",
+    sources = [
+      "csrc/cache_v6_12.c",
     ],
     symbol_prefix = "lunar_rust_helper_",
     when = "enable",

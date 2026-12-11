@@ -63,7 +63,8 @@ impl PolicyRef {
     /// Iterates valid table entries in kHz, skipping invalid entries and the end marker.
     ///
     /// Each step samples under the policy's read semaphore; a policy update between steps can
-    /// change the table. No table pointer escapes that protection.
+    /// change the table. No table pointer escapes that protection. Yields nothing while the
+    /// policy is inactive.
     pub fn freq_table(&self) -> impl Iterator<Item = u32> + '_ {
         Frequencies {
             policy: self,
@@ -142,6 +143,19 @@ impl PolicyRef {
         unsafe { bindings::policy_related(self.0.as_ptr()) }
     }
 
+    /// The current frequency in kHz (`cpufreq_quick_get(policy->cpu)`), 0 when unknown.
+    ///
+    /// Takes no policy semaphore, so it may run under a lock that the semaphore's holders wait
+    /// for. It samples `policy->cpu` once; when that CPU has just left the policy the result is
+    /// 0, or that CPU's reading from a setpolicy driver.
+    #[cfg(CONFIG_CPU_FREQ)]
+    pub fn cur_freq(&self) -> u32 {
+        // SAFETY: the counted reference keeps the policy allocated.
+        let cpu = unsafe { policy_cpu_once(self.0) };
+        // SAFETY: an exported function that validates the CPU and takes its own reference.
+        unsafe { bindings::cpufreq_quick_get(cpu) }
+    }
+
     /// Counts valid entries only while the policy is active, under its read semaphore.
     pub fn frequency_count(&self) -> u32 {
         // SAFETY: the policy is counted; table storage is never used after unlocking.
@@ -194,4 +208,185 @@ impl Drop for Request {
         // SAFETY: this is the sole registered owner; policy is still live until after drop.
         unsafe { bindings::freq_qos_remove(self.request.as_ptr()) };
     }
+}
+
+/// A policy borrowed for one [`PolicyObserver`] callback.
+#[cfg(CONFIG_CPU_FREQ)]
+pub struct Policy<'a> {
+    raw: NonNull<bindings::cpufreq_policy>,
+    _callback: core::marker::PhantomData<&'a bindings::cpufreq_policy>,
+}
+
+#[cfg(CONFIG_CPU_FREQ)]
+impl Policy<'_> {
+    /// The managing CPU (`policy->cpu`).
+    pub fn cpu(&self) -> u32 {
+        // SAFETY: the notifier chain keeps the policy allocated for the callback.
+        unsafe { policy_cpu_once(self.raw) }
+    }
+
+    /// Whether `policy` counts a reference on this policy.
+    pub fn same_as(&self, policy: &PolicyRef) -> bool {
+        self.raw == policy.0
+    }
+}
+
+#[cfg(CONFIG_CPU_FREQ)]
+impl<'a> Policy<'a> {
+    /// Borrows the policy that a hook table entry passes to its callback.
+    ///
+    /// # Safety
+    ///
+    /// `raw` is non-NULL and the policy stays allocated for `'a`.
+    #[doc(hidden)]
+    pub unsafe fn from_raw(raw: *mut bindings::cpufreq_policy) -> Self {
+        Self {
+            // SAFETY: the caller passes a non-NULL policy.
+            raw: unsafe { NonNull::new_unchecked(raw) },
+            _callback: core::marker::PhantomData,
+        }
+    }
+}
+
+/// `policy->cpu`, one relaxed load without the policy semaphore. CPUFreq writes it under the
+/// semaphore (for writing), so the value may be one that is changing; nothing else is read.
+///
+/// # Safety
+///
+/// `raw` must point to an allocated `cpufreq_policy` for the duration of the call.
+#[cfg(CONFIG_CPU_FREQ)]
+unsafe fn policy_cpu_once(raw: NonNull<bindings::cpufreq_policy>) -> u32 {
+    let offset = bindings::lunar_cpufreq_policy_field_LUNAR_CPUFREQ_CPU as usize;
+    // SAFETY: per the caller the policy is allocated; the generated offset names its aligned
+    // `unsigned int cpu`, which every writer stores whole.
+    unsafe { core::sync::atomic::AtomicU32::from_ptr(raw.as_ptr().cast::<u8>().add(offset).cast()) }
+        .load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// A listener of the CPUFreq policy notifier (`CPUFREQ_POLICY_NOTIFIER`).
+///
+/// Both callbacks run in process context under the chain's read semaphore and may sleep, but
+/// must not register or drop a [`PolicyNotifier`].
+#[cfg(CONFIG_CPU_FREQ)]
+pub trait PolicyObserver: Send + Sync + 'static {
+    /// `CPUFREQ_CREATE_POLICY`: a new policy is ready. CPUFreq holds the policy's semaphore for
+    /// writing and the CPU hotplug lock, so this must neither query the policy through a
+    /// [`PolicyRef`] nor wait for anything that does; queue work instead.
+    fn create(&self, _policy: &Policy<'_>) {}
+
+    /// `CPUFREQ_REMOVE_POLICY`: the policy is about to be freed and `PolicyRef::get` no longer
+    /// finds it. Drop every [`PolicyRef`] and [`Request`] on it before returning: freeing waits
+    /// for the last reference. CPUFreq may hold the CPU hotplug lock (driver unregister).
+    ///
+    /// Only a policy that reached `create` gets this call. A policy whose bring-up fails before
+    /// that is freed without it, while `PolicyRef::get` may already have found it: keep no
+    /// reference to a policy that is inactive (its table reads empty once the semaphore is
+    /// free).
+    fn remove(&self, _policy: &Policy<'_>) {}
+}
+
+#[cfg(CONFIG_CPU_FREQ)]
+#[repr(C)]
+struct NotifierData<T> {
+    nb: kernel::types::Opaque<bindings::notifier_block>,
+    data: T,
+}
+
+/// Owns a CPUFreq policy notifier registration (`cpufreq_register_notifier(nb,
+/// CPUFREQ_POLICY_NOTIFIER)`) and its data.
+///
+/// Register and drop in process context, never from a callback of the chain. Drop unregisters
+/// and waits for running callbacks before the data goes away.
+///
+/// ```ignore
+/// // C: cpufreq_register_notifier(&nb, CPUFREQ_POLICY_NOTIFIER) with a notifier_call that
+/// // switches on CPUFREQ_CREATE_POLICY and CPUFREQ_REMOVE_POLICY.
+/// struct Watch(DelayedWork<Attach>);
+/// impl PolicyObserver for Watch {
+///     fn create(&self, _: &Policy<'_>) {
+///         self.0.schedule(0);
+///     }
+/// }
+/// let notifier = PolicyNotifier::new(Watch(attach))?;
+/// ```
+#[cfg(CONFIG_CPU_FREQ)]
+pub struct PolicyNotifier<T: PolicyObserver>(KBox<NotifierData<T>>);
+
+// SAFETY: T is Send+Sync; the notifier allocation is pinned and the chain serializes removal.
+#[cfg(CONFIG_CPU_FREQ)]
+unsafe impl<T: PolicyObserver> Send for PolicyNotifier<T> {}
+
+// SAFETY: the chain synchronizes callbacks and all callback state is Sync.
+#[cfg(CONFIG_CPU_FREQ)]
+unsafe impl<T: PolicyObserver> Sync for PolicyNotifier<T> {}
+
+#[cfg(CONFIG_CPU_FREQ)]
+impl<T: PolicyObserver> PolicyNotifier<T> {
+    /// Registers a listener. The data is retained until unregistering finishes.
+    pub fn new(data: T) -> Result<Self> {
+        let item = KBox::new(
+            NotifierData {
+                nb: kernel::types::Opaque::uninit(),
+                data,
+            },
+            GFP_KERNEL,
+        )?;
+        // SAFETY: the storage is unpublished; the callback is monomorphized for this exact
+        // allocation, and nothing is retained if registration fails.
+        unsafe {
+            core::ptr::write(
+                item.nb.get(),
+                bindings::notifier_block {
+                    notifier_call: Some(policy_event::<T>),
+                    next: core::ptr::null_mut(),
+                    priority: 0,
+                },
+            );
+            kernel::error::to_result(bindings::cpufreq_register_notifier(
+                item.nb.get(),
+                bindings::CPUFREQ_POLICY_NOTIFIER,
+            ))?;
+        }
+        Ok(Self(item))
+    }
+}
+
+#[cfg(CONFIG_CPU_FREQ)]
+impl<T: PolicyObserver> Drop for PolicyNotifier<T> {
+    fn drop(&mut self) {
+        // SAFETY: this object owns one registered notifier; blocking-chain removal waits for
+        // running callbacks.
+        unsafe {
+            bindings::cpufreq_unregister_notifier(
+                self.0.nb.get(),
+                bindings::CPUFREQ_POLICY_NOTIFIER,
+            )
+        };
+    }
+}
+
+/// # Safety
+/// `nb` belongs to a registered `NotifierData<T>`; `data` is the chain's policy.
+#[cfg(CONFIG_CPU_FREQ)]
+unsafe extern "C" fn policy_event<T: PolicyObserver>(
+    nb: *mut bindings::notifier_block,
+    event: crate::ffi::c_ulong,
+    data: *mut crate::ffi::c_void,
+) -> crate::ffi::c_int {
+    // SAFETY: the notifier is the first repr(C) field and unregistering waits for this call.
+    // C changes only nb, whose Opaque storage is an UnsafeCell; the data is shared as Sync.
+    let item = unsafe { &*nb.cast::<NotifierData<T>>() };
+    let Some(raw) = NonNull::new(data.cast::<bindings::cpufreq_policy>()) else {
+        return bindings::NOTIFY_DONE as crate::ffi::c_int;
+    };
+    let policy = Policy {
+        raw,
+        _callback: core::marker::PhantomData,
+    };
+    if event == bindings::CPUFREQ_CREATE_POLICY as crate::ffi::c_ulong {
+        item.data.create(&policy);
+    } else if event == bindings::CPUFREQ_REMOVE_POLICY as crate::ffi::c_ulong {
+        item.data.remove(&policy);
+    }
+    bindings::NOTIFY_DONE as crate::ffi::c_int
 }

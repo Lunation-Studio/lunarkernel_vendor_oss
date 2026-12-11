@@ -1,7 +1,7 @@
+title = "LunarKernel infrastructure"
 description = """
 Features the other features build on: the lunar vendor hooks, /sys/kernel/lunar, the
-kernel-side module blocklist and the kernel-side module swap, the per-task, per-process and
+kernel-side module blocklist and plugin-driven module swapping, the per-task, per-process and
 per-CPU extension areas, and the read-only layer: statistics files, the state center and the
 task and process context and the boost accounting.
 """
-title = "LunarKernel infrastructure"

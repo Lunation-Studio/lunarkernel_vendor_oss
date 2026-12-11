@@ -1,23 +1,11 @@
 [enable]
-symbol = "LUNAR_RUST"
-type = "bool"
-title = "LunarKernel Rust crate"
-description = """
-Build the lunar Rust crate into the kernel. It adds driver
-abstractions for Rust modules next to the kernel crate; the kernel,
-bindings, uapi and macros crates are not changed. Modules opt in
-with "rustflags-y += --extern lunar".
-
-If unsure, say N.
-"""
 depends = {
   all = ["RUST"],
 }
 
 [device_io]
-symbol = "LUNAR_RUST_DEVICE_IO"
-type = "bool"
 title = "Lunar GPIO, wake IRQ and character device APIs"
+type = "bool"
 description = """
 Add lunar::gpio (exclusive GPIO descriptors), lunar::wake_irq (GPIO
 wake interrupts), lunar::chrdev (character devices),
@@ -31,7 +19,7 @@ profile sets it in [defconfig].
 default = false
 depends = {
   all = [
-    "LUNAR_RUST",
+    "LUNAR_RUST_LUNAR",
     "OF_GPIO",
     "GPIOLIB_LEGACY",
     "PM_SLEEP",
@@ -39,9 +27,8 @@ depends = {
 }
 
 [affinity_snapshot]
-symbol = "LUNAR_AFFINITY_SNAPSHOT"
-type = "bool"
 title = "Lunar CPU hotplug snapshots"
+type = "bool"
 description = """
 Add lunar::cpu::with_online_cpus(), which runs a closure with CPU
 hotplug held for reading, so the online mask it reads does not change
@@ -54,29 +41,54 @@ Kconfig is not part of the kernel's: the profile sets it in
 default = false
 depends = {
   all = [
-    "LUNAR_RUST",
+    "LUNAR_RUST_LUNAR",
     "SMP",
   ],
 }
 
-[network]
-symbol = "LUNAR_RUST_NETWORK"
+[block_io]
+title = "Lunar block device, inline encryption and keyring APIs (6.12)"
 type = "bool"
+description = """
+Add lunar::block::io (block devices opened by path, bios with inline
+encryption keys, completion workqueues and plugs), lunar::block::extent
+(extent writeback with a free-extent bitmap, software or inline
+encryption and an admission gate), lunar::crypto (skcipher requests,
+fscrypt-provisioning key lookup and secrets that are zeroed on drop),
+lunar::mm::Page, lunar::mm::noio(), lunar::sync::wait_on_bit() and
+lunar::sync::wait_var_timeout().
+Only android16-6.12 has them. A built-in feature that uses these APIs
+selects this option. A feature built as a module cannot select it,
+because its Kconfig is not part of the kernel's: the profile sets it
+in [defconfig].
+"""
+default = false
+depends = {
+  all = [
+    "LUNAR_RUST_LUNAR",
+    "BLOCK",
+    "KEYS",
+    "FS_ENCRYPTION",
+    "CRYPTO_SKCIPHER=y",
+  ],
+}
+
+[network]
 title = "Lunar generic netlink and packet APIs (6.18)"
+type = "bool"
 description = "Use the network bindings supplied by the 6.18 Rust kernel."
 default = false
 depends = {
   all = [
-    "LUNAR_RUST",
+    "LUNAR_RUST_LUNAR",
     "NET",
     "RUSTC_HAS_FILE_AS_C_STR",
   ],
 }
 
 [bus_io]
-symbol = "LUNAR_RUST_BUS_IO"
-type = "bool"
 title = "Lunar bus, firmware and wait queue APIs (6.18)"
+type = "bool"
 description = """
 Add lunar::spi, raw I2C messages, lunar::dma, lunar::sync::WaitQueue,
 asynchronous firmware requests, bus probe errors, bus delay and tick
@@ -89,7 +101,7 @@ kernel's: the profile sets it in [defconfig].
 default = false
 depends = {
   all = [
-    "LUNAR_RUST",
+    "LUNAR_RUST_LUNAR",
     "SPI",
     "I2C",
     "REGULATOR",

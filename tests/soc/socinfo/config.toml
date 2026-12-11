@@ -1,9 +1,0 @@
-[enable]
-symbol = "LUNAR_TEST_SOC_SOCINFO"
-type = "tristate"
-title = "Stand-in for the Qualcomm socinfo module"
-description = """
-Test only. Builds socinfo.ko, a stand-in for the stock Qualcomm module of
-that name: it registers a SoC device with the family and machine parameters
-and exports socinfo_get_id_string(). Do not load it on a phone.
-"""

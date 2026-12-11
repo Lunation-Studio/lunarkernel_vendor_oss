@@ -1,18 +1,7 @@
 # vendor: core/module_layer/manifest.toml
 
 name = "Boot-only module layer"
-aliases = ["lunar_module_layer"]
 authors = ["LunarKernel Developers"]
-description = """
-Lets a boot-only install carry its modules in the kernel's built-in
-initramfs: the built-in initramfs is unpacked after the bootloader's
-ramdisks, and an in-kernel batch loader loads the modules after first
-stage through the normal module load path.
-"""
-schema = 2
-
-[license]
-spdx = "GPL-2.0-only"
 
 [origin]
 kind = "original"
@@ -24,23 +13,8 @@ modes = ["builtin"]
 [relations]
 # A list entry whose module name is blocked starts the builtin replacement
 # registered for that name instead of loading a file (see
-# lunar_batch_start_builtin()).
+# batch_start_builtin() in module_batch.c).
 optional = ["core/blocklist"]
-
-[integrate]
-headers = {
-  "include/linux/lunar_module_batch.h" = "include/lunar_module_batch.h",
-}
-
-patches = {
-  "android17-6.18" = [
-    "patches/android17-6.18/0001-initramfs-unpack-the-built-in-initramfs-last-with-LU.patch",
-    "patches/android17-6.18/0002-module-add-lunar_module_load_file-for-the-in-kernel-.patch",
-    "patches/android17-6.18/0003-audit-free-the-previous-module-name-with-LUNAR_MODUL.patch",
-    "patches/android17-6.18/0004-module-report-an-already-loaded-name-before-the-vers.patch",
-    "patches/android17-6.18/0005-printk-let-the-largest-log_buf_len-win-with-LUNAR_MO.patch",
-  ],
-}
 
 [preset]
 enable = true
@@ -48,115 +22,3 @@ initramfs_last = true
 
 # Kernel command line only (permission 0). Bring-up diagnostics are off by default;
 # dup_first is on by default.
-[params]
-die_log = {
-  default = true,
-  description = "With die_panic and log_part, write the whole kernel log to the oops partition before panicking.",
-  perm = 0,
-  type = "bool",
-}
-die_panic = {
-  default = false,
-  description = "Panic at once on an oops with a string that names the fault, so the bootloader crash screen shows it.",
-  perm = 0,
-  type = "bool",
-}
-dup_first = {
-  default = true,
-  description = "Return -EEXIST for a module that is already loaded before the version checks, so a repeated load counts as loaded.",
-  perm = 0,
-  type = "bool",
-}
-hold_compat = {
-  description = "Compatible string of the platform devices to keep from matching any driver until hold_secs after the batch returns.",
-  perm = 0,
-  type = "string",
-}
-hold_secs = {
-  default = 60,
-  description = "Seconds after the batch returns before the hold_compat devices are released and probed.",
-  perm = 0,
-  type = "uint",
-}
-lists = {
-  default = "lunar_batch.load",
-  description = "Comma-separated module list files under /lib/modules to load in order.",
-  perm = 0,
-  type = "string",
-}
-log_every_ms = {
-  default = 0,
-  description = "With log_part, write the kernel log every this many milliseconds around the batch; 0 is off.",
-  perm = 0,
-  type = "uint",
-}
-log_part = {
-  description = "Label of the partition that receives the kernel log on a restart or panic; only oops is accepted.",
-  perm = 0,
-  type = "string",
-}
-probe_comms = {
-  default = "ueventd,logd,servicemanager,vold,surfaceflinger,system_server,adbd",
-  description = "Comma-separated process names that the user-space probe counts.",
-  perm = 0,
-  type = "string",
-}
-probe_panic = {
-  default = false,
-  description = "Log the user processes and kernel stacks, then panic instead of restarting when the probe fires.",
-  perm = 0,
-  type = "bool",
-}
-probe_secs = {
-  default = 0,
-  description = "Seconds after the batch returns to count the probe_comms processes and restart after a wait that scales with how many exist; 0 is off.",
-  perm = 0,
-  type = "uint",
-}
-probe_stop = {
-  description = "Process name to stop with SIGSTOP and panic on the moment it appears after the batch.",
-  perm = 0,
-  type = "string",
-}
-recovery_grep = {
-  default = "fail,error,denied,invalid,crypt,qcom-ice,hwkm,keymint,wrapped",
-  description = "Comma-separated, case-insensitive strings that pick the kernel log lines recovery_panic shows.",
-  perm = 0,
-  type = "string",
-}
-recovery_panic = {
-  default = false,
-  description = "Panic with the last matching kernel log lines when user space restarts into recovery.",
-  perm = 0,
-  type = "bool",
-}
-shut_secs = {
-  default = 30,
-  description = "Seconds after the kernel restart starts before a stalled shutdown is dumped and panics.",
-  perm = 0,
-  type = "uint",
-}
-shut_watch = {
-  default = false,
-  description = "With log_part, watch the shutdown and dump the log and panic when it hangs.",
-  perm = 0,
-  type = "bool",
-}
-stall_secs = {
-  default = 0,
-  description = "Restart when one module load takes longer than this many seconds, after a wait that grows with its position; 0 is off.",
-  perm = 0,
-  type = "uint",
-}
-stop_after = {
-  default = 0,
-  description = "Restart stop_delay seconds after the N-th module of all lists has loaded; 0 is off.",
-  perm = 0,
-  type = "uint",
-}
-stop_delay = {
-  default = 30,
-  description = "Seconds to wait before the restart that stop_after asks for.",
-  perm = 0,
-  type = "uint",
-}

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0 */
-#ifndef CPQ_OEM_HOOKS_H
-#define CPQ_OEM_HOOKS_H
+#ifndef LUNAR_OEMS_XIAOMI_BLOCK_CPQ_CPQ_OEM_HOOKS_H
+#define LUNAR_OEMS_XIAOMI_BLOCK_CPQ_CPQ_OEM_HOOKS_H
 
 struct task_struct;
 
@@ -14,4 +14,4 @@ void cpq_oem_stop(void);
  */
 int cpq_oem_task_level(struct task_struct *task);
 
-#endif /* CPQ_OEM_HOOKS_H */
+#endif /* LUNAR_OEMS_XIAOMI_BLOCK_CPQ_CPQ_OEM_HOOKS_H */

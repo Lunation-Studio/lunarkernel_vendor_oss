@@ -1,0 +1,54 @@
+{
+  "schema_version": 2,
+  "stage": "configure",
+  "plugin": {
+    "name": "module-blocklist",
+    "version": "1.0.0",
+    "dir": "/lunar/plugin",
+    "vendor": "lunar"
+  },
+  "run": {
+    "dir": "/lunar/run"
+  },
+  "build": {
+    "profile": "gki-android16-6.12",
+    "branch": "android16-6.12",
+    "device": null
+  },
+  "keys": {
+    "modules.block": {
+      "value": [],
+      "origins": []
+    },
+    "modules.block_lists": {
+      "value": [],
+      "origins": []
+    }
+  },
+  "targets": [
+    "core/blocklist"
+  ],
+  "features": [
+    {
+      "id": "core/info",
+      "vendor": "lunar",
+      "mode": "builtin",
+      "replaces_modules": []
+    },
+    {
+      "id": "core/blocklist",
+      "vendor": "lunar",
+      "mode": "builtin",
+      "replaces_modules": [],
+      "options": {
+        "enable": {
+          "type": "bool"
+        },
+        "names": {
+          "type": "string"
+        }
+      }
+    }
+  ],
+  "data": []
+}

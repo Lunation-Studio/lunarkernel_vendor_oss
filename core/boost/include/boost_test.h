@@ -3,8 +3,8 @@
  * Testing only: injection points of core/boost, defined only with
  * CONFIG_LUNAR_CORE_BOOST_TEST_HOOKS, which only test fixtures select.
  */
-#ifndef _LUNAR_BOOST_TEST_H
-#define _LUNAR_BOOST_TEST_H
+#ifndef LUNAR_BOOST_TEST_H
+#define LUNAR_BOOST_TEST_H
 
 #include <linux/types.h>
 
@@ -14,4 +14,4 @@
  */
 void lunar_boost_test_advance_us(u32 us);
 
-#endif /* _LUNAR_BOOST_TEST_H */
+#endif /* LUNAR_BOOST_TEST_H */

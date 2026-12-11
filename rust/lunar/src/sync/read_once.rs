@@ -71,6 +71,32 @@ read_once!(
     "ldrb {value}, [{field}]"
 );
 
+/// Stores a byte shared with C, without supplying memory ordering.
+///
+/// # Safety
+/// `address` must point to live writable byte storage with compatible concurrent access widths.
+#[inline(always)]
+pub(crate) unsafe fn write_u8(address: *mut u8, byte: u8) {
+    // SAFETY: the caller guarantees the storage and this uses a single byte access.
+    unsafe {
+        #[cfg(target_arch = "aarch64")]
+        core::arch::asm!("strb {byte:w}, [{address}]", address = in(reg) address,
+            byte = in(reg) u32::from(byte), options(nostack, preserves_flags));
+        #[cfg(target_arch = "x86_64")]
+        core::arch::asm!("mov byte ptr [{address}], {byte}", address = in(reg) address,
+            byte = in(reg_byte) byte, options(nostack, preserves_flags));
+        #[cfg(target_arch = "riscv64")]
+        core::arch::asm!("sb {byte}, 0({address})", address = in(reg) address,
+            byte = in(reg) usize::from(byte), options(nostack, preserves_flags));
+        #[cfg(target_arch = "loongarch64")]
+        core::arch::asm!("st.b {byte}, {address}, 0", address = in(reg) address,
+            byte = in(reg) usize::from(byte), options(nostack, preserves_flags));
+        #[cfg(target_arch = "arm")]
+        core::arch::asm!("strb {byte}, [{address}]", address = in(reg) address,
+            byte = in(reg) u32::from(byte), options(nostack, preserves_flags));
+    }
+}
+
 read_once!(
     read_u32,
     u32,

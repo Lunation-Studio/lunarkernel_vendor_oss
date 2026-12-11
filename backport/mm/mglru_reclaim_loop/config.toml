@@ -1,0 +1,5 @@
+[enable]
+title = "MGLRU reclaim loop rework (mainline 7.2)"
+depends = {
+  all = ["LRU_GEN"],
+}

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0
 // Ported from ACK android17-6.18-2026-06_r75 (ca332eba048a) rust/kernel/platform.rs.
-// Changes: crate paths; no ACPI (no ACPI_ID_TABLE); 6.12's platform_driver has remove in an
-// anonymous union with remove_new; struct platform_device is opaque in the 6.12 bindings, so
-// &pdev->dev, to_platform_device() and dev_is_platform() go through the lunar C helpers;
-// resources and IRQs use lunar bindings; no dma::Device impl (no `dma` module); doc examples are not built.
+// Changes: crate paths; no ACPI (no ACPI_ID_TABLE); platform_driver::remove goes through
+// crate::compat (6.12 has it in an anonymous union with remove_new); struct platform_device is
+// opaque in the 6.12 bindings, so &pdev->dev and to_platform_device() go through the lunar C
+// helpers (on both branches) and dev_is_platform() through a C helper; resources and IRQs use
+// lunar bindings; no dma::Device impl (lunar's `dma` has no such trait); doc examples are not
+// built.
 
 //! Abstractions for the platform bus.
 //!
@@ -60,9 +62,9 @@ unsafe impl<T: Driver + 'static> driver::RegistrationOps for Adapter<T> {
 
         // SAFETY: It's safe to set the fields of `struct platform_driver` on initialization.
         unsafe {
-            (*pdrv.get()).driver.name = name.as_char_ptr();
+            (*pdrv.get()).driver.name = name.as_ptr().cast();
             (*pdrv.get()).probe = Some(Self::probe_callback);
-            (*pdrv.get()).__bindgen_anon_1.remove = Some(Self::remove_callback);
+            crate::compat::platform_remove!((*pdrv.get())) = Some(Self::remove_callback);
             (*pdrv.get()).driver.of_match_table = of_table;
         }
 
@@ -147,19 +149,20 @@ macro_rules! module_platform_driver {
 /// # Examples
 ///
 ///```ignore
-/// # use kernel::{bindings, c_str};
+/// # use kernel::bindings;
 /// # use lunar::{device::Core, of, platform};
 ///
 /// struct MyDriver;
 ///
-/// lunar::of_device_table!(
-///     OF_TABLE,
-///     MODULE_OF_TABLE,
-///     <MyDriver as platform::Driver>::IdInfo,
-///     [
-///         (of::DeviceId::new(c_str!("test,device")), ())
-///     ]
-/// );
+/// lunar::of_device_table! {
+///     OF_TABLE {
+///         module_table: MODULE_OF_TABLE,
+///         info: <MyDriver as platform::Driver>::IdInfo,
+///         entries: [
+///             (of::device_id(c"test,device"), ()),
+///         ],
+///     },
+/// }
 ///
 /// impl platform::Driver for MyDriver {
 ///     type IdInfo = ();
@@ -252,7 +255,7 @@ impl<Ctx: device::DeviceContext> Device<Ctx> {
             bindings::platform_get_resource_byname(
                 self.as_raw(),
                 bindings::IORESOURCE_MEM,
-                name.as_char_ptr(),
+                name.as_ptr().cast(),
             )
         };
 
@@ -426,7 +429,7 @@ impl Device<Bound> {
     /// Returns an [`IrqRequest`] for the IRQ with the given name, if any.
     pub fn irq_by_name(&self, name: &CStr) -> Result<IrqRequest<'_>> {
         // SAFETY: `self.as_raw` returns a valid pointer to a `struct platform_device`.
-        let irq = unsafe { bindings::platform_get_irq_byname(self.as_raw(), name.as_char_ptr()) };
+        let irq = unsafe { bindings::platform_get_irq_byname(self.as_raw(), name.as_ptr().cast()) };
 
         if irq < 0 {
             return Err(Error::from_errno(irq));
@@ -441,7 +444,7 @@ impl Device<Bound> {
     pub fn optional_irq_by_name(&self, name: &CStr) -> Result<IrqRequest<'_>> {
         // SAFETY: `self.as_raw` returns a valid pointer to a `struct platform_device`.
         let irq = unsafe {
-            bindings::platform_get_irq_byname_optional(self.as_raw(), name.as_char_ptr())
+            bindings::platform_get_irq_byname_optional(self.as_raw(), name.as_ptr().cast())
         };
 
         if irq < 0 {

@@ -1,0 +1,10 @@
+object = [
+  {
+    name = "proc_exit",
+    glue = true,
+    sources = [
+      "main.rs",
+    ],
+    when = "enable",
+  },
+]

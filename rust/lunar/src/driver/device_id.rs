@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0
 // Ported from ACK android17-6.18-2026-06_r75 (ca332eba048a) rust/kernel/device_id.rs.
 // Changes: module_device_table! emits the modpost symbol form of 6.12
-// (__mod_<type>__<identifier>_device_table); the const code needs const_mut_refs,
-// const_maybe_uninit_as_mut_ptr, const_ptr_write and const_refs_to_cell on rustc 1.82 (enabled
-// in lib.rs); the rustfmt::skip gives its reason.
+// (__mod_<type>__<identifier>_device_table) on 6.12 and r75's on 6.18; the const code needs
+// const_mut_refs, const_maybe_uninit_as_mut_ptr, const_ptr_write and const_refs_to_cell on rustc
+// 1.82 (enabled in lib.rs); the rustfmt::skip gives its reason.
 
 //! Generic implementation of device IDs.
 //!
@@ -199,17 +199,27 @@ impl<T: RawDeviceId, U, const N: usize> IdTable<T, U> for IdArray<T, U, N> {
 /// 6.12's modpost (`scripts/mod/file2alias.c`) only recognizes symbols of the form
 /// `__mod_<type>__<identifier>_device_table`. The identifier is made of the table name, the name
 /// of the alias and the line of the invocation, so that two tables of one module never clash.
+/// 6.18's modpost takes r75's form, `__mod_device_table__<line>__kmod_<module path>__<type>__<table
+/// name>`.
 #[macro_export]
 macro_rules! module_device_table {
     ($table_type: literal, $module_table_name:ident, $table_name:ident) => {
         #[rustfmt::skip] // keep the parts of the modpost symbol name one per line
-        #[export_name =
-            concat!("__mod_", $table_type,
-                    "__", stringify!($table_name),
-                    "_", stringify!($module_table_name),
-                    "_", line!(),
-                    "_device_table")
-        ]
+        #[export_name = $crate::branch! {
+            android16_6_12 => {
+                concat!("__mod_", $table_type,
+                        "__", stringify!($table_name),
+                        "_", stringify!($module_table_name),
+                        "_", line!(),
+                        "_device_table")
+            }
+            android17_6_18 => {
+                concat!("__mod_device_table__", line!(),
+                        "__kmod_", module_path!(),
+                        "__", $table_type,
+                        "__", stringify!($table_name))
+            }
+        }]
         static $module_table_name: [::core::mem::MaybeUninit<u8>; $table_name.raw_ids().size()] =
             // SAFETY: `RawIdArray` is `#[repr(C)]` plain data of exactly this size, and every byte
             // of it is valid as `MaybeUninit<u8>`.

@@ -1,0 +1,14 @@
+name = "Batched young-flag checks for large folios"
+authors = ["LunarKernel Developers"]
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+
+[relations]
+requires = ["backport/mm/reclaim_fixes"]
+
+[preset]
+enable = true

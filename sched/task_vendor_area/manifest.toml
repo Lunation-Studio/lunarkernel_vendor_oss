@@ -1,0 +1,14 @@
+name = "Whole task vendor area"
+authors = ["LunarKernel Developers"]
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "original"
+
+[provides]
+task_vendor_area = {}
+
+[preset]
+enable = true

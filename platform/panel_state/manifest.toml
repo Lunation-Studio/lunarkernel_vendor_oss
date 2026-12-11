@@ -1,0 +1,33 @@
+name = "Display state from the Qualcomm panel notifier"
+authors = ["LunarKernel Developers"]
+
+[origin]
+kind = "original"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[relations]
+requires = [
+  "core/state",
+  "core/stats",
+  "rust/lunar",
+]
+
+[abi]
+# The callback's type must be the one the stock trigger calls.
+kcfi_typeid = {
+  panel_state_event = "0x40116f97",
+}
+# Reviewed exceptions: the stock module exports both with EXPORT_SYMBOL.
+legacy_symbol_get = [
+  "panel_event_notifier:panel_event_notifier_register",
+  "panel_event_notifier:panel_event_notifier_unregister",
+]
+
+[preset]
+enable = false

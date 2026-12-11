@@ -2,15 +2,16 @@
 
 //! Issue the fixed diagnostic CDB sequences and format the vendor report.
 
-use crate::ffi::{
-    Host,
-    Lun, //
-};
 use core::fmt::{
     self,
     Write, //
 };
 use lunar::prelude::*;
+
+use crate::ffi::{
+    Host,
+    Lun, //
+};
 
 const REPORT_SIZE: usize = 512;
 const READ_BUFFER: [u8; 16] = [0x3c, 0xc1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0];

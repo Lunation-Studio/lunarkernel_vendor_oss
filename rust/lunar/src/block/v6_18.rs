@@ -20,3 +20,24 @@ pub(crate) unsafe fn depth<'a>(raw: *mut Depth) -> (Queue<'a>, Option<HardwareCo
     // SAFETY: r75 updates the depth before invoking depth_updated on the live, quiesced queue.
     (unsafe { Queue::from_raw(raw) }, None)
 }
+
+impl Queue<'_> {
+    /// Sets the minimum shallow depth of the scheduler tags of every hardware context of the
+    /// queue (C `blk_mq_set_min_shallow_depth()`).
+    ///
+    /// # Safety
+    /// The core has installed the scheduler tags of every hardware context and excludes their
+    /// reallocation, as during `depth_updated`.
+    #[inline]
+    pub unsafe fn set_min_shallow_depth(self, depth: u32) {
+        // SAFETY: the caller guarantees installed, stable scheduler tags.
+        unsafe { bindings::block_set_min_shallow_depth(self.as_ptr(), depth) };
+    }
+}
+
+/// Whether `opf` is a synchronous read (C `blk_mq_is_sync_read()`).
+#[inline]
+pub fn is_sync_read(opf: u32) -> bool {
+    // SAFETY: the helper only tests the operation bits of its argument.
+    unsafe { bindings::block_is_sync_read(opf) }
+}

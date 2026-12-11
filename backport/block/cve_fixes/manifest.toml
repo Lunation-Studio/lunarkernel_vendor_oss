@@ -1,0 +1,14 @@
+name = "Block layer security fix"
+authors = ["LunarKernel Developers"]
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+basis = [
+  "CVE-2026-89584: Mainline v7.3 14b007e17881 block: validate user space vectors during extraction (6.18 hand port)",
+]
+
+[preset]
+enable = false

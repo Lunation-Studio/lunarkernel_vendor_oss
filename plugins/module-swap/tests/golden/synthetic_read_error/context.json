@@ -1,0 +1,64 @@
+{
+  "schema_version": 2,
+  "stage": "embed",
+  "round": 2,
+  "plugin": {
+    "name": "module-swap",
+    "version": "1.0.0",
+    "dir": "/lunar/plugin",
+    "vendor": "lunar"
+  },
+  "run": {
+    "dir": "/lunar/run"
+  },
+  "build": {
+    "profile": "p",
+    "branch": "android14-6.1",
+    "device": "synthetic",
+    "sets": [
+      "set-b",
+      "set-a",
+      "set-c"
+    ]
+  },
+  "keys": {},
+  "targets": [
+    "core/module_swap"
+  ],
+  "features": [
+    {
+      "id": "core/module_swap",
+      "vendor": "lunar",
+      "mode": "builtin",
+      "generated": [
+        "blobs/",
+        "generated_blobs.S",
+        "generated_table.h"
+      ],
+      "blobs": "blobs/"
+    }
+  ],
+  "groups": [
+    {
+      "id": "groups/qcom/wlan",
+      "name": "wlan",
+      "vendor": "qcom",
+      "members": [
+        "wifi_client"
+      ],
+      "providers": [
+        "anchor"
+      ]
+    },
+    {
+      "id": "groups/qcom/bt",
+      "name": "bt",
+      "vendor": "qcom",
+      "members": [
+        "radio"
+      ],
+      "providers": []
+    }
+  ],
+  "modules": []
+}

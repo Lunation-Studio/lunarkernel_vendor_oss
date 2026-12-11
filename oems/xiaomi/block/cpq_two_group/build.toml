@@ -1,0 +1,15 @@
+object = [
+  {
+    name = "cpq",
+    glue = true,
+    sources = [
+      "main.rs",
+    ],
+    when = "enable",
+  },
+]
+
+[rust]
+bindgen = {
+  allowlist_file = ["ffi/bindings.h"],
+}

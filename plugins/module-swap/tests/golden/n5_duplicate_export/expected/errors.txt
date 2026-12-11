@@ -1,0 +1,2 @@
+1 module group checks failed (details in module-groups.json):
+  wlan on s: N5: plat: mhi_x is also exported by vendor_dlkm/mhi

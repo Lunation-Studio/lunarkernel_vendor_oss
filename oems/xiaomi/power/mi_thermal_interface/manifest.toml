@@ -1,0 +1,51 @@
+name = "Xiaomi thermal interface (Rust)"
+visibility = "public"
+
+[origin]
+kind = "reverse"
+basis = [
+  "popsicle OS4.0.0.44 vendor_boot mi_thermal_interface.ko (sha256 beddf16075b5c103870d31cc3f36a40a9269180a1e976ca45656d469aa5c8890)",
+  "popsicle OS4.0.6.0 vendor_boot mi_thermal_interface.ko (sha256 10d8d107bca725ab7a24bbcba99de8a081e09b92b7d5a3aa78c7a13fbd8e6315)",
+  "aurora OS3.0.305.0.WNACNXM vendor_boot and vendor_dlkm mi_thermal_interface.ko (sha256 42da01eb57ee2df6c7a6653e145de7b08b76d5df7d6c08c38cbdb929cf5b5bd2)",
+]
+
+[support]
+# The HyperOS 3 form, the only one on android17-6.18, needs no kernel patch.
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = [
+  "builtin",
+  "module",
+]
+
+[relations]
+optional = ["core/state"]
+
+[stock]
+replaces = true
+
+[preset]
+enable = true
+
+[abi]
+# The panel callback's type must be the one the stock provider checks (kCFI), in every form.
+kcfi_typeid = {
+  ti_panel_event = "0x40116f97",
+}
+# Reviewed exceptions for the built-in form: the stock modules export these with
+# EXPORT_SYMBOL (build_abi.h lists them).
+legacy_symbol_get = [
+  "mca_event:mca_event_block_notify",
+  "mca_smart_charge:mca_smartchg_set_scene",
+  "panel_event_notifier:panel_event_notifier_register",
+  "panel_event_notifier:panel_event_notifier_unregister",
+]
+proc = []
+
+[integrate]
+headers = {
+  "include/lunar/optional_abi.h" = "build_abi.h",
+  "include/lunar/xiaomi/mi_thermal_providers.h" = "vendor_api.h",
+}

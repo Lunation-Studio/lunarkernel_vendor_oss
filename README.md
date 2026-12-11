@@ -2,6 +2,8 @@
 
 # LunarKernel
 
+### Vendor
+
 **The moon is lovely tonight, and the wind is gentle.**<br>
 <sub>今夜月色真美，风也温柔</sub>
 
@@ -9,11 +11,13 @@
 ![Status: in development](https://img.shields.io/badge/status-in%20development-e0af68?style=flat-square&labelColor=2b2d42)
 ![Rust in the kernel](https://img.shields.io/badge/Rust-in%20the%20kernel-dea584?style=flat-square&labelColor=2b2d42&logo=rust&logoColor=white)
 
+[Bilingual · 双语](README.md) | [English](docs/en/README.md) | [简体中文](docs/zh-CN/README.md)
+
 </div>
 
 > [!NOTE]
-> LunarKernel is still in development. The build tool is not public yet, so this source cannot be built on its own for now.<br>
-> <sub>LunarKernel 目前还在开发中, 构建工具暂时还没有公开, 所以目前这份源码不能单独编译</sub>
+> LunarKernel is still in development. The build tool `lunar` is published in [lunarkernel_build_oss](https://github.com/Lunation-Studio/lunarkernel_build_oss); the project configuration used to build the released kernels is not public.<br>
+> <sub>LunarKernel 目前还在开发中, 构建工具 `lunar` 在 [lunarkernel_build_oss](https://github.com/Lunation-Studio/lunarkernel_build_oss) 公开, 编译发布内核所使用的项目配置不公开</sub>
 
 ## About · 简介
 
@@ -40,5 +44,4 @@ If you run into a problem, [issues](https://github.com/Lunation-Studio/lunarkern
 
 ## License · 许可证
 
-GPL-2.0-only (see [LICENSE](LICENSE)).<br>
-<sub>GPL-2.0-only (见 [LICENSE](LICENSE))</sub>
+GPL-2.0-only ([LICENSE](LICENSE)).

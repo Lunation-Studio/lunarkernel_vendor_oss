@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 // Ported from ACK android17-6.18-2026-06_r75 (ca332eba048a) rust/kernel/of.rs.
-// Changes: crate paths; CStr::as_bytes_with_nul() (6.12 name of to_bytes_with_nul()).
+// Changes: crate paths and core C strings; device_id() and lunar's own nodes (of/node.rs).
 
 //! Device Tree / Open Firmware abstractions.
 
@@ -11,7 +11,7 @@ use crate::{
         RawDeviceIdIndex, //
     }, //
 };
-use kernel::str::CStr;
+use core::ffi::CStr;
 
 /// IdTable type for OF drivers.
 pub type IdTable<T> = &'static dyn crate::device_id::IdTable<DeviceId, T>;
@@ -39,7 +39,7 @@ unsafe impl RawDeviceIdIndex for DeviceId {
 impl DeviceId {
     /// Create a new device id from an OF 'compatible' string.
     pub const fn new(compatible: &'static CStr) -> Self {
-        let src = compatible.as_bytes_with_nul();
+        let src = compatible.to_bytes_with_nul();
         // Replace with `bindings::of_device_id::default()` once stabilized for `const`.
         // SAFETY: FFI type is valid to be zero-initialized.
         let mut of: bindings::of_device_id = unsafe { core::mem::zeroed() };
@@ -55,23 +55,16 @@ impl DeviceId {
     }
 }
 
-/// Create an OF `IdTable` with an "alias" for modpost.
-#[macro_export]
-macro_rules! of_device_table {
-    ($table_name:ident, $module_table_name:ident, $id_info_type: ty, $table_data: expr) => {
-        const $table_name: $crate::device_id::IdArray<
-            $crate::of::DeviceId,
-            $id_info_type,
-            { $table_data.len() },
-        > = $crate::device_id::IdArray::new($table_data);
-
-        $crate::module_device_table!("of", $module_table_name, $table_name);
-    };
+/// Creates a device ID from the OF `compatible` string.
+pub const fn device_id(compatible: &'static CStr) -> DeviceId {
+    DeviceId::new(compatible)
 }
 
 #[path = "of/node.rs"]
 mod node;
 
+#[cfg(CONFIG_LUNAR_RUST_LUNAR_DEVICE_IO)]
+pub use node::DeviceNode;
 pub use node::{
     Node,
     OwnedString, //

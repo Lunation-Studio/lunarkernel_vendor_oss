@@ -1,0 +1,78 @@
+[enable]
+
+[writeback]
+title = "Pack memcomp objects onto the zram backing device"
+type = "bool"
+default = true
+depends = {
+  all = [
+    "LUNAR_RUST_LUNAR",
+    "LUNAR_MM_ZRAM_ZRAM_OEM_HOOKS",
+    "BLOCK",
+    "KEYS",
+    "FS_ENCRYPTION",
+    "CRYPTO_SKCIPHER=y",
+  ],
+}
+select = {
+  force = ["LUNAR_RUST_LUNAR_BLOCK_IO"],
+}
+description = """
+Lets the zram OEM layer hand the engine an extent backing device
+(lunar::block::extent::Disk) and ask it to write the compressed
+objects of a memory cgroup back, packed into 32 KiB extents, or to
+read whole extents back into the zspool. A fault on a slot that is on
+the disk reads its object back. The data is encrypted as the backing
+device was set up by its owner: in software with xts(aes), or with
+inline encryption (not verified off-device).
+
+Only a zram OEM layer attaches a disk, so the option needs one
+(android16-6.12 has one; android17-6.18 has none yet).
+Without this option the entries in <lunar/memcomp.h> still exist and
+do nothing: attaching a disk fails and writeback and readback move
+nothing.
+"""
+
+[debug]
+title = "Test gates for the memcomp writeback"
+type = "bool"
+default = false
+depends = {
+  all = [
+    "writeback",
+    "DEBUG_FS",
+  ],
+}
+description = """
+Adds /sys/kernel/debug/memcomp/pack_delay_ms and done_delay_ms: delays
+in milliseconds (0 is off; a value above 10000 acts as 10000) that a
+writeback sleeps after it marks the objects of an extent as moving and
+before it sends the extent, and that the end of an extent write sleeps
+before the engine completes its slots. Tests use them to widen race
+windows. Never on in a product build.
+
+If unsure, say N.
+"""
+
+[direct]
+title = "Serve zram0 swap reads and writes without a bio"
+type = "bool"
+default = true
+depends = {
+  all = ["LUNAR_CORE_HOOKS"],
+}
+description = """
+Stores a folio that the swap core writes to zram0 from the lunar hook
+lunar_rvh_swap_write_direct (core/hooks, a patch of mm/page_io.c), and
+reads a folio that it reads from zram0 synchronously from
+android_rvh_swap_read_folio_bdev_sync, instead of building a bio that
+goes through the block layer to zram0. The data and the engine's
+counters are the same; zram0's diskstats and blkcg I/O accounting do
+not see these reads and writes.
+
+With this option the zram OEM layer leaves the read hook to memcomp,
+so only one of them takes zram reads; its own reads of a device that
+memcomp does not serve go through the bio path. vmstat pgpgin and
+pgpgout and the task's read bytes, which submit_bio() counts, do not
+count these reads and writes either.
+"""

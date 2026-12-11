@@ -26,8 +26,8 @@
  * its values alive after the daemon dies, so the fallback does not happen,
  * and a restarted daemon gets EBUSY.
  */
-#ifndef _UAPI_LUNAR_H
-#define _UAPI_LUNAR_H
+#ifndef LUNAR_CORE_USERD_UAPI_LUNAR_H
+#define LUNAR_CORE_USERD_UAPI_LUNAR_H
 
 #include <linux/ioctl.h>
 #include <linux/types.h>
@@ -39,6 +39,7 @@
 #define LUNAR_FEAT_STATE_THERMAL 0x2U
 #define LUNAR_FEAT_STATE_VISIBLE 0x4U
 #define LUNAR_FEAT_STATE_SYSAPP 0x8U
+#define LUNAR_FEAT_STATE_POWER_MODE 0x10U
 
 struct lunar_hello {
 	__u32 abi; /* in: LUNAR_ABI */
@@ -128,7 +129,13 @@ struct lunar_state_sysapp {
 /* In: the system apps. */
 #define LUNAR_STATE_SET_SYSAPP \
 	_IOW(LUNAR_IOC_MAGIC, 0x13, struct lunar_state_sysapp)
+/*
+ * In: the power mode that the user chose for the focused app, in the encoding
+ * of core/state: 0 (unknown), 1 (powersave), 2 (balance) or 3 (performance,
+ * reserved for later).
+ */
+#define LUNAR_STATE_SET_POWER_MODE _IOW(LUNAR_IOC_MAGIC, 0x14, __u32)
 
 /* PROFILE: 0x20-0x2f, reserved; nothing is defined yet. */
 
-#endif /* _UAPI_LUNAR_H */
+#endif /* LUNAR_CORE_USERD_UAPI_LUNAR_H */

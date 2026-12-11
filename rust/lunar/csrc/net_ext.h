@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 
-#ifndef LUNAR_RUST_NET_EXT_H
-#define LUNAR_RUST_NET_EXT_H
+#ifndef LUNAR_RUST_LUNAR_CSRC_NET_EXT_H
+#define LUNAR_RUST_LUNAR_CSRC_NET_EXT_H
 
 #include <linux/types.h>
 

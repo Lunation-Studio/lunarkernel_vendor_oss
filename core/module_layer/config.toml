@@ -1,26 +1,14 @@
 # vendor: core/module_layer/config.toml
 
 [enable]
-symbol = "LUNAR_MODULE_BATCH"
-type = "bool"
 title = "In-kernel batch loader for the module layer"
 depends = {
   all = ["MODULES"],
 }
-description = """
-Provide lunar_module_batch_run(): load the modules listed in
-/lib/modules/lunar_batch.load, in order and once per boot, through
-the normal module load path (signature, vermagic and modversions
-checks unchanged). A failed module is logged and skipped. A small
-module at the end of first-stage init's modules.load calls it.
-
-If unsure, say N.
-"""
 
 [initramfs_last]
-symbol = "LUNAR_INITRAMFS_LAST"
-type = "bool"
 title = "Unpack the built-in initramfs after the bootloader's ramdisk"
+type = "bool"
 depends = {
   all = ["BLK_DEV_INITRD"],
   not = ["INITRAMFS_FORCE"],

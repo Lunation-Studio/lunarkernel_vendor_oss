@@ -1,0 +1,16 @@
+# Selects core/module_swap for lunar-built module groups. The embed hook first writes
+# placeholders, then checks the groups against the stock sets and renders the swap table.
+# lunar supplies the signed blobs requested by the plugin.
+name = "module-swap"
+description = "Checks module groups and generates the kernel module swap table"
+hooks = [
+  "plan",
+  "embed",
+]
+permission = "sandbox"
+schema = 1
+version = "1.0.0"
+
+[entry]
+# lunar builds the binary of the Cargo package in this directory, offline in its sandbox.
+cargo = "module-swap"

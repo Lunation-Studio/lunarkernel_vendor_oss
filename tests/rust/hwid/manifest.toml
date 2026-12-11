@@ -1,0 +1,11 @@
+name = "Driver test hardware ID"
+
+[origin]
+kind = "original"
+
+[support]
+branches = ["android17-6.18"]
+modes = ["module"]
+
+[preset]
+enable = "m"

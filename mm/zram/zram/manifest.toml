@@ -1,0 +1,61 @@
+# zsmalloc.o and zram.o keep their upstream MODULE_* lines (the source wins; the
+# tool only adds the lunar tags), so there are no authors here.
+name = "zram and zsmalloc"
+visibility = "public"
+
+[license]
+# The kernel's GPL-2.0 counts as GPL-2.0-only, GPL-2.0+ as GPL-2.0-or-later
+files = {
+  "backend/backend_lzo.c" = "GPL-2.0-or-later",
+  "backend/backend_lzorle.c" = "GPL-2.0-or-later",
+  "backend/backend_zstd.c" = "GPL-2.0-or-later",
+  "include/zram/backend_lz4.h" = "GPL-2.0-or-later",
+  "include/zram/backend_lzo.h" = "GPL-2.0-or-later",
+  "include/zram/backend_lzorle.h" = "GPL-2.0-or-later",
+  "include/zram/backend_zstd.h" = "GPL-2.0-or-later",
+  "include/zram/zcomp.h" = "GPL-2.0-or-later",
+  "include/zram/zram_drv.h" = "BSD-3-Clause OR GPL-2.0-only",
+  "include/zram/zsmalloc.h" = "BSD-3-Clause OR GPL-2.0-only",
+  "zcomp.c" = "GPL-2.0-or-later",
+  "zram_dedup.c" = "GPL-2.0-or-later",
+  # The file header states it in words, without an SPDX line (W-SPDX)
+  "zram_drv.c" = "BSD-3-Clause OR GPL-2.0-only",
+  "zsmalloc.c" = "BSD-3-Clause OR GPL-2.0-only",
+}
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "reverse"
+basis = [
+  "popsicle-w-oss drivers/block/zram, mm/zsmalloc",
+  "popsicle OS4.0.0.44 zram.ko, zsmalloc.ko (option values read from the binaries)",
+  "zram dedup of the sm8250 4.19 kernel",
+]
+vendor = "xiaomi"
+
+[support]
+branches = [
+  "android16-6.12",
+  "android17-6.18",
+]
+modes = ["builtin"]
+
+[relations]
+# zram_drv.c rejects an unknown recompress type= only when the user-visible fixes are built in.
+after = ["backport/mm/uabi_fixes"]
+
+[stock]
+replaces = true
+
+[preset]
+enable = true
+zsmalloc_stat = false
+zsmalloc_no_zone_normal = false
+writeback = false
+track_entry_actime = false
+memory_tracking = false
+multi_comp = false
+lz4_neon = true
+dedup = true
+lz4l = true
+zstdl = true

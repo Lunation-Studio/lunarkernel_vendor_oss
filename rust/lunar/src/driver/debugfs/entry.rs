@@ -8,8 +8,8 @@ use crate::{
     bindings,
     debugfs::file_ops::FileOps, //
 };
+use core::ffi::CStr;
 use core::marker::PhantomData;
-use kernel::str::CStr;
 use kernel::sync::Arc;
 
 /// Owning handle to a DebugFS entry.
@@ -42,7 +42,7 @@ impl Entry<'static> {
         // * `name` is a valid C string by the invariants of `&CStr`.
         // * `parent_ptr` is either `NULL` (if `parent` is `None`), or a pointer to a valid
         //   `dentry` by our invariant. `debugfs_create_dir` handles `NULL` pointers correctly.
-        let entry = unsafe { bindings::debugfs_create_dir(name.as_char_ptr(), parent_ptr) };
+        let entry = unsafe { bindings::debugfs_create_dir(name.as_ptr().cast(), parent_ptr) };
 
         Entry {
             entry,
@@ -68,7 +68,7 @@ impl Entry<'static> {
         //   provided.
         let entry = unsafe {
             bindings::debugfs_create_file(
-                name.as_char_ptr(),
+                name.as_ptr().cast(),
                 file_ops.mode(),
                 parent.as_ptr(),
                 core::ptr::from_ref(data) as *mut c_void,
@@ -95,7 +95,7 @@ impl<'a> Entry<'a> {
         // * `parent_ptr` is either `NULL` (if `parent` is `None`), or a pointer to a valid
         //   `dentry` (because `parent` is a valid reference to an `Entry`). The lifetime `'a`
         //   ensures that the parent outlives this entry.
-        let entry = unsafe { bindings::debugfs_create_dir(name.as_char_ptr(), parent_ptr) };
+        let entry = unsafe { bindings::debugfs_create_dir(name.as_ptr().cast(), parent_ptr) };
 
         Entry {
             entry,
@@ -120,7 +120,7 @@ impl<'a> Entry<'a> {
         //   provided.
         let entry = unsafe {
             bindings::debugfs_create_file(
-                name.as_char_ptr(),
+                name.as_ptr().cast(),
                 file_ops.mode(),
                 parent.as_ptr(),
                 core::ptr::from_ref(data) as *mut c_void,

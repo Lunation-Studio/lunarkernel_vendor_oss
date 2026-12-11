@@ -1,19 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-only
+# Environment: LUNAR_PROJECT selects the configuration repository.
 # Usage: run.sh BUILD_ID OUTPUT_DIR
 #
 # Boots BUILD_ID once per case with `lunar qemu run` and checks which SoC
 # name the start of the built-in WALT finds on the SoC bus, and whether it
 # binds get_hw_version_platform. BUILD_ID is a build of a profile with
-# kernel/sched/walt and tests/sched/walt_start built in and tests/soc/socinfo
-# as a module (gki-android16-6.12-walt-start,
-# gki-android17-6.18-walt-start). When the build also has hwid.ko (the hwid
+# sched/walt and tests/sched/walt_start built in and tests/platform/socinfo
+# as a module (test/gki-android16-6.12-walt-start,
+# test/gki-android17-6.18-walt-start). When the build also has hwid.ko (the hwid
 # stand-in of the Xiaomi member, with the Xiaomi WALT built in), the cases
 # check the hwid lookup too. Every case boots the same Image: the start runs
 # once per boot.
 #
-# BUILD_REPO (required: the build repository) supplies lunar and LUNAR_HOME;
-# LUNAR_RUNNER (default host) its runner. Each case writes
+# BUILD_REPO (required) supplies lunar. LUNAR_PROJECT selects the project;
+# LUNAR_RUNNER (default host) selects the runner. Each case writes
 # OUTPUT_DIR/<case>/qemu.{json,log}; the exit code is 0 when every case
 # passes, 1 when one fails and 2 for a missing input.
 set -euo pipefail
@@ -38,14 +39,17 @@ fi
 build=$(cd -- "$build" && pwd)
 lunar=$build/target/release/lunar
 runner=${LUNAR_RUNNER:-host}
+# Default: the project (configuration) repository next to the build repository.
+project=${LUNAR_PROJECT:-}
+[ -n "$project" ] || for project in "$(dirname -- "$build")"/lunarkernel_config_*; do break; done
 # shellcheck source=/dev/null
 source "$build/scripts/env.sh"
-export LUNAR_HOME=${LUNAR_HOME:-$build/.lunar}
+export LUNAR_HOME=${LUNAR_HOME:-$project/.lunar}
 dist=$LUNAR_HOME/dist/$id
 mkdir -p "$out"
 out=$(cd -- "$out" && pwd)
 
-python3 -I "$here/soc_names.py" "$vendor/kernel/sched/walt" || exit 1
+python3 -I "$here/soc_names.py" "$vendor/sched/walt" || exit 1
 if [ ! -f "$dist/modules/socinfo.ko" ]; then
 	echo "run.sh: $dist/modules/socinfo.ko is missing" >&2
 	exit 2
@@ -66,7 +70,6 @@ cases=(
 	"none|-|-|-"
 )
 defaults="sched_walt: no known SoC device yet; SoC defaults unless one registers before WALT initializes"
-# The Xiaomi WALT logs it with the core_ctl: prefix of its core_ctl header.
 no_hwid="sched_walt: hwid unavailable, using default midpoint frequency"
 failed=0
 
@@ -95,7 +98,7 @@ for entry in "${cases[@]}"; do
 		defer+=(--defer-module hwid.ko)
 	fi
 	rc=0
-	"$lunar" --project "$build" --runner "$runner" --json qemu run "$id" \
+	"$lunar" --project "$project" --runner "$runner" --json qemu run "$id" \
 		--section "$section" "${defer[@]}" \
 		--cmdline android_arch_task_struct_size=1024 --out "$dir" \
 		>"$dir/lunar.json" 2>"$dir/lunar.err" || rc=$?

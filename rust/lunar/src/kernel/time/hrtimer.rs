@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0
 // Ported from ACK android17-6.18-2026-06_r75 (ca332eba048a) rust/kernel/time/hrtimer.rs.
 // Changes: Use lunar bindings, r73 init and Opaque APIs, timer setup helper and enum kCFI encoding;
-//   adapt container_of; ignore examples.
+//   impl_has_hr_timer! subtracts the field offset itself instead of calling the kernel's
+//   container_of! (const on 6.12, mut on 6.18); ignore examples.
 
 //! Intrusive high resolution timers.
 //!
@@ -83,10 +84,7 @@ use core::{
     marker::PhantomData,
     ptr::NonNull, //
 };
-use kernel::{
-    init::PinInit,
-    types::Opaque, //
-};
+use kernel::types::Opaque;
 
 /// A type-alias to refer to the [`Instant<C>`] for a given `T` from [`HrTimer<T>`].
 ///
@@ -791,26 +789,27 @@ impl<'a, T: HasHrTimer<T>> HrTimerCallbackContext<'a, T> {
     }
 }
 
-/// Use to implement the [`HasHrTimer<T>`] trait.
-///
-/// See [`module`] documentation for an example.
-///
-/// [`module`]: crate::time::hrtimer
+#[doc(hidden)]
 #[macro_export]
-macro_rules! impl_has_hr_timer {
-    (
-        impl$({$($generics:tt)*})?
-            HasHrTimer<$timer_type:ty>
-            for $self:ty
-        {
-            mode : $mode:ty,
-            field : self.$field:ident $(,)?
-        }
-        $($rest:tt)*
-    ) => {
+#[allow_internal_unsafe]
+macro_rules! __impl_has_hr_timer {
+    ($({ attrs: [$($attrs:tt)*], vis: [$vis:vis,], name: $name:ident,
+         ty: ($self:ty), timer: ($timer_type:ty), mode: ($mode:ty),
+         field: $field:ident, generics: [$($generics:tt)*], },)*) => {
+        $($crate::__impl_has_hr_timer!(@impl [$($attrs)*] ($self) ($timer_type) ($mode)
+            $field [$($generics)*]);)*
+    };
+    (@impl $attrs:tt ($self:ty) ($timer_type:ty) ($mode:ty) $field:ident []) => {
+        $crate::__impl_has_hr_timer!(@emit $attrs ($self) ($timer_type) ($mode) $field []);
+    };
+    (@impl $attrs:tt ($self:ty) ($timer_type:ty) ($mode:ty) $field:ident [$($generics:tt)+]) => {
+        $crate::__impl_has_hr_timer!(@emit $attrs ($self) ($timer_type) ($mode) $field [<$($generics)+>]);
+    };
+    (@emit [$($attrs:tt)*] ($self:ty) ($timer_type:ty) ($mode:ty) $field:ident [$($generics:tt)*]) => {
+        $($attrs)*
         // SAFETY: This implementation of `raw_get_timer` only compiles if the
         // field has the right type.
-        unsafe impl$(<$($generics)*>)? $crate::time::hrtimer::HasHrTimer<$timer_type> for $self {
+        unsafe impl $($generics)* $crate::time::hrtimer::HasHrTimer<$timer_type> for $self {
             type TimerMode = $mode;
 
             #[inline]
@@ -827,7 +826,10 @@ macro_rules! impl_has_hr_timer {
             ) -> *mut Self {
                 // SAFETY: As per the safety requirement of this function, `ptr`
                 // is pointing inside a `$timer_type`.
-                unsafe { ::kernel::container_of!(ptr, $timer_type, $field).cast_mut() }
+                unsafe {
+                    ptr.byte_sub(::core::mem::offset_of!($timer_type, $field))
+                        .cast::<$timer_type>()
+                }
             }
         }
     }

@@ -1,0 +1,14 @@
+name = "User-visible mm and zram fixes"
+authors = ["LunarKernel Developers"]
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+
+[relations]
+requires = ["backport/mm/zram_fixes"]
+
+[preset]
+enable = false

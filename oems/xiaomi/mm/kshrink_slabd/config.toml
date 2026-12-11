@@ -1,7 +1,4 @@
 [enable]
-symbol = "LUNAR_XIAOMI_KSHRINK_SLABD"
-type = "tristate"
-title = "Xiaomi asynchronous slab shrinking (Rust)"
 depends = {
   all = [
     "MEMCG",
@@ -9,26 +6,10 @@ depends = {
   ],
   not = ["NUMA"],
 }
-description = """
-Rust rewrite of Xiaomi kshrink_slabd. A slab shrink more than
-249 jiffies after the previous shrink goes to the kshrink_slabd
-thread. A request that arrives while another is pending is dropped.
-The default rule (from the popsicle stock module) also bypasses
-shrinking for foreground direct reclaim and keeps the thread off the
-highest-capacity CPUs. Enable the policy_affinity option for the
-reclaim and frequency-policy affinity rules of the aurora stock module.
-The safe shrink_slab interface requires a non-NUMA kernel.
-
-No files or parameters. Built in, the stock module is blocked at
-load.
-
-If unsure, say N.
-"""
 
 [policy_affinity]
-symbol = "LUNAR_XIAOMI_KSHRINK_SLABD_POLICY_AFFINITY"
-type = "bool"
 title = "Use the frequency-policy slab shrink and CPU affinity rules"
+type = "bool"
 description = """
 Follow the aurora stock kshrink_slabd instead of the popsicle one. Direct
 reclaim of a foreground task is not bypassed; only the handoff of the
@@ -42,11 +23,11 @@ If unsure, say N.
 default = false
 depends = {
   all = [
-    "LUNAR_XIAOMI_KSHRINK_SLABD",
+    "LUNAR_XIAOMI_MM_KSHRINK_SLABD",
     "CPU_FREQ",
     "SMP",
   ],
 }
 select = {
-  force = ["LUNAR_AFFINITY_SNAPSHOT"],
+  force = ["LUNAR_RUST_LUNAR_AFFINITY_SNAPSHOT"],
 }

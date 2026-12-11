@@ -1,0 +1,14 @@
+name = "Reclaim and shrinker fixes"
+authors = ["LunarKernel Developers"]
+
+[license]
+spdx = "GPL-2.0-only"
+
+[origin]
+kind = "backport"
+
+[relations]
+requires = ["backport/mm/mglru_reclaim_loop"]
+
+[preset]
+enable = true

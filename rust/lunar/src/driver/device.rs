@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0
 // Ported from ACK android17-6.18-2026-06_r75 (ca332eba048a) rust/kernel/device.rs.
 // Changes: crate paths (ARef/AlwaysRefCounted/ForeignOwnable/Opaque from kernel::types, fmt from
-// core); ForeignOwnable of 6.12 (const pointers); dev_set_drvdata()/dev_get_drvdata() through the
-// lunar C helpers; AsRef<kernel::device::Device> and From<&kernel::device::Device> to interoperate
-// with the 6.12 kernel crate; the macros refer to $crate instead of ::kernel and use
-// core::format_args!; parent() is not expected to be used yet; doc examples are not built; lint
-// attributes give a reason.
+// core); the ForeignOwnable pointers go through crate::compat (const on 6.12, mutable on 6.18);
+// dev_set_drvdata()/dev_get_drvdata() through the lunar C helpers on 6.12;
+// AsRef<kernel::device::Device> and From<&kernel::device::Device> to interoperate with the kernel
+// crate; the macros refer to $crate instead of ::kernel and use core::format_args!; fwnode() and a
+// borrowed FwNode that reads properties by core C string names (lunar's own); parent() is not
+// expected to be used yet; doc examples are not built; lint attributes give a reason.
 
 //! Generic devices that are part of the kernel's driver model.
 //!
@@ -24,8 +25,6 @@ use kernel::types::{
 };
 
 #[cfg(CONFIG_PRINTK)]
-use kernel::c_str;
-
 #[path = "device/property.rs"]
 pub mod property;
 
@@ -211,7 +210,12 @@ impl Device<CoreInternal> {
     /// Store a pointer to the bound driver's private data.
     pub fn set_drvdata(&self, data: impl ForeignOwnable) {
         // SAFETY: By the type invariants, `self.as_raw()` is a valid pointer to a `struct device`.
-        unsafe { bindings::dev_set_drvdata(self.as_raw(), data.into_foreign().cast_mut()) }
+        unsafe {
+            bindings::dev_set_drvdata(
+                self.as_raw(),
+                crate::compat::foreign_to_c(data.into_foreign()),
+            )
+        }
     }
 
     /// Take ownership of the private data stored in this [`Device`].
@@ -230,7 +234,7 @@ impl Device<CoreInternal> {
         //   `into_foreign()`.
         // - `dev_get_drvdata()` guarantees to return the same pointer given to `dev_set_drvdata()`
         //   in `into_foreign()`.
-        unsafe { T::from_foreign(ptr.cast_const()) }
+        unsafe { T::from_foreign(crate::compat::foreign_from_c(ptr)) }
     }
 
     /// Borrow the driver's private data bound to this [`Device`].
@@ -250,7 +254,7 @@ impl Device<CoreInternal> {
         //   `into_foreign()`.
         // - `dev_get_drvdata()` guarantees to return the same pointer given to `dev_set_drvdata()`
         //   in `into_foreign()`.
-        unsafe { T::borrow(ptr.cast_const()) }
+        unsafe { T::borrow(crate::compat::foreign_from_c(ptr)) }
     }
 }
 
@@ -396,7 +400,7 @@ impl<Ctx: DeviceContext> Device<Ctx> {
             bindings::_dev_printk(
                 klevel.as_ptr().cast::<::ffi::c_char>(),
                 self.as_raw(),
-                c_str!("%pA").as_char_ptr(),
+                c"%pA".as_ptr().cast(),
                 core::ptr::from_ref(&msg).cast::<::ffi::c_void>(),
             )
         };
@@ -415,6 +419,26 @@ impl<Ctx: DeviceContext> Device<Ctx> {
         // `struct fwnode_handle*` to a `*const FwNode` because `FwNode` is
         // defined as a `#[repr(transparent)]` wrapper around `fwnode_handle`.
         Some(unsafe { &*fwnode_handle.cast() })
+    }
+}
+
+/// Borrows the firmware node attached to this device, if it has one.
+pub fn fwnode<Ctx: DeviceContext>(device: &Device<Ctx>) -> Option<FwNode<'_>> {
+    device.fwnode().map(FwNode)
+}
+
+/// A firmware node borrowed from a device.
+pub struct FwNode<'a>(&'a property::FwNode);
+
+impl FwNode<'_> {
+    /// Checks whether the named property is present.
+    pub fn property_present(&self, name: &core::ffi::CStr) -> bool {
+        self.0.property_present(name)
+    }
+
+    /// Reads a string property into kernel-owned storage.
+    pub fn read_string(&self, name: &core::ffi::CStr) -> Option<crate::str::CString> {
+        self.0.property_read(name).optional()
     }
 }
 

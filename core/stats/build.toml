@@ -2,7 +2,7 @@ object = [
   {
     name = "lunar_stats",
     sources = [
-      "lunar_stats.c",
+      "stats.c",
     ],
     when = "enable",
   },

@@ -765,7 +765,8 @@ static void module_absent(const char *section)
 static void section_nodes(void)
 {
 	static const char *const items[] = {
-		"display", "charging", "thermal", "top_app", "category",
+		"display", "charging", "thermal",
+		"top_app", "category", "power_mode",
 	};
 	static const char *const files[] = { "value", "source", "transitions" };
 	static const char *const stats[] = { STATE_STATS, CTX_STATS,
@@ -817,6 +818,9 @@ static void section_nodes(void)
 	expect_now("nodes.display", STATE "display/value", "unknown");
 	expect_now("nodes.thermal", STATE "thermal/value", "unknown");
 	expect_now("nodes.category", STATE "category/value", "unknown");
+	expect_now("nodes.power_mode", STATE "power_mode/value", "unknown");
+	expect_now("nodes.power_mode.source", STATE "power_mode/source",
+		   "none");
 	expect_now("nodes.top_app", STATE "top_app/value", "unknown");
 	expect_poll("nodes.charging", STATE "charging/value", "none 0");
 	expect_now("nodes.charging.source", STATE "charging/source",
@@ -1121,6 +1125,104 @@ static void charging_step(const char *label, const char *cmd, int event,
 	b_new(&l, label);
 	b_s(&l, ".source");
 	check(l.text, !strcmp(seen, "power_supply"), seen);
+}
+
+/* Waits until the fixture's subscriber has seen more than base events of name. */
+static int poll_fixture_above(const char *name, long base)
+{
+	int waited;
+
+	for (waited = 0; waited <= POLL_LIMIT_MS; waited += POLL_MS) {
+		if (fixture_num(name) > base)
+			return 1;
+		nap(POLL_MS);
+	}
+	return 0;
+}
+
+/* Whether the fixture prints expect as the value of name. */
+static int fixture_is(const char *name, const char *expect, char *seen,
+		      unsigned long size)
+{
+	if (rd(FIXTURE, big, sizeof(big)) < 0 ||
+	    field_in(big, name, seen, size) < 0)
+		return 0;
+	return !strcmp(seen, expect);
+}
+
+static const char *mode_label(struct buf *b, const char *mode, const char *what)
+{
+	b_new(b, "power_mode.");
+	b_s(b, mode);
+	b_s(b, what);
+	return b->text;
+}
+
+/*
+ * power_mode: each report of the fixture's provider is a transition that the
+ * subscriber sees with its raw and its typed value, state::power_mode() reads
+ * the same mode, and a repeated report is no transition.
+ */
+static void section_power_mode(void)
+{
+	static const struct {
+		const char *name;
+		long raw;
+	} modes[] = {
+		{ "powersave", 1 },
+		{ "balance", 2 },
+		{ "performance", 3 },
+		{ "unknown", 0 },
+	};
+	long subs, trans;
+	char seen[64];
+	unsigned int i;
+	struct buf label, cmd;
+
+	ctl("power_mode unknown");
+	expect_poll("power_mode.start", STATE "power_mode/value", "unknown");
+	for (i = 0; i < ARRAY_SIZE(modes); i++) {
+		const char *mode = modes[i].name;
+
+		rd(STATE "power_mode/transitions", seen, sizeof(seen));
+		trans = to_ul(seen);
+		subs = fixture_num("sub_power_mode_count");
+		b_new(&cmd, "power_mode ");
+		b_s(&cmd, mode);
+		ctl(cmd.text);
+		expect_poll(mode_label(&label, mode, ""),
+			    STATE "power_mode/value", mode);
+		expect_now(mode_label(&label, mode, ".source"),
+			   STATE "power_mode/source",
+			   modes[i].raw ? "test" : "none");
+		check(mode_label(&label, mode, ".notified"),
+		      poll_fixture_above("sub_power_mode_count", subs), NULL);
+		check(mode_label(&label, mode, ".last"),
+		      fixture_num("sub_power_mode_last") == modes[i].raw, NULL);
+		check(mode_label(&label, mode, ".typed"),
+		      fixture_is("sub_power_mode_typed", mode, seen,
+				 sizeof(seen)),
+		      seen);
+		check(mode_label(&label, mode, ".read"),
+		      fixture_is("power_mode_typed", mode, seen, sizeof(seen)),
+		      seen);
+		rd(STATE "power_mode/transitions", seen, sizeof(seen));
+		check(mode_label(&label, mode, ".transitions"),
+		      to_ul(seen) == (unsigned long)trans + 1, seen);
+		if (i != ARRAY_SIZE(modes) - 2)
+			continue;
+
+		/* The same report again is no transition. */
+		subs = fixture_num("sub_power_mode_count");
+		trans = to_ul(seen);
+		ctl(cmd.text);
+		nap(200);
+		check("power_mode.repeat.notified",
+		      fixture_num("sub_power_mode_count") == subs, NULL);
+		rd(STATE "power_mode/transitions", seen, sizeof(seen));
+		check("power_mode.repeat.transitions",
+		      to_ul(seen) == (unsigned long)trans, seen);
+	}
 }
 
 static void section_charging(void)
@@ -2669,13 +2771,14 @@ static const struct {
 	const char *name;
 	void (*run)(void);
 } sections[] = {
-	{ "nodes", section_nodes },	{ "overhead", section_overhead },
-	{ "display", section_display }, { "charging", section_charging },
-	{ "groups", section_groups },	{ "newtask", section_newtask },
-	{ "top_app", section_top_app }, { "visible", section_visible },
-	{ "asleep", section_asleep },	{ "freeze", section_freeze },
-	{ "trace", section_trace },	{ "mask", section_mask },
-	{ "hints", section_hints },	{ "boost", section_boost },
+	{ "nodes", section_nodes },	      { "overhead", section_overhead },
+	{ "display", section_display },	      { "charging", section_charging },
+	{ "groups", section_groups },	      { "newtask", section_newtask },
+	{ "top_app", section_top_app },	      { "visible", section_visible },
+	{ "asleep", section_asleep },	      { "freeze", section_freeze },
+	{ "trace", section_trace },	      { "mask", section_mask },
+	{ "hints", section_hints },	      { "boost", section_boost },
+	{ "power_mode", section_power_mode },
 };
 
 int main(int argc, char **argv)

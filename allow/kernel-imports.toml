@@ -1,117 +1,14 @@
-# Kernel crate paths in the Rust features of the lunar vendor (checks "kernel-imports",
-# "kernel-import" and "raw-outside-ffi"). Entry format and counting rules: docs/spec/allow.md
-# in the build repository. Features name lunar interfaces, not the kernel crate: lower a count
-# in the change that removes the paths; adding an entry or raising a count needs a maintainer
-# first.
+# Raw bindings outside ffi/ (check "raw-outside-ffi"). Entry format and counting rules:
+# docs/en/spec/allow.md in the build repository. Lower a count when removing paths.
 
 budget = [
-  {
-    check = "kernel-imports",
-    expires = "2027-05-20",
-    items = {
-      "ffi/avg.rs" = 6,
-      "ffi/core_ctl.rs" = 1,
-      "ffi/core_ctl/sysfs.rs" = 1,
-      "ffi/cycles.rs" = 3,
-      "ffi/fixup.rs" = 4,
-      "ffi/governor/env.rs" = 1,
-      "ffi/midpoint.rs" = 2,
-      "ffi/mod.rs" = 2,
-      "ffi/sysctl.rs" = 2,
-      "ffi/sysctl/handlers.rs" = 4,
-      "fixup.rs" = 1,
-      "sched_avg.rs" = 1,
-      "sysctl.rs" = 3,
-    },
-    reason = "kernel crate paths written before features moved to lunar paths; the count only goes down",
-    scope = "kernel/sched/walt",
-  },
   {
     check = "raw-outside-ffi",
     expires = "2027-05-20",
     items = {
-      "lunar_api.rs" = 1,
+      "lunar_api/main.rs" = 1,
     },
     reason = "raw bindings used outside ffi/ before the feature moved them there; the count only goes down",
-    scope = "tests/rust/lunar_api",
-  },
-  {
-    check = "kernel-imports",
-    expires = "2027-05-20",
-    items = {
-      "lunar_dbg.rs" = 5,
-    },
-    reason = "kernel crate paths written before features moved to lunar paths; the count only goes down",
-    scope = "tests/rust/lunar_dbg",
-  },
-  {
-    check = "kernel-imports",
-    expires = "2027-05-20",
-    items = {
-      "lunar_i2c_main.rs" = 3,
-    },
-    reason = "kernel crate paths written before features moved to lunar paths; the count only goes down",
-    scope = "tests/rust/lunar_i2c",
-  },
-  {
-    check = "kernel-imports",
-    expires = "2027-05-20",
-    items = {
-      "lunar_platform_main.rs" = 2,
-    },
-    reason = "kernel crate paths written before features moved to lunar paths; the count only goes down",
-    scope = "tests/rust/lunar_platform",
-  },
-  {
-    check = "kernel-imports",
-    expires = "2027-05-20",
-    items = {
-      "lunar_pwm_main.rs" = 5,
-    },
-    reason = "kernel crate paths written before features moved to lunar paths; the count only goes down",
-    scope = "tests/rust/lunar_pwm",
-  },
-  {
-    check = "kernel-imports",
-    expires = "2027-05-20",
-    items = {
-      "lunar_res_main.rs" = 3,
-    },
-    reason = "kernel crate paths written before features moved to lunar paths; the count only goes down",
-    scope = "tests/rust/lunar_res",
-  },
-  {
-    check = "kernel-imports",
-    expires = "2027-05-20",
-    items = {
-      "compile_fail/parent_lifetime.rs" = 2,
-      "compile_fail/write_bound.rs" = 2,
-      "lunar_params_main.rs" = 3,
-      "lunar_params_old_main.rs" = 1,
-      "lunar_shim_main.rs" = 6,
-      "lunar_shim_user.rs" = 1,
-      "param_callback.rs" = 2,
-    },
-    reason = "kernel crate paths written before features moved to lunar paths; the count only goes down",
-    scope = "tests/rust/lunar_shim",
-  },
-  {
-    check = "kernel-imports",
-    expires = "2027-05-20",
-    items = {
-      "lunar_sync.rs" = 1,
-    },
-    reason = "kernel crate paths written before features moved to lunar paths; the count only goes down",
-    scope = "tests/rust/lunar_sync",
-  },
-  {
-    check = "kernel-imports",
-    expires = "2027-05-20",
-    items = {
-      "lunar_rvh_main.rs" = 1,
-      "lunar_vh_main.rs" = 1,
-    },
-    reason = "kernel crate paths written before features moved to lunar paths; the count only goes down",
-    scope = "tests/rust/lunar_vh",
+    scope = "tests/rust/api",
   },
 ]

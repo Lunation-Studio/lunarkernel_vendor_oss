@@ -1,8 +1,1 @@
 [enable]
-symbol = "LUNAR_TEST_EXT_BUILTIN"
-type = "bool"
-title = "Extension area test, built in"
-description = """
-Test only. Exercises the task, process and run-queue extension areas
-and their callbacks, and reports counters in /proc/lunar_ext_test.
-"""

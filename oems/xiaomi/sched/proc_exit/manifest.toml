@@ -1,0 +1,25 @@
+name = "Xiaomi process exit priority (Rust)"
+visibility = "public"
+
+[origin]
+kind = "reverse"
+basis = [
+  "aurora OS3.0.305.0 vendor_boot proc_exit.ko (sha256 00eefa04…3636)",
+  "MiCode bixi-v-oss drivers/staging/mi-perf/mi_proc_exit",
+]
+
+[support]
+branches = ["android17-6.18"]
+modes = [
+  "builtin",
+  "module",
+]
+
+[stock]
+replaces = true
+
+[abi]
+# Hook: android_vh_mmput.
+
+[preset]
+enable = true

@@ -1,0 +1,5 @@
+title = "Xiaomi scheduler modules"
+description = """
+Rust rewrites of the Xiaomi scheduler support modules, the popsicle scheduling provider and
+the user-space interfaces of the OS3 stock scheduler modules.
+"""

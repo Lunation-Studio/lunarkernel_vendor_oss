@@ -1,0 +1,4 @@
+3 module swap checks failed:
+  N2: member radio is among the modules the build expects not to load
+  N2: member radio is built into this kernel (modules.builtin)
+  N2: member wifi_client is also built by this build as a module

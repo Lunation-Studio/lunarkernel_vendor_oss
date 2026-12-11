@@ -1,0 +1,10 @@
+object = [
+  {
+    name = "lunar_sync",
+    glue = true,
+    sources = [
+      "main.rs",
+    ],
+    when = "enable",
+  },
+]

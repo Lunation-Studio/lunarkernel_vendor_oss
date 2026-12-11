@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0
-/* Isolate new subsystem DWARF from every existing helper translation unit. */
+/* A separate translation unit preserves the DWARF of other helper exports. */
 #include <linux/export.h>
 #include <linux/pm_qos.h>
 #include <linux/power_supply.h>
@@ -109,6 +109,16 @@ void lunar_rust_helper_delayed_init(struct delayed_work *work, work_func_t run,
 }
 EXPORT_SYMBOL_GPL(lunar_rust_helper_delayed_init);
 
+void lunar_rust_helper_delayed_init_deferrable(
+	struct delayed_work *work, work_func_t run,
+	void (*timer)(struct timer_list *))
+{
+	/* INIT_DEFERRABLE_WORK(), with the timer callback from Rust as above. */
+	INIT_WORK(&work->work, run);
+	timer_setup(&work->timer, timer, TIMER_DEFERRABLE | TIMER_IRQSAFE);
+}
+EXPORT_SYMBOL_GPL(lunar_rust_helper_delayed_init_deferrable);
+
 bool lunar_rust_helper_delayed_queue(struct workqueue_struct *queue,
 				     struct delayed_work *work,
 				     unsigned long delay)
@@ -173,7 +183,7 @@ EXPORT_SYMBOL_GPL(lunar_rust_helper_supply_online);
 		return value;                     \
 	}                                         \
 	EXPORT_SYMBOL_GPL(name);
-#include <linux/lunar_optional_abi.h>
+#include <lunar/optional_abi.h>
 #undef LUNAR_ABI_WITNESS
 
 struct workqueue_struct *lunar_rust_helper_ordered_queue(const char *name,

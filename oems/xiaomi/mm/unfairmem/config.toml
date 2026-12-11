@@ -1,26 +1,7 @@
 [enable]
-symbol = "LUNAR_XIAOMI_UNFAIRMEM"
-type = "tristate"
-title = "Xiaomi scene watermark boost (Rust)"
 depends = {
   all = [
     "PROC_FS",
     "ANDROID_VENDOR_HOOKS",
   ],
 }
-description = """
-Rust rewrite of the unfairmem module of the Xiaomi stock
-android16-6.12 firmware. Every allocation attempt checks a zone
-watermark an eighth higher than the kernel's. Tasks that user space
-puts on the scene list through /proc/mi_mem_engine/scene_tid would
-get a watermark a quarter or an eighth lower and skip slab
-shrinking. Unlike the stock module, where a list write always left
-the first slot at 0 so the list never matched, the list is packed
-from the first slot (surfaceflinger PID if set, then the written
-PIDs), so the boost takes effect.
-
-/proc/mi_mem_engine/scene_tid and sf_pid as in the stock module.
-Built in, the stock module is blocked at load.
-
-If unsure, say N.
-"""

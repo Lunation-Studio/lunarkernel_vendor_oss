@@ -71,12 +71,13 @@ macro_rules! __lunar_hook_sched {
             data: $data: $data_ty;
             iterator: __traceiter_android_rvh_try_to_wake_up_begin; tracepoint: __tracepoint_android_rvh_try_to_wake_up_begin;
             raw: ($task: *mut $crate::bindings::task_struct, $state: u32, $flags: *mut i32);
-            safe: ($task: &::kernel::task::Task, $state: u32, $flags: &mut i32);
+            safe: ($task: &$crate::task::Task, $state: u32, $flags: &mut i32);
             valid: !$task.is_null() && !$flags.is_null();
-            convert: (&*$task.cast::<::kernel::task::Task>(), $state, &mut *$flags); body: $body
+            convert: (&*$task.cast::<$crate::task::Task>(), $state, &mut *$flags); body: $body
         }
     };
-    // r73 kernel/sched/core.c:5371; r75:5380: caller owns the newly forked task; only shared C task-field access is exposed.
+    // r73 kernel/sched/core.c:5371; r75:5380: caller owns the newly forked task, unpublished: copy_process()'s
+    // error path frees it whatever its usage count (r73 kernel/fork.c:2724), so the view offers no reference.
     (android_rvh_finish_prio_fork, [$($meta:meta),*] $vis:vis struct $name:ident as $id:ident;
      ($data:ident : &$data_ty:ty, $task:ident $(,)?), $body:tt) => {
         $crate::__lunar_native_hook! {
@@ -85,9 +86,9 @@ macro_rules! __lunar_hook_sched {
             data: $data: $data_ty;
             iterator: __traceiter_android_rvh_finish_prio_fork; tracepoint: __tracepoint_android_rvh_finish_prio_fork;
             raw: ($task: *mut $crate::bindings::task_struct);
-            safe: ($task: &::kernel::task::Task);
+            safe: ($task: &$crate::task::Unpublished);
             valid: !$task.is_null();
-            convert: (&*$task.cast::<::kernel::task::Task>()); body: $body
+            convert: ($crate::task::Unpublished::from_raw($task)); body: $body
         }
     };
     // r66 arch/arm64/kernel/process.c:786, r73 :654: __switch_to() runs with IRQs off under the
@@ -105,8 +106,28 @@ macro_rules! __lunar_hook_sched {
             convert: ($crate::task::Task::from_raw($prev), $crate::task::Task::from_raw($next)); body: $body
         }
     };
+    // The sched_switch trace event, a plain tracepoint: r73 include/trace/events/sched.h:222
+    // (bool preempt, struct task_struct *prev, struct task_struct *next, unsigned int
+    // prev_state). r73 kernel/sched/core.c:7873 calls it from __schedule() with IRQs off
+    // (:7739) and the runqueue's raw spinlock held (:7759), before context_switch(): both
+    // tasks stay live for the call. Only non-sleeping, IRQ-safe work that takes no rq lock;
+    // only shared task access is exposed.
+    (sched_switch, [$($meta:meta),*] $vis:vis struct $name:ident as $id:ident;
+     ($data:ident : &$data_ty:ty, $preempt:ident, $prev:ident, $next:ident, $state:ident $(,)?), $body:tt) => {
+        $crate::__lunar_native_hook! {
+            // SAFETY: the catalogue contract above keeps both tasks live for the call.
+            unsafe; [$($meta),*] $vis struct $name; normal sched_switch as $id;
+            data: $data: $data_ty;
+            iterator: __traceiter_sched_switch; tracepoint: __tracepoint_sched_switch;
+            raw: ($preempt: bool, $prev: *mut $crate::bindings::task_struct, $next: *mut $crate::bindings::task_struct, $state: $crate::ffi::c_uint);
+            safe: ($preempt: bool, $prev: &$crate::task::Task, $next: &$crate::task::Task, $state: u32);
+            valid: !$prev.is_null() && !$next.is_null();
+            convert: ($preempt, $crate::task::Task::from_raw($prev), $crate::task::Task::from_raw($next), $state); body: $body
+        }
+    };
     // r66 kernel/sched/core.c:5321, r73 :5311: sched_fork() is called by copy_process(), which
-    // owns the new task; only shared task access is exposed.
+    // owns the new task, unpublished: copy_process()'s error path frees it whatever its usage
+    // count (r73 kernel/fork.c:2724), so the view offers no reference.
     (android_rvh_sched_fork, [$($meta:meta),*] $vis:vis struct $name:ident as $id:ident;
      ($data:ident : &$data_ty:ty, $task:ident $(,)?), $body:tt) => {
         $crate::__lunar_native_hook! {
@@ -115,9 +136,9 @@ macro_rules! __lunar_hook_sched {
             data: $data: $data_ty;
             iterator: __traceiter_android_rvh_sched_fork; tracepoint: __tracepoint_android_rvh_sched_fork;
             raw: ($task: *mut $crate::bindings::task_struct);
-            safe: ($task: &$crate::task::Task);
+            safe: ($task: &$crate::task::Unpublished);
             valid: !$task.is_null();
-            convert: ($crate::task::Task::from_raw($task)); body: $body
+            convert: ($crate::task::Unpublished::from_raw($task)); body: $body
         }
     };
 }

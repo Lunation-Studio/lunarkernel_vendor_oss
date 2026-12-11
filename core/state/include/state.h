@@ -1,12 +1,13 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
- * State center of the lunar core: five system-wide state items (display,
- * charging, thermal, top_app, category), each fed by up to four providers
- * of different priorities, read in any context (top_app not in NMI), and
- * announced to subscribers in process context once the value is stable.
+ * State center of the lunar core: six system-wide state items (display,
+ * charging, thermal, top_app, category, power_mode), each fed by up to four
+ * providers of different priorities, read in any context (top_app not in
+ * NMI), and announced to subscribers in process context once the value is
+ * stable.
  */
-#ifndef _LUNAR_STATE_H
-#define _LUNAR_STATE_H
+#ifndef LUNAR_STATE_H
+#define LUNAR_STATE_H
 
 #include <linux/bits.h>
 #include <linux/notifier.h>
@@ -18,7 +19,8 @@ enum lunar_state_topic {
 	LUNAR_STATE_THERMAL = 2,
 	LUNAR_STATE_TOP_APP = 3,
 	LUNAR_STATE_CATEGORY = 4,
-	LUNAR_STATE_NR_TOPICS = 5,
+	LUNAR_STATE_POWER_MODE = 5,
+	LUNAR_STATE_NR_TOPICS = 6,
 };
 
 /* Every topic: 0 means unknown. */
@@ -51,6 +53,12 @@ enum lunar_state_topic {
 #define LUNAR_CATEGORY_NAVIGATION 4
 /* Known to be none of the above, as user space reports it. */
 #define LUNAR_CATEGORY_OTHER 5
+
+/* power_mode: the power mode that the user chose for the focused app */
+#define LUNAR_POWER_MODE_POWERSAVE 1
+#define LUNAR_POWER_MODE_BALANCE 2
+/* Reserved for later: the daemon does not report it yet. */
+#define LUNAR_POWER_MODE_PERFORMANCE 3
 
 /* GENERIC 0-9: sources that are not vendor-specific. */
 #define LUNAR_STATE_PRIO_GENERIC 0
@@ -118,4 +126,4 @@ int lunar_state_provider_add(enum lunar_state_topic topic,
 void lunar_state_provider_remove(struct lunar_state_provider *p);
 void lunar_state_report(struct lunar_state_provider *p, u64 value);
 
-#endif /* _LUNAR_STATE_H */
+#endif /* LUNAR_STATE_H */

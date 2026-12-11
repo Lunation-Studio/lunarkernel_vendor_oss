@@ -1,140 +1,39 @@
-# Kernel crate paths in the Rust features of the xiaomi vendor (checks "kernel-imports",
-# "kernel-import" and "raw-outside-ffi"). Entry format and counting rules: docs/spec/allow.md
-# in the build repository. Features name lunar interfaces, not the kernel crate: lower a count
-# in the change that removes the paths; adding an entry or raising a count needs a maintainer
-# first.
+# Raw bindings outside ffi/ (check "raw-outside-ffi"). Entry format and counting rules:
+# docs/en/spec/allow.md in the build repository. Lower a count when removing paths.
 
 budget = [
-  {
-    check = "kernel-imports",
-    expires = "2027-05-20",
-    items = {
-      "cpq_main.rs" = 2,
-      "ffi/cgroup.rs" = 4,
-      "ffi/oem.rs" = 3,
-      "ffi/scheduler.rs" = 1,
-    },
-    reason = "kernel crate paths written before features moved to lunar paths; the count only goes down",
-    scope = "oems/xiaomi/block/cpq",
-  },
-  {
-    check = "kernel-imports",
-    expires = "2027-05-20",
-    items = {
-      "ffi/mod.rs" = 4,
-      "main.rs" = 4,
-    },
-    reason = "kernel crate paths written before features moved to lunar paths; the count only goes down",
-    scope = "oems/xiaomi/block/mi_wq_dynamic_priority",
-  },
-  {
-    check = "kernel-imports",
-    expires = "2027-05-20",
-    items = {
-      "binder_gki_main.rs" = 1,
-      "ffi/binder.rs" = 2,
-      "ffi/cgroup.rs" = 2,
-      "ffi/core.rs" = 1,
-      "ffi/mod.rs" = 5,
-      "millet_binder_main.rs" = 1,
-      "millet_core_main.rs" = 2,
-      "millet_hs_main.rs" = 1,
-      "millet_oem_cgroup_main.rs" = 1,
-      "millet_pkg_main.rs" = 1,
-      "millet_sig_main.rs" = 1,
-    },
-    reason = "kernel crate paths written before features moved to lunar paths; the count only goes down",
-    scope = "oems/xiaomi/drivers/mihw/millet",
-  },
-  {
-    check = "kernel-imports",
-    expires = "2027-05-20",
-    items = {
-      "powersave_main.rs" = 2,
-    },
-    reason = "kernel crate paths written before features moved to lunar paths; the count only goes down",
-    scope = "oems/xiaomi/drivers/mihw/powersave",
-  },
-  {
-    check = "kernel-imports",
-    expires = "2027-05-20",
-    items = {
-      "ffi/mod.rs" = 3,
-      "ffi/panel.rs" = 2,
-      "ffi/zones.rs" = 2,
-      "mi_thermal_interface_main.rs" = 4,
-    },
-    reason = "kernel crate paths written before features moved to lunar paths; the count only goes down",
-    scope = "oems/xiaomi/drivers/thermal/mi_thermal_interface",
-  },
   {
     check = "raw-outside-ffi",
     expires = "2027-05-20",
     items = {
-      "gpio_jingshang_main.rs" = 1,
+      "main.rs" = 1,
     },
     reason = "raw bindings used outside ffi/ before the feature moved them there; the count only goes down",
     scope = "oems/xiaomi/hw/jingshang",
   },
   {
-    check = "kernel-imports",
-    expires = "2027-05-20",
-    items = {
-      "perf_actuator_main.rs" = 2,
-    },
-    reason = "kernel crate paths written before features moved to lunar paths; the count only goes down",
-    scope = "oems/xiaomi/kernel/sched/plat/perf_actuator",
-  },
-  {
-    check = "kernel-imports",
-    expires = "2027-05-20",
-    items = {
-      "dynamic_readahead_main.rs" = 4,
-    },
-    reason = "kernel crate paths written before features moved to lunar paths; the count only goes down",
-    scope = "oems/xiaomi/mm/dynamic_readahead",
-  },
-  {
     check = "raw-outside-ffi",
     expires = "2027-05-20",
     items = {
-      "dynamic_readahead_main.rs" = 1,
+      "main.rs" = 1,
     },
     reason = "raw bindings used outside ffi/ before the feature moved them there; the count only goes down",
     scope = "oems/xiaomi/mm/dynamic_readahead",
   },
   {
-    check = "kernel-imports",
-    expires = "2027-05-20",
-    items = {
-      "kshrink_slabd_main.rs" = 2,
-    },
-    reason = "kernel crate paths written before features moved to lunar paths; the count only goes down",
-    scope = "oems/xiaomi/mm/kshrink_slabd",
-  },
-  {
     check = "raw-outside-ffi",
     expires = "2027-05-20",
     items = {
-      "kshrink_slabd_main.rs" = 1,
+      "main.rs" = 1,
     },
     reason = "raw bindings used outside ffi/ before the feature moved them there; the count only goes down",
     scope = "oems/xiaomi/mm/kshrink_slabd",
   },
   {
-    check = "kernel-imports",
-    expires = "2027-05-20",
-    items = {
-      "unfairmem_main.rs" = 3,
-    },
-    reason = "kernel crate paths written before features moved to lunar paths; the count only goes down",
-    scope = "oems/xiaomi/mm/unfairmem",
-  },
-  {
     check = "raw-outside-ffi",
     expires = "2027-05-20",
     items = {
-      "unfairmem_main.rs" = 1,
+      "main.rs" = 1,
     },
     reason = "raw bindings used outside ffi/ before the feature moved them there; the count only goes down",
     scope = "oems/xiaomi/mm/unfairmem",
