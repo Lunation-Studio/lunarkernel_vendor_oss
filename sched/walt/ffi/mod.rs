@@ -36,6 +36,7 @@ use generated::*;
 
 pub(crate) mod avg;
 pub(crate) mod boost;
+pub(crate) mod cfs;
 pub(crate) mod config;
 pub(crate) mod core_ctl;
 pub(crate) mod cycle_counter;
@@ -46,7 +47,8 @@ pub(crate) mod halt;
 pub(crate) mod input_boost;
 pub(crate) mod lb;
 pub(crate) mod midpoint;
-pub(crate) mod mvp_locking;
+pub(crate) mod mvp;
+pub(crate) mod policy;
 pub(crate) mod rt;
 pub(crate) mod smart_freq;
 pub(crate) mod sysctl;

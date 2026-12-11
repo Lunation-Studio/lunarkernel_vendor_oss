@@ -3,6 +3,9 @@
 A storage engine behind the zram0 swap device that keeps, for each swap slot, a same-filled value or a compressed object in zsmalloc. The swap slot stays the token, so the swap core, the KMI and SwapTotal do not change. Off unless a profile selects it. It needs the zram host feature `mm/zram/zram`, which calls it for zram0 only; both build for android16-6.12 and android17-6.18.<br>
 <sub>接在 zram0 swap 设备后面的存储引擎：每个 swap 槽位存一个同值页的值，或一个放在 zsmalloc 里的压缩对象。令牌仍是 swap 槽位，所以 swap 核心、KMI 和 SwapTotal 都不变。profile 不选就不编。它要 zram 宿主特性 `mm/zram/zram`，宿主只对 zram0 调它；两者都在 android16-6.12 和 android17-6.18 上编。</sub>
 
+The idea and the sysfs nodes come from nakixii's [memcomp RFC](https://github.com/nakixii/memcomp).<br>
+<sub>思路和 sysfs 节点来自 nakixii 的 [memcomp RFC](https://github.com/nakixii/memcomp)。</sub>
+
 ## Layout · 目录
 
 - `main.rs`: the Rust object; it creates the sysfs files and attaches the memory cgroup offline hook when it loads.<br>

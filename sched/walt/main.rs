@@ -13,6 +13,7 @@ mod ffi;
 
 mod avg;
 mod boost;
+mod cfs;
 mod config;
 mod core_ctl;
 mod cycle_counter;
@@ -24,7 +25,8 @@ mod halt;
 mod input_boost;
 mod lb;
 mod midpoint;
-mod mvp_locking;
+mod mvp;
+mod policy;
 mod rt;
 mod smart_freq;
 mod storage_lb;

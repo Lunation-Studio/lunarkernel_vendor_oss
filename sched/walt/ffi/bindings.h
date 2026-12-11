@@ -5,6 +5,7 @@
 #include <linux/init.h>
 #include "avg.h"
 #include "boost.h"
+#include "cfs.h"
 #include "config.h"
 #include "core_ctl.h"
 #include "cycle_counter.h"
@@ -16,7 +17,9 @@
 #include "input_boost.h"
 #include "lb.h"
 #include "midpoint.h"
-#include "mvp_locking.h"
+#include "mvp.h"
+#include "mvp/locking.h"
+#include "policy.h"
 #include "rt.h"
 #include "smart_freq.h"
 #include "sysctl.h"

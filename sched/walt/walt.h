@@ -731,6 +731,7 @@ extern bool walt_rotation_enabled;
 extern bool walt_is_idle_task(struct task_struct *p);
 bool is_new_task(struct task_struct *p);
 unsigned long cpu_util_without(int cpu, struct task_struct *p);
+unsigned long cpu_util_without_rust(int cpu, struct task_struct *p);
 void walt_update_task_ravg(struct task_struct *p, struct rq *rq, int event,
 			   u64 wallclock, u64 irqtime);
 
@@ -1594,7 +1595,6 @@ extern struct rq *__migrate_task(struct rq *rq, struct rq_flags *rf,
 				 struct task_struct *p, int dest_cpu);
 
 DECLARE_PER_CPU(u64, rt_task_arrival_time);
-extern int walt_get_mvp_task_prio(struct task_struct *p);
 extern void walt_cfs_deactivate_mvp_task(struct rq *rq, struct task_struct *p);
 
 void inc_rq_walt_stats(struct rq *rq, struct task_struct *p);

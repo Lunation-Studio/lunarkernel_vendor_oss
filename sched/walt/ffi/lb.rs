@@ -50,6 +50,7 @@ use lunar::{
         RqLocked, //
     },
     sync::{
+        rcu,
         read_once,
         RawSpin,
         RawSpinIrqGuard, //
@@ -451,6 +452,130 @@ impl Cpu {
             rq: unsafe { RqLocked::from_raw(rq.as_ptr()) },
             _irqs_off: PhantomData,
         }
+    }
+
+    /// C `is_max_possible_cluster_cpu(cpu)`.
+    #[inline(always)]
+    pub(crate) fn max_cluster(self) -> bool {
+        // SAFETY: A permanent int that the topology setup writes once.
+        let max = unsafe { read_once::read_u32::<0>(addr_of!(c::max_possible_cluster_id).cast()) };
+        self.cluster_id() == max as c_int
+    }
+
+    /// C `__cpu_overutilized(cpu, delta)`, in C's unsigned long arithmetic.
+    #[inline(always)]
+    pub(crate) fn overutilized_by(self, delta: c_int) -> bool {
+        super::rt::Cpu::of(self.cpu).overutilized(delta)
+    }
+
+    /// C `sched_cpu_high_irqload(cpu)`, with the storage interrupt mask read as one word for the
+    /// loops over CPUs.
+    #[inline(always)]
+    pub(crate) fn high_irq(self) -> bool {
+        super::rt::Cpu::of(self.cpu).high_irqload()
+    }
+
+    /// C `per_cpu(walt_rq, cpu).num_mvp_tasks`, read without the lock as C does.
+    #[inline(always)]
+    pub(crate) fn mvp_tasks(self) -> c_int {
+        // SAFETY: The CPU's WALT runqueue is permanent; C reads it without a lock.
+        unsafe { read!(self.wrq(), num_mvp_tasks) }
+    }
+
+    /// C `wrq->prev_runnable_sum + wrq->grp_time.prev_runnable_sum`, read without the lock as C
+    /// does.
+    #[inline(always)]
+    pub(crate) fn prs(self) -> u64 {
+        // SAFETY: The CPU's WALT runqueue is permanent; C reads both sums without a lock.
+        let (prs, grp) = unsafe {
+            (
+                read!(self.wrq(), prev_runnable_sum),
+                read!(self.wrq(), grp_time.prev_runnable_sum),
+            )
+        };
+        prs.wrapping_add(grp)
+    }
+
+    /// C `walt_nr_rtg_high_prio(cpu)`.
+    #[inline(always)]
+    pub(crate) fn nr_rtg_high_prio(self) -> c_uint {
+        super::rt::Cpu::of(self.cpu).nr_rtg_high_prio()
+    }
+
+    /// C `walt_get_idle_exit_latency(cpu_rq(cpu))`: 0 when the CPU is not idle.
+    #[inline(always)]
+    pub(crate) fn idle_exit_latency(self, rcu: &rcu::Guard) -> c_uint {
+        super::rt::Cpu::of(self.cpu).idle_exit_latency(rcu)
+    }
+
+    /// C `cpu_util_cum(cpu)`.
+    #[inline(always)]
+    pub(crate) fn util_cum(self) -> usize {
+        super::rt::Cpu::of(self.cpu).util_cum()
+    }
+
+    /// C `cpu_cluster(cpu)->sibling_cluster`, -1 for none.
+    #[inline(always)]
+    pub(crate) fn sibling_cluster(self) -> c_int {
+        // SAFETY: Clusters are permanent once WALT has published them.
+        c_int::from(unsafe { read!(self.cluster(), sibling_cluster) })
+    }
+
+    /// C `cpu_cluster(cpu)->max_possible_freq`.
+    #[inline(always)]
+    pub(crate) fn max_possible_freq(self) -> c_uint {
+        // SAFETY: Clusters are permanent once WALT has published them.
+        unsafe { read!(self.cluster(), max_possible_freq) }
+    }
+
+    /// C `cpu_cluster(cpu)->freq_to_cost[index]`; panics past the table, where C's bounds check
+    /// traps.
+    #[inline(always)]
+    pub(crate) fn freq_to_cost(self, index: usize) -> c_uint {
+        // SAFETY: Clusters are permanent once WALT has published them; the index is checked
+        // against the array.
+        unsafe { addr_of!((*self.cluster()).freq_to_cost[index]).read_volatile() }
+    }
+
+    /// C `cpu_cluster(cpu)->freq_to_cost[index] = cost`; panics past the table, where C's
+    /// bounds check traps.
+    pub(crate) fn set_freq_to_cost(self, index: usize, cost: c_uint) {
+        // SAFETY: Clusters are permanent once WALT has published them; WALT's topology setup
+        // writes the table, which placement reads as plain scalars. The index is checked
+        // against the array.
+        unsafe { addr_of_mut!((*self.cluster()).freq_to_cost[index]).write_volatile(cost) };
+    }
+
+    /// C `arch_scale_cpu_capacity(cpu)` (`per_cpu(cpu_scale, cpu)`).
+    #[inline(always)]
+    pub(crate) fn scale_cpu(self) -> usize {
+        // SAFETY: The arm64 topology's per-CPU capacity of a possible CPU is permanent.
+        unsafe {
+            self.cpu
+                .offset()
+                .ptr(addr_of_mut!(b::cpu_scale))
+                .read_volatile() as usize
+        }
+    }
+
+    /// C `arch_scale_freq_capacity(cpu)` (`per_cpu(arch_freq_scale, cpu)`).
+    #[inline(always)]
+    pub(crate) fn freq_scale(self) -> usize {
+        // SAFETY: The arm64 topology's per-CPU frequency scale of a possible CPU is permanent.
+        unsafe {
+            self.cpu
+                .offset()
+                .ptr(addr_of_mut!(b::arch_freq_scale))
+                .read_volatile() as usize
+        }
+    }
+
+    /// C `trace_sched_cpu_util(cpu, NULL)`.
+    #[inline(always)]
+    pub(crate) fn trace_cpu_util(self) {
+        // SAFETY: The tracepoint reads the permanent state of a possible CPU; it takes NULL for
+        // no mask.
+        lunar::c_trace!(unsafe { c::rust_do_trace_sched_cpu_util(self.raw(), null_mut()) });
     }
 }
 
@@ -1109,14 +1234,10 @@ pub(crate) fn should_oscillate(busy_cpu: c_uint, reason: &mut c_int) -> bool {
     unsafe { c::should_oscillate(busy_cpu, reason) }
 }
 
-/// C `walt_find_energy_efficient_cpu(p, prev_cpu, 0, 1)`, under the RCU read lock.
-pub(crate) fn energy_efficient_cpu(
-    task: &Task,
-    prev: Cpu,
-    _rcu: &lunar::sync::rcu::Guard,
-) -> c_int {
-    // SAFETY: The tick keeps the running task; the RCU read lock is held as C requires.
-    unsafe { c::walt_find_energy_efficient_cpu(task.as_ptr(), prev.raw(), 0, 1) }
+/// C `walt_find_energy_efficient_cpu(p, prev_cpu, 0, 1)`, under the RCU read lock. The tick asks
+/// no placement policy: it holds no p->pi_lock.
+pub(crate) fn energy_efficient_cpu(task: &Task, prev: Cpu, rcu: &rcu::Guard) -> c_int {
+    crate::cfs::find_energy_efficient_cpu(task, prev, false, 1, false, rcu_read_side(rcu))
 }
 
 #[inline(always)]
@@ -1681,4 +1802,17 @@ pub(crate) unsafe extern "C" fn walt_lb_tick(rq: *mut b::rq) {
         }
     };
     crate::lb::tick(&tick);
+}
+
+/// The read side that the RCU read lock `_rcu` provides.
+pub(crate) fn rcu_read_side(_rcu: &rcu::Guard) -> ReadSide<'_> {
+    ReadSide(PhantomData)
+}
+
+/// The read side of a caller that C or the scheduler vouches for.
+///
+/// # Safety
+/// Interrupts stay off, or the caller holds the RCU read lock, for `'a`.
+pub(crate) unsafe fn assume_read_side<'a>() -> ReadSide<'a> {
+    ReadSide(PhantomData)
 }

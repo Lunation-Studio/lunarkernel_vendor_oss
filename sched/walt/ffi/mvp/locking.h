@@ -6,7 +6,7 @@
 #include <linux/mutex.h>
 #include <lunar/rust/helper.h>
 
-#include "../walt.h"
+#include "../../walt.h"
 
 #ifndef __BINDGEN__
 #include <../kernel/locking/mutex.h>

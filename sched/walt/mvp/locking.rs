@@ -3,7 +3,7 @@
 //! Queues the mutex waiter of an MVP task ahead of the first waiter that is not one.
 #![deny(unsafe_code)]
 
-use crate::ffi::mvp_locking::{
+use crate::ffi::mvp::locking::{
     self as waiters,
     ListAdd, //
 };

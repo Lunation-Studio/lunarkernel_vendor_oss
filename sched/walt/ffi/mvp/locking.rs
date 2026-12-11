@@ -9,9 +9,9 @@ use lunar::bindings::{
     mutex_waiter, //
 };
 
-use super::generated as c;
+use crate::ffi::generated as c;
 
-pub(crate) use super::boost::disabled;
+pub(crate) use crate::ffi::boost::disabled;
 
 /// The arguments of one call of the list-add hook, valid for that call only.
 pub(crate) struct ListAdd<'a> {
@@ -130,7 +130,7 @@ fn alter_mutex_list_add(
     list: *mut list_head,
     already_on_list: *mut bool,
 ) {
-    crate::mvp_locking::list_add(ListAdd {
+    crate::mvp::locking::list_add(ListAdd {
         lock,
         waiter,
         list,
@@ -145,5 +145,5 @@ fn alter_mutex_list_add(
 /// Only WALT's initialization calls this, once.
 #[no_mangle]
 pub(crate) unsafe extern "C" fn walt_mvp_lock_ordering_init() {
-    crate::mvp_locking::init();
+    crate::mvp::locking::init();
 }

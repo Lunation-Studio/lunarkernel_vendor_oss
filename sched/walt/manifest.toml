@@ -38,6 +38,7 @@ replaces = true
 # the public interface by its installed name (README.md, Headers).
 headers = {
   "include/lunar/walt/api.h" = "include/linux/sched/walt.h",
+  "include/lunar/walt/policy.h" = "include/policy.h",
   "include/lunar/walt/trace.h" = "trace.h",
   "include/lunar/walt/voter.h" = "voter.h",
   "include/lunar/walt/walt.h" = "walt.h",

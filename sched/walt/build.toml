@@ -12,6 +12,7 @@ object = [
       "perf_trace_counters.c",
       "main.rs",
       "pipeline.c",
+      "ffi/policy.c",
     ],
     when = "enable",
   },
@@ -44,6 +45,7 @@ bindgen = {
   allowlist_file = [
     "ffi/*.h",
     "include/linux/sched/walt.h",
+    "include/policy.h",
     "walt.h",
   ],
 }

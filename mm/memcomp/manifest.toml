@@ -2,6 +2,9 @@ name = "memcomp storage engine for zram swap slots"
 
 [origin]
 kind = "original"
+reference = [
+  "nakixii: memcomp RFC v1, a compressed backing store for Linux, github.com/nakixii/memcomp (kernel branch memcomp/android16-6.12 of github.com/nakixii/linux)",
+]
 
 [support]
 branches = [
